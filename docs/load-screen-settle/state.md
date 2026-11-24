@@ -1,0 +1,137 @@
+# Load-screen settle: state (cross-phase cheat sheet)
+
+## Current phase
+Phase 1 (foundation + bench): NOT STARTED.
+
+## Branch and base
+- Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
+- Base: `origin/perf/combined-governor-deferred` (= fork PRs #4772 governor-prep-stall and
+  #4774 deferred-link-gates, merged together) on `release/v0.46.0` (`18c275b1`).
+- Phase 1 cherry-picks the 4 commits from `upstream/fix/terrain-chunk-streaming-gap`
+  (`59b05678ec`, `21ad0bb8dc`, `dfeaf95356`, `baf38064f4`).
+- If #4772 / #4774 merge into `release/v0.46.0` first, rebase onto the release branch. Until
+  then the final PR body states the dependency.
+
+## Locked decisions (user, 2026-11-25)
+1. WoW model online:
+   - Login and same-map teleports: settle-driven bounded hold, no server change.
+   - Instance enter and leave (delves, static dungeons): plus a server-authoritative
+     transfer-pending state. The player is untargetable, ignored by mob AI, cannot act or move,
+     until a client ready ack or the server cap.
+   - The headless RL env acks instantly.
+2. Curtain cap: about 10 s for desktop tiers, about 15 s for constrained/phone tiers
+   (`constrainedMemory` / `tightMemory` / mobile profile). The curtain lifts the moment the
+   settle verdict is reached; the cap is only the backstop. The bar shows real progress.
+3. Warm radius is the tier's full draw set from the spawn point at ANY heading. Tier knobs read
+   the STATIC graphics preset, never the FPS governor.
+4. Reuse: combined-governor-deferred + terrain-chunk-streaming-gap only.
+5. Server transfer-pending cap: 20 s (= 400 ticks at 20 Hz). Derived as the 15 s max client
+   cap + 5 s network slack. Phase 8 may tune it, with the reason recorded here.
+6. Measurement rule (memory `perf-measure-fps-vsync-off`): every capture reports uncapped FPS
+   with vsync AND the frame-rate limit off (`--disable-gpu-vsync --disable-frame-rate-limit`,
+   in-game cap `display`), plus busy-ms attribution, with the flags stated in the capture
+   metadata.
+
+## Non-negotiable constraints
+- **Determinism** (Phase 8): transfer-pending lives in `src/sim/` behind `SimContext`. It is
+  tick-counted, has no wall clock, and all randomness goes through `Rng`. Rng draw order is
+  unchanged for players who are never pending.
+- **Server authority.** The client ack can only END a pending state early. The client can never
+  start it, extend it, or clear another player's. The server cap always wins.
+- **No immunity exploit.** A pending player cannot act, cast, move, loot, or interact. The
+  state ends on the ack, the cap, disconnect, or leaving. Only a real instance transfer starts
+  it, and repeated transfers do not stack the time.
+- **Seams.**
+  - Render logic lands in sibling modules with pure cores (`RENDER_PURE_CORES`).
+  - Curtain policy lives in `src/game/`, never as new top-level functions in `src/main.ts`.
+  - Monoliths are never grown (`tests/monolith_budget.test.ts`): renderer.ts, main.ts,
+    sim.ts, server/game.ts, online.ts.
+- **One scheduler.** Extend `background_gpu_queue.ts`, `gpu_prep_admission.ts`,
+  `gpu_prep_budget_core.ts` and `link_frame_ledger.ts`; never add a second scheduler.
+- **Fairness.** The settle gate and the warm radius may delay the reveal; they never hide
+  actionable information after the reveal.
+- **i18n.** Every new loading label goes through `t()` (policy in implementation-plan.md).
+
+## Validation matrix (by change type)
+| Change type | Commands |
+|---|---|
+| Any code | `npx tsc --noEmit`; `npm run ci:changed` (fix with a scoped `npx @biomejs/biome check --write <file>`) |
+| Bench / scripts only | the profiler metrics tests (locate with `grep -rl "profiler/" tests/`), `node --check <script>`, one real run of the scenario |
+| Render | affected vitest: `tests/arrival_cover.test.ts`, `tests/renderer_compile_gate.test.ts`, `tests/gated_scene_attach.test.ts`, `tests/prewarm_policy.test.ts`, `tests/delve_interior_tracker.test.ts`, `tests/static_interior_tracker.test.ts`, plus the queue/budget/view-budget core tests (locate by module name); `tests/architecture.test.ts` (pure-core registry); `tests/monolith_budget.test.ts`; browser prewarm-program suites (`npx vitest run --config <browser config> tests/browser/*prewarm*`, see tests/CLAUDE.md) |
+| Game / curtain | `tests/arrival_warmup.test.ts`, `tests/ui_effects_profile.test.ts`, `tests/presentation_gate.test.ts`, `tests/post_entry_warmups.test.ts`, `tests/prewarm_resume_start_gate_core.test.ts`, `tests/zone_transition.test.ts`, `tests/entry_watch.test.ts`, `tests/client_shell.test.ts`, `tests/monolith_budget.test.ts` |
+| Sim | `tests/architecture.test.ts`, the new transfer-pending test (with a determinism assertion), delve and dungeon sim tests (locate with `grep -rl enterDelve tests/`), `tests/world_api_parity.test.ts` if IWorld changes |
+| Server / wire | `tests/snapshots.test.ts`, `tests/bandwidth.test.ts`, the server command tests for the new handler, `tests/localization_fixes.test.ts` if any player text |
+| Headless / RL | `tests/env_protocol.test.ts` |
+| Player text | `tests/localization_fixes.test.ts` |
+| Perf evidence | the post-load bench (Phase 1/2), vsync off, uncapped FPS + busy ms, before/after against `docs/perf/post-load/baseline.md` |
+| Pre-merge | `node scripts/gate_select.mjs` (the bar); `npm run gate` for the deeper check |
+
+## Key paths
+- **Curtain:** `src/main.ts`, `src/game/arrival_warmup.ts`, `src/game/ui_effects_profile.ts`,
+  `src/game/presentation_gate.ts`, `src/game/zone_transition.ts`, `src/net/entry_watch.ts`.
+- **Cover and admission:** `src/render/arrival_cover.ts`, `src/render/gpu_prep_admission.ts`,
+  `src/render/gpu_prep_budget_core.ts`, `src/render/background_gpu_queue.ts`,
+  `src/render/link_frame_ledger.ts`.
+- **Prewarm:** `src/render/prewarm_policy.ts`, `prewarm_resume*.ts`, the
+  `prewarm_resume_start_gate_core.ts` gate, `zone_prewarm_groups.ts`,
+  `zone_prewarm_templates_core.ts`, `zone_feature_builds.ts`, `stepped_build_core.ts`.
+- **Streaming:** `src/render/view_create_budget_core.ts`, `entry_detail_horizon_core.ts`,
+  `terrain.ts`, `far_terrain.ts`, `foliage.ts`, `placed_assets.ts`,
+  `assets/load_queue_core.ts`, `characters/assets.ts`.
+- **Interiors:** `src/render/dungeon.ts`, `delve_interior_tracker.ts`, `delve_interiors.ts`,
+  `StaticInteriorTracker`.
+- **Delve sim:** `src/sim/delves/runs.ts`, `src/sim/content/delves/drowned_litany.ts` (id
+  `drowned_litany`, door `{x:-95, z:505}`); offline `sim.enterDelve`/`leaveDelve`; online
+  `online.enterDelve`/`leaveDelve` (server accepts entry within 12 yd of the door).
+- **Bench:** `scripts/profiler/harness.mjs`, `scripts/profiler/metrics.mjs`,
+  `scripts/profile.mjs` (`SCENARIOS`), `scripts/gpu_hitch_capture.mjs` (curtain observer to
+  borrow), `scripts/perf_hitch.mjs` (frozen referee).
+- **Telemetry:** `src/game/perf.ts` (`PerfMonitor`, `perf.reset()` at curtain fade),
+  `perf_reporter.ts`, `src/render/post_reveal_links_core.ts`, `perf_entry_reveal_core.ts`,
+  `server/http/client_perf_metrics.ts`.
+
+## Registry (filled in as phases land)
+| Phase | New files | New signals / exports | Wire / commands | i18n keys | Tests |
+|---|---|---|---|---|---|
+| 1 | | | | | |
+| 2 | | | | | |
+| 3 | | | | | |
+| 4 | | | | | |
+| 5 | | | | | |
+| 6 | | | | | |
+| 7 | | | | | |
+| 8 | | | | | |
+| 9 | | | | | |
+| 10 | | | | | |
+
+## OPEN items
+- VERIFY: the WoW worldport-ack detail (the emulator `HandleMoveWorldportAck` adds the player
+  to the map after the client ack). This shapes the design only. The optional web check is in
+  Phase 8 STEP 1.
+- VERIFY (Phase 1): `?fpscap=display` adds no pacing when vsync is off. If it does, seed
+  `woc_settings.frameRateCap` or find the true uncapped setting.
+- OPEN (Phase 8): does instance entry already require being out of combat? If not, transfer-
+  pending must not become a combat escape. It is not one, because the player is inert, but
+  mob threat/leash rules on the old map must be checked.
+- OPEN (Phase 5): the memory headroom for the full draw set on constrained tiers. If the full
+  set would exceed the tier's memory profile, the static preset decides the radius, never the
+  governor.
+
+## Known gotchas
+- `window.__game` exists only AFTER the curtain fade, and `perf.reset()` runs then. The bench
+  must install its collectors with `evaluateOnNewDocument` and anchor on the `#loading-screen`
+  `fade` class transition.
+- `gpuPrepCoverAdmits` refuses debt lanes under the cover on purpose (they starved the arrival
+  keys). The new settle arm runs debt only once the arrival keys have drained.
+- The detail horizon only advances in live frames with headroom, and the view budget drops to
+  1 per frame after a 50 ms hitch. Both need a cover-aware arm, or the curtain drains nothing.
+- Frustum culling means objects behind the camera are never compiled or uploaded. The full
+  draw set at ANY heading needs an explicit all-heading pass (Phase 6).
+- Delve band: `dungeonAt` and `zoneIdAt` are null, so `isZoneReadyAt` is true. Online,
+  `prebuildDelveInteriors` waits for `delveRun`.
+- `tests/arrival_warmup.test.ts` and `tests/ui_effects_profile.test.ts` pin "online waits 0".
+  Phase 4 changes them DELIBERATELY, with the WoW rationale in the test names.
+- `tests/client_shell.test.ts` regex-pins the shape of `hideLoadingScreen`.
+- `renderer.ts` is at its monolith ceiling, so every renderer addition needs an extraction to
+  pay for it.
+- The fork's frame-overhaul program (PR #4805) shares `render_budget.ts` / `compile_arms.ts`.
