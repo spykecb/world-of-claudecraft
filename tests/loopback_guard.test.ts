@@ -205,6 +205,9 @@ const URL_GUARDED_SCRIPTS = [
   // through the sim of the page it opens, against a local Vite server, no database.
   'scripts/gloamveil_look_shot.mjs',
   'scripts/gpu_hitch_capture.mjs',
+  // The post-load bench: its online mode registers an account and arms the profiler
+  // invulnerability cheat, so it refuses a non-loopback game or server URL before launching.
+  'scripts/profiler/post_load_run.mjs',
   // The druid cat form acceptance drive: offline commands against a local Vite
   // server, no database of its own.
   'scripts/druid_cat_game_check.mjs',
@@ -225,7 +228,9 @@ function scriptSources(dir: string): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) found.push(...scriptSources(path));
-    else if (entry.isFile() && entry.name.endsWith('.mjs')) found.push(relative(ROOT, path));
+    else if (entry.isFile() && entry.name.endsWith('.mjs')) {
+      found.push(relative(ROOT, path).replaceAll('\\', '/'));
+    }
   }
   return found;
 }

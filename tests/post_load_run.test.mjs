@@ -1,0 +1,1044 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { isSelfLaunching, scenarioPostLoad } from '../scripts/profile.mjs';
+import { Profiler } from '../scripts/profiler/harness.mjs';
+import { installPostLoadCollector } from '../scripts/profiler/post_load_collector.mjs';
+import {
+  buildAnchorWaitExpression,
+  buildModeResult,
+  buildPostLoadMetadata,
+  effectiveChromiumArgs,
+  formatPostLoadResult,
+  fpsCapProof,
+  POST_LOAD_ANTI_THROTTLE_ARGS,
+  POST_LOAD_DESKTOP_POINTER_ARGS,
+  POST_LOAD_EXTRA_QUERY,
+  POST_LOAD_PHONE_TOUCH_QUERY,
+  pickAnchorReveal,
+  postLoadUrl,
+  readGitInfo,
+  readPageEnvironment,
+  resolvePostLoadTargets,
+  runPostLoad,
+  runPostLoadOnce,
+  runValidity,
+  shapePageEnvironment,
+  summarizeCurtain,
+  summarizeResult,
+  summarizeRun,
+} from '../scripts/profiler/post_load_run.mjs';
+
+const headedProfiler = () => ({
+  browserPath: '/chrome',
+  userDataDir: undefined,
+  headless: false,
+  width: 1920,
+  height: 1080,
+  extraArgs: [...POST_LOAD_ANTI_THROTTLE_ARGS],
+});
+
+// A synthetic collector snapshot: frames every 10 ms for 20 s, curtain revealed at 1000 ms, the
+// game object seen 350 ms later, and (optionally) a 200 ms gap that starts 1000 ms after reveal.
+function fakeRaw({ gap = false, transitions, gameAtMs = 1350 } = {}) {
+  const frames = [];
+  for (let ts = 0; ts <= 20000; ts += 10) {
+    if (gap && ts > 2000 && ts < 2200) continue;
+    frames.push(ts);
+  }
+  return {
+    startedAtMs: 5,
+    nowMs: 20000,
+    frames,
+    framesDropped: 0,
+    transitions: transitions ?? [
+      { atMs: 200, event: 'cover-up' },
+      { atMs: 1000, event: 'reveal' },
+    ],
+    longTasks: [{ startMs: 1500, durationMs: 80 }],
+    samples: [],
+    cadence: { intent: 0, targetIntervalMs: 0, skipped: 0 },
+    gameAtMs,
+  };
+}
+
+describe('post-load metadata and launch flags', () => {
+  it('records the vsync-off flags, the anti-throttle flags and the uncapped URL', () => {
+    const flags = effectiveChromiumArgs(headedProfiler());
+    expect(flags).toContain('--disable-gpu-vsync');
+    expect(flags).toContain('--disable-frame-rate-limit');
+    for (const arg of POST_LOAD_ANTI_THROTTLE_ARGS) expect(flags).toContain(arg);
+    const url = postLoadUrl('http://localhost:5173', 'high');
+    expect(url).toBe('http://localhost:5173/?perf&gfx=high&fpscap=display&governor=0');
+    const meta = buildPostLoadMetadata({
+      mode: 'offline',
+      repeat: 3,
+      chromiumFlags: flags,
+      url,
+      tier: undefined,
+      dpr: 1,
+      viewport: { width: 1920, height: 1080 },
+      browserVersion: 'Chrome/1',
+      gitHead: 'abc',
+      gitBranch: 'feature/x',
+      fpsCap: fpsCapProof({ intent: 0, targetIntervalMs: 0, skipped: 0 }),
+    });
+    expect(meta.chromiumFlags).toContain('--disable-gpu-vsync');
+    expect(meta.chromiumFlags).toContain('--disable-frame-rate-limit');
+    expect(meta.url).toContain('fpscap=display');
+    expect(meta).toMatchObject({
+      scenario: 'post-load',
+      mode: 'offline',
+      repeat: 3,
+      governor: 0,
+      headless: false,
+      vsync: 'off',
+      frameRateLimit: 'off',
+      cache: 'cold (fresh temp profile)',
+      tier: 'auto',
+      vsyncFlagsPresent: true,
+      gitHead: 'abc',
+      gitBranch: 'feature/x',
+    });
+    expect(meta.fpscap.uncapped).toBe(true);
+    expect(meta.evidenceClass).toBe('no-vsync attribution, not perceptual');
+    expect(POST_LOAD_EXTRA_QUERY).toBe('&fpscap=display&governor=0');
+  });
+
+  it('a headless launch lacks the vsync flags and the metadata says so', () => {
+    const flags = effectiveChromiumArgs({ ...headedProfiler(), headless: true });
+    expect(flags).not.toContain('--disable-gpu-vsync');
+    expect(buildPostLoadMetadata({ chromiumFlags: flags }).vsyncFlagsPresent).toBe(false);
+  });
+
+  it('derives vsync and frameRateLimit from the flags: off only when BOTH are present', () => {
+    const none = buildPostLoadMetadata({ chromiumFlags: [] });
+    expect(none.vsync).not.toBe('off');
+    expect(none.frameRateLimit).not.toBe('off');
+    expect(none.vsyncFlagsPresent).toBe(false);
+    for (const only of [['--disable-gpu-vsync'], ['--disable-frame-rate-limit']]) {
+      const one = buildPostLoadMetadata({ chromiumFlags: only });
+      expect(one.vsyncFlagsPresent).toBe(false);
+      expect(one.vsync).not.toBe('off');
+      expect(one.frameRateLimit).not.toBe('off');
+    }
+    const both = buildPostLoadMetadata({
+      chromiumFlags: ['--disable-gpu-vsync', '--disable-frame-rate-limit'],
+    });
+    expect(both).toMatchObject({ vsyncFlagsPresent: true, vsync: 'off', frameRateLimit: 'off' });
+    expect(buildPostLoadMetadata({}).vsync).not.toBe('off');
+  });
+
+  it('prints what the flags prove: a flagless run does not print vsync off', () => {
+    const text = (chromiumFlags) =>
+      formatPostLoadResult(
+        buildModeResult({
+          mode: 'offline',
+          metadata: buildPostLoadMetadata({ chromiumFlags }),
+          runs: [fakeRun(200)],
+        }),
+      );
+    expect(text([])).not.toContain('vsync off');
+    expect(text([])).toContain('vsync on (flags absent)');
+    expect(text(['--disable-gpu-vsync', '--disable-frame-rate-limit'])).toContain('vsync off');
+  });
+
+  it('derives headless from an explicit value, else from a --headless flag', () => {
+    expect(buildPostLoadMetadata({ chromiumFlags: [] }).headless).toBe(false);
+    expect(buildPostLoadMetadata({ chromiumFlags: ['--headless=new'] }).headless).toBe(true);
+    expect(buildPostLoadMetadata({ chromiumFlags: [], headless: true }).headless).toBe(true);
+    expect(buildPostLoadMetadata({ chromiumFlags: ['--headless'], headless: false }).headless).toBe(
+      false,
+    );
+  });
+
+  it('records dirty, buildKind and gpu, and leaves them null when unknown', () => {
+    expect(
+      buildPostLoadMetadata({ dirty: true, buildKind: 'vite-dev', gpu: 'NVIDIA X' }),
+    ).toMatchObject({ dirty: true, buildKind: 'vite-dev', gpu: 'NVIDIA X' });
+    expect(buildPostLoadMetadata({})).toMatchObject({ dirty: null, buildKind: null, gpu: null });
+  });
+
+  it('shapes the page environment: vite dev client means vite-dev, otherwise bundle', () => {
+    expect(
+      shapePageEnvironment({ scriptSrcs: ['/@vite/client', '/src/boot.ts'], gpu: 'ANGLE (X)' }),
+    ).toEqual({ buildKind: 'vite-dev', gpu: 'ANGLE (X)' });
+    expect(shapePageEnvironment({ scriptSrcs: ['/assets/index-abc.js'], gpu: null })).toEqual({
+      buildKind: 'bundle',
+      gpu: null,
+    });
+    expect(shapePageEnvironment({ scriptSrcs: [], gpu: '' })).toEqual({
+      buildKind: 'bundle',
+      gpu: null,
+    });
+    expect(shapePageEnvironment(null)).toEqual({ buildKind: null, gpu: null });
+  });
+
+  it('prints the evidence class and flags a vite-dev run as smoke only', () => {
+    const text = (extra) =>
+      formatPostLoadResult(
+        buildModeResult({
+          mode: 'offline',
+          metadata: buildPostLoadMetadata({
+            chromiumFlags: [],
+            gitHead: 'abcdef0123456789',
+            dirty: true,
+            ...extra,
+          }),
+          runs: [fakeRun(200)],
+        }),
+      );
+    const dev = text({ buildKind: 'vite-dev', gpu: 'NVIDIA X' });
+    expect(dev).toContain('evidence no-vsync attribution, not perceptual');
+    expect(dev).toContain('build vite-dev (smoke only)');
+    expect(dev).toContain('gpu NVIDIA X');
+    expect(dev).toContain('git abcdef0123 (dirty)');
+    const bundle = text({ buildKind: 'bundle' });
+    expect(bundle).toContain('build bundle');
+    expect(bundle).not.toContain('smoke only');
+  });
+
+  it('effectiveChromiumArgs equals the args a real Profiler hands to the browser launcher', async () => {
+    let launched = null;
+    const p = new Profiler({
+      browserPath: '/chrome',
+      extraArgs: [...POST_LOAD_ANTI_THROTTLE_ARGS],
+      launchBrowser: async (options) => {
+        launched = options;
+        return { newPage: async () => ({ setViewport: async () => {}, on: () => {} }) };
+      },
+    });
+    await p.launch();
+    expect(launched.args).toEqual(effectiveChromiumArgs(p));
+    expect(launched.headless).toBe(false);
+  });
+
+  it('reads git HEAD, branch and dirty, and tolerates a missing git', () => {
+    const execWith = (porcelain) =>
+      vi.fn((_cmd, gitArgs) => {
+        if (gitArgs[0] === 'status') return porcelain;
+        return gitArgs.includes('HEAD') && gitArgs.length === 2 ? 'deadbeef\n' : 'feature/x\n';
+      });
+    expect(readGitInfo(execWith(' M src/a.ts\n'))).toEqual({
+      gitHead: 'deadbeef',
+      gitBranch: 'feature/x',
+      dirty: true,
+    });
+    expect(readGitInfo(execWith('')).dirty).toBe(false);
+    expect(
+      readGitInfo(() => {
+        throw new Error('no git');
+      }),
+    ).toEqual({ gitHead: null, gitBranch: null, dirty: null });
+  });
+
+  it('a failing git status leaves dirty null while head and branch still read', () => {
+    const exec = (_cmd, gitArgs) => {
+      if (gitArgs[0] === 'status') throw new Error('status failed');
+      return 'abc\n';
+    };
+    expect(readGitInfo(exec)).toEqual({ gitHead: 'abc', gitBranch: 'abc', dirty: null });
+  });
+});
+
+describe('post-load loopback guard', () => {
+  it('refuses a remote server or game URL in online mode, naming the offender', () => {
+    expect(() =>
+      resolvePostLoadTargets({
+        mode: 'online',
+        gameUrl: 'http://localhost:5173',
+        server: 'https://realm.example.com',
+      }),
+    ).toThrow(
+      /post-load online mode refused: refusing non-loopback SERVER_URL host "realm.example.com"/,
+    );
+    expect(() =>
+      resolvePostLoadTargets({
+        mode: 'online',
+        gameUrl: 'https://play.example.com',
+        server: 'http://127.0.0.1:8787',
+      }),
+    ).toThrow(/non-loopback GAME_URL host "play.example.com"/);
+  });
+
+  it('accepts loopback targets online and takes the Profiler defaults from env', () => {
+    expect(
+      resolvePostLoadTargets({
+        mode: 'online',
+        env: { GAME_URL: 'http://127.0.0.1:5199', SERVER_URL: 'http://[::1]:8799' },
+      }),
+    ).toEqual({ gameUrl: 'http://127.0.0.1:5199', server: 'http://[::1]:8799' });
+    expect(resolvePostLoadTargets({ mode: 'offline', env: {} })).toEqual({
+      gameUrl: 'http://localhost:5173',
+      server: 'http://localhost:8787',
+    });
+  });
+
+  it('does not touch a server offline, so a remote SERVER_URL is not refused there', () => {
+    expect(() =>
+      resolvePostLoadTargets({ mode: 'offline', server: 'https://realm.example.com' }),
+    ).not.toThrow();
+  });
+
+  it('runPostLoad fails closed before launching anything when the online server is remote', async () => {
+    const runOnce = vi.fn();
+    await expect(
+      runPostLoad({ mode: 'online', server: 'https://realm.example.com', runOnce, log: () => {} }),
+    ).rejects.toThrow(/non-loopback SERVER_URL/);
+    expect(runOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe('anchor reveal', () => {
+  it('picks the last reveal at or before the game object, ignoring later re-raises', () => {
+    const transitions = [
+      { atMs: 100, event: 'reveal' }, // boot splash
+      { atMs: 4000, event: 'cover-up' },
+      { atMs: 4500, event: 'reveal' }, // world load
+      { atMs: 9000, event: 'reveal' }, // teleport re-raise
+    ];
+    expect(pickAnchorReveal(transitions, 4850)).toBe(4500);
+  });
+
+  it('falls back to the first reveal when all reveals came after the game, null without a game', () => {
+    const transitions = [
+      { atMs: 500, event: 'reveal' },
+      { atMs: 900, event: 'reveal' },
+    ];
+    expect(pickAnchorReveal(transitions, 100)).toBe(500);
+    expect(pickAnchorReveal(transitions, null)).toBeNull();
+    expect(pickAnchorReveal([{ atMs: 5, event: 'cover-up' }], 100)).toBeNull();
+  });
+
+  it('a reveal at exactly gameAtMs is the anchor (at or before, not strictly before)', () => {
+    const transitions = [
+      { atMs: 500, event: 'reveal' },
+      { atMs: 900, event: 'reveal' },
+    ];
+    expect(pickAnchorReveal(transitions, 900)).toBe(900);
+    expect(pickAnchorReveal(transitions, 899)).toBe(500);
+  });
+
+  it('the page-side wait expression is true only once the anchor reveal is old enough', () => {
+    const evaluate = (snapshot, nowMs, needMs) =>
+      new Function('window', 'performance', `return ${buildAnchorWaitExpression(needMs)};`)(
+        { __wocPostLoad: snapshot ? { anchorState: () => snapshot } : undefined },
+        { now: () => nowMs },
+      );
+    const snap = { transitions: [{ atMs: 1000, event: 'reveal' }], gameAtMs: 1350 };
+    expect(evaluate(snap, 14000, 13000)).toBe(true);
+    expect(evaluate(snap, 13999, 13000)).toBe(false);
+    expect(evaluate({ ...snap, gameAtMs: null }, 99999, 13000)).toBe(false);
+    expect(evaluate(undefined, 99999, 13000)).toBe(false);
+  });
+});
+
+describe('curtain summary', () => {
+  it('measures curtain-up from the preceding cover-up and offsets every reveal from the anchor', () => {
+    const transitions = [
+      { atMs: 200, event: 'cover-up' },
+      { atMs: 1000, event: 'reveal' },
+      { atMs: 5000, event: 'cover-up' },
+      { atMs: 5600, event: 'reveal' },
+    ];
+    expect(summarizeCurtain(transitions, 1000, 5)).toEqual({
+      coverUps: [200, 5000],
+      reveals: [
+        { atMs: 1000, offsetMs: 0 },
+        { atMs: 5600, offsetMs: 4600 },
+      ],
+      curtainUpMs: 800,
+      curtainUpFromDocStart: false,
+      laterCoverUps: 1,
+    });
+  });
+
+  it('curtainUpMs uses the LAST cover-up before the anchor, and a cover-up at the anchor is 0', () => {
+    const transitions = [
+      { atMs: 200, event: 'cover-up' },
+      { atMs: 700, event: 'cover-up' },
+      { atMs: 1000, event: 'reveal' },
+    ];
+    expect(summarizeCurtain(transitions, 1000, 5).curtainUpMs).toBe(300);
+    const atAnchor = [
+      ...transitions.slice(0, 2),
+      { atMs: 1000, event: 'cover-up' },
+      transitions[2],
+    ];
+    const summary = summarizeCurtain(atAnchor, 1000, 5);
+    expect(summary.curtainUpMs).toBe(0);
+    expect(summary.curtainUpFromDocStart).toBe(false);
+    expect(summary.laterCoverUps).toBe(0); // at the anchor is not LATER
+  });
+
+  it('counts cover-ups after the anchor only inside the window', () => {
+    const transitions = [
+      { atMs: 100, event: 'cover-up' },
+      { atMs: 1000, event: 'reveal' },
+      { atMs: 4000, event: 'cover-up' },
+      { atMs: 14000, event: 'cover-up' },
+      { atMs: 14001, event: 'cover-up' },
+      { atMs: 30000, event: 'cover-up' },
+    ];
+    expect(summarizeCurtain(transitions, 1000, 5, 13000).laterCoverUps).toBe(2);
+    expect(summarizeCurtain(transitions, 1000, 5, 12999).laterCoverUps).toBe(1);
+    expect(summarizeCurtain(transitions, 1000, 5).laterCoverUps).toBe(4);
+  });
+
+  it('uses document start as the lower bound when no cover-up was observed', () => {
+    const summary = summarizeCurtain([{ atMs: 1000, event: 'reveal' }], 1000, 5);
+    expect(summary).toMatchObject({ coverUps: [], curtainUpMs: 995, curtainUpFromDocStart: true });
+  });
+
+  it('has no curtain-up time without an anchor', () => {
+    expect(summarizeCurtain([], null, 5)).toEqual({
+      coverUps: [],
+      reveals: [],
+      curtainUpMs: null,
+      curtainUpFromDocStart: false,
+      laterCoverUps: 0,
+    });
+  });
+});
+
+describe('fps cap proof', () => {
+  it('needs intent 0, target 0 and zero skipped frames', () => {
+    const ok = { intent: 0, targetIntervalMs: 0, skipped: 0 };
+    expect(fpsCapProof(ok).uncapped).toBe(true);
+    expect(fpsCapProof({ ...ok, intent: 60 }).uncapped).toBe(false);
+    expect(fpsCapProof({ ...ok, targetIntervalMs: 16.7 }).uncapped).toBe(false);
+    expect(fpsCapProof({ ...ok, skipped: 3 }).uncapped).toBe(false);
+    expect(fpsCapProof(null).uncapped).toBe(false);
+    expect(fpsCapProof({ ...ok, auto: true }).uncapped).toBe(false);
+    expect(fpsCapProof({ ...ok, auto: false }).uncapped).toBe(true);
+    expect(fpsCapProof(ok).snapshot).toEqual(ok);
+  });
+});
+
+describe('summarizeRun', () => {
+  it('turns a snapshot into metrics anchored at the world-load reveal', () => {
+    const run = summarizeRun(fakeRaw({ gap: true }));
+    expect(run.noReveal).toBe(false);
+    expect(run.anchor).toEqual({ revealAtMs: 1000, gameAtMs: 1350, gameOffsetMs: 350 });
+    // 10 ms frames, one 200 ms gap ending 1200 ms after the reveal.
+    expect(run.metrics.over50).toBe(1);
+    expect(run.metrics.over100).toBe(1);
+    expect(run.metrics.maxFrameMs).toBe(200);
+    expect(run.metrics.timeToSettleMs).toBe(1200);
+    expect(run.metrics.longTaskCount).toBe(1);
+    expect(run.busy).toHaveLength(3);
+    expect(run.curtain.curtainUpMs).toBe(800);
+    expect(run.fpsCap.uncapped).toBe(true);
+    expect(run.counts).toMatchObject({ longTasks: 1, framesDropped: 0, transitions: 2 });
+  });
+
+  it('flags noReveal instead of throwing when the curtain never lifted or no game appeared', () => {
+    for (const raw of [
+      fakeRaw({ transitions: [] }),
+      fakeRaw({ transitions: [{ atMs: 200, event: 'cover-up' }] }),
+      fakeRaw({ gameAtMs: null }),
+    ]) {
+      const run = summarizeRun(raw);
+      expect(run.noReveal).toBe(true);
+      expect(run.metrics).toBeNull();
+      expect(run.busy).toEqual([]);
+      expect(run.anchor).toBeNull();
+    }
+  });
+});
+
+const fakeRun = (settleMs, { noReveal = false } = {}) =>
+  noReveal
+    ? { noReveal: true, metrics: null, busy: [], curtain: { curtainUpMs: null } }
+    : {
+        noReveal: false,
+        metrics: {
+          timeToSettleMs: settleMs,
+          settled: true,
+          over50: settleMs / 100,
+          fpsOverall: 100,
+        },
+        busy: [{ totalMs: settleMs }, { totalMs: 1 }, { totalMs: 2 }],
+        curtain: { curtainUpMs: settleMs * 2 },
+        chromiumFlags: ['--disable-gpu-vsync', '--disable-frame-rate-limit'],
+        url: 'http://localhost:5173/?perf&fpscap=display&governor=0',
+        viewport: { width: 1920, height: 1080 },
+        browserVersion: 'Chrome/1',
+        fpsCap: { uncapped: true },
+      };
+
+describe('runPostLoad repeat plumbing', () => {
+  it('runs repeat fresh runs, takes the median and labels the result by mode', async () => {
+    const settles = [300, 100, 200];
+    const runOnce = vi.fn(async () => fakeRun(settles.shift()));
+    const { results } = await runPostLoad({
+      mode: 'offline',
+      repeat: 3,
+      tier: 'high',
+      runOnce,
+      gitInfo: () => ({ gitHead: 'abc', gitBranch: 'feature/x' }),
+      log: () => {},
+    });
+    expect(runOnce).toHaveBeenCalledTimes(3);
+    expect(runOnce.mock.calls[0][0]).toMatchObject({
+      mode: 'offline',
+      tier: 'high',
+      extraQuery: '&fpscap=display&governor=0',
+    });
+    expect(results).toHaveLength(1);
+    const [result] = results;
+    expect(result.label).toBe('post-load-offline');
+    expect(result.runs).toHaveLength(3);
+    expect(result.median.timeToSettleMs).toBe(200);
+    expect(result.summary).toMatchObject({
+      runs: 3,
+      noRevealRuns: 0,
+      settleMs: 200,
+      curtainUpMs: 400,
+      busyMs: [200, 1, 2],
+    });
+    expect(result.metadata).toMatchObject({
+      repeat: 3,
+      mode: 'offline',
+      gitHead: 'abc',
+      gitBranch: 'feature/x',
+      tier: 'high',
+      browserVersion: 'Chrome/1',
+    });
+    expect(result.metadata.chromiumFlags).toContain('--disable-frame-rate-limit');
+  });
+
+  it('keeps a noReveal run out of the median and counts it', () => {
+    const result = buildModeResult({
+      mode: 'online',
+      metadata: {},
+      runs: [fakeRun(100), fakeRun(0, { noReveal: true }), fakeRun(300)],
+    });
+    expect(result.label).toBe('post-load-online');
+    expect(result.median.timeToSettleMs).toBe(200);
+    expect(result.summary).toMatchObject({ runs: 3, noRevealRuns: 1, settledRuns: 2 });
+  });
+
+  it('reports a null median when every run was noReveal and defaults repeat to 1', async () => {
+    const runOnce = vi.fn(async () => fakeRun(0, { noReveal: true }));
+    const { results } = await runPostLoad({ runOnce, gitInfo: () => ({}), log: () => {} });
+    expect(runOnce).toHaveBeenCalledTimes(1);
+    expect(results[0].median).toBeNull();
+    expect(results[0].summary).toMatchObject({ noRevealRuns: 1, settleMs: null });
+    expect(results[0].metadata.repeat).toBe(1);
+  });
+
+  it('coerces a nonsense repeat to a single run', async () => {
+    const runOnce = vi.fn(async () => fakeRun(100));
+    await runPostLoad({ repeat: true, runOnce, gitInfo: () => ({}), log: () => {} });
+    await runPostLoad({ repeat: 0, runOnce, gitInfo: () => ({}), log: () => {} });
+    expect(runOnce).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('formatPostLoadResult', () => {
+  it('prints settle, hitch counts, windows, curtain, busy and the vsync flags on one line', () => {
+    const result = buildModeResult({
+      mode: 'offline',
+      metadata: buildPostLoadMetadata({
+        chromiumFlags: ['--disable-gpu-vsync', '--disable-frame-rate-limit'],
+        fpsCap: { uncapped: true },
+      }),
+      runs: [fakeRun(200)],
+    });
+    const text = formatPostLoadResult(result);
+    expect(text).toContain('post-load-offline');
+    expect(text).toContain('settle 200ms');
+    expect(text).toContain('curtain 400ms');
+    expect(text).toContain('busy [200 1 2]ms');
+    expect(text).toContain('vsync off frame-rate-limit off fpscap-uncapped true');
+  });
+
+  it('says unsettled for a run that never settled and tolerates a missing summary', () => {
+    const unsettled = buildModeResult({
+      mode: 'offline',
+      metadata: {},
+      runs: [fakeRun(0, { noReveal: true })],
+    });
+    expect(formatPostLoadResult(unsettled)).toContain('settle unsettled');
+    expect(formatPostLoadResult({ label: 'post-load-x' })).toContain('post-load-x');
+  });
+});
+
+describe('post-load desktop input pin', () => {
+  it('pins a fine pointer with real hover in the launch flags, in exactly the blink-settings form', () => {
+    expect(POST_LOAD_DESKTOP_POINTER_ARGS).toEqual([
+      '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
+    ]);
+    const flags = effectiveChromiumArgs({
+      ...headedProfiler(),
+      extraArgs: [...POST_LOAD_ANTI_THROTTLE_ARGS, ...POST_LOAD_DESKTOP_POINTER_ARGS],
+    });
+    expect(flags).toContain(POST_LOAD_DESKTOP_POINTER_ARGS[0]);
+  });
+
+  it('mirrors PHONE_TOUCH_QUERY from the game source so the proof asks the game question', () => {
+    const src = readFileSync(new URL('../src/game/mobile_controls.ts', import.meta.url), 'utf8');
+    const match = src.match(/export const PHONE_TOUCH_QUERY =\s*'([^']+)'/);
+    expect(match?.[1]).toBe(POST_LOAD_PHONE_TOUCH_QUERY);
+  });
+
+  it('records desktopUi true only when the game saw no phone-touch device', () => {
+    const touch = { phoneTouch: true, pointerCoarse: true, hoverNone: true, maxTouchPoints: 2 };
+    const desktop = {
+      phoneTouch: false,
+      pointerCoarse: false,
+      hoverNone: false,
+      maxTouchPoints: 2,
+    };
+    expect(buildPostLoadMetadata({ input: desktop }).desktopUi).toBe(true);
+    expect(buildPostLoadMetadata({ input: touch }).desktopUi).toBe(false);
+    expect(buildPostLoadMetadata({}).desktopUi).toBeNull();
+    expect(buildPostLoadMetadata({ input: desktop }).input).toEqual(desktop);
+  });
+
+  it('warns when any run measured the touch UI and stays quiet otherwise', async () => {
+    const withInput = (phoneTouch) => async () => ({
+      ...fakeRun(100),
+      input: { phoneTouch, pointerCoarse: phoneTouch, hoverNone: phoneTouch, maxTouchPoints: 2 },
+    });
+    const noisy = vi.fn();
+    await runPostLoad({ runOnce: withInput(true), gitInfo: () => ({}), log: noisy });
+    expect(noisy.mock.calls.map((c) => c[0]).some((m) => /phone-touch/.test(m))).toBe(true);
+    const quiet = vi.fn();
+    const { results } = await runPostLoad({
+      runOnce: withInput(false),
+      gitInfo: () => ({}),
+      log: quiet,
+    });
+    expect(quiet.mock.calls.map((c) => c[0]).some((m) => /phone-touch/.test(m))).toBe(false);
+    expect(results[0].metadata.desktopUi).toBe(true);
+  });
+});
+
+const validRun = (settleMs, overrides = {}) => ({
+  ...fakeRun(settleMs),
+  counts: { framesDropped: 0 },
+  input: { phoneTouch: false },
+  ...overrides,
+});
+
+describe('run validity', () => {
+  it('a revealed run with nothing wrong is valid, and absent fields are not failures', () => {
+    expect(runValidity(validRun(100))).toEqual({ valid: true, invalidReasons: [] });
+    expect(runValidity(fakeRun(100))).toEqual({ valid: true, invalidReasons: [] });
+    expect(runValidity(fakeRun(0, { noReveal: true }))).toEqual({
+      valid: false,
+      invalidReasons: ['no-reveal'],
+    });
+  });
+
+  it.each([
+    ['frames-dropped', { counts: { framesDropped: 3 } }],
+    ['phone-touch', { input: { phoneTouch: true } }],
+    ['fps-capped', { fpsCap: { uncapped: false } }],
+    ['later-cover-up', { curtain: { curtainUpMs: 1, laterCoverUps: 1 } }],
+  ])('%s excludes a run from the median and is counted as invalid', (reason, overrides) => {
+    const bad = validRun(1000, overrides);
+    expect(runValidity(bad)).toEqual({ valid: false, invalidReasons: [reason] });
+    const result = buildModeResult({
+      mode: 'offline',
+      metadata: {},
+      runs: [validRun(100), bad, validRun(300)],
+    });
+    expect(result.median.timeToSettleMs).toBe(200); // 1000 would give a median of 300
+    expect(result.summary).toMatchObject({ runs: 3, noRevealRuns: 0, invalidRuns: 1 });
+    expect(result.summary.settleMs).toBe(200);
+    expect(formatPostLoadResult(result)).toContain('(invalid 1)');
+  });
+
+  it('keeps noReveal and invalid apart, and reports a null median when no run is valid', () => {
+    const result = buildModeResult({
+      mode: 'offline',
+      metadata: {},
+      runs: [validRun(100, { counts: { framesDropped: 1 } }), fakeRun(0, { noReveal: true })],
+    });
+    expect(result.median).toBeNull();
+    expect(result.summary).toMatchObject({
+      runs: 2,
+      noRevealRuns: 1,
+      invalidRuns: 1,
+      settleMs: null,
+    });
+    const text = formatPostLoadResult(result);
+    expect(text).toContain('(noReveal 1)');
+    expect(text).toContain('(invalid 1)');
+  });
+
+  it('summarizeRun marks dropped frames, a capped loop and a later cover-up', () => {
+    expect(summarizeRun(fakeRaw())).toMatchObject({ valid: true, invalidReasons: [] });
+    expect(summarizeRun({ ...fakeRaw(), framesDropped: 4 })).toMatchObject({
+      valid: false,
+      invalidReasons: ['frames-dropped'],
+    });
+    expect(
+      summarizeRun({ ...fakeRaw(), cadence: { intent: 60, targetIntervalMs: 16.7, skipped: 0 } }),
+    ).toMatchObject({ valid: false, invalidReasons: ['fps-capped'] });
+    const withCoverUp = (atMs) =>
+      summarizeRun(
+        fakeRaw({
+          transitions: [
+            { atMs: 200, event: 'cover-up' },
+            { atMs: 1000, event: 'reveal' },
+            { atMs, event: 'cover-up' },
+          ],
+        }),
+      );
+    // horizon 10000 + margin 3000 after the 1000 anchor: 14000 is inside, 14001 is outside
+    expect(withCoverUp(14000)).toMatchObject({
+      valid: false,
+      invalidReasons: ['later-cover-up'],
+      curtain: { laterCoverUps: 1 },
+    });
+    expect(withCoverUp(14001)).toMatchObject({ valid: true, curtain: { laterCoverUps: 0 } });
+  });
+
+  it('a cover-up BEFORE the anchor does not invalidate the run', () => {
+    const run = summarizeRun(fakeRaw());
+    expect(run.curtain.coverUps).toEqual([200]);
+    expect(run.curtain.laterCoverUps).toBe(0);
+    expect(run.valid).toBe(true);
+  });
+});
+
+describe('summarizeRun anchor offsets, sampler cost and busy wiring', () => {
+  it('records the game offset and the sampler cost in the counts', () => {
+    const run = summarizeRun({
+      ...fakeRaw({ gameAtMs: 1412 }),
+      samplerMs: 12.34,
+      samplerCalls: 40,
+    });
+    expect(run.anchor.gameOffsetMs).toBe(412);
+    expect(run.counts).toMatchObject({ samplerMs: 12.3, samplerCalls: 40 });
+    expect(summarizeRun(fakeRaw()).counts).toMatchObject({ samplerMs: null, samplerCalls: null });
+  });
+
+  it('feeds the perf samples straddling the reveal into busy windows anchored at the reveal', () => {
+    const sample = (atMs, count, avg) => ({
+      atMs,
+      mainMs: { sim: { count, avg }, renderer: { count, avg: 2 * avg } },
+    });
+    const run = summarizeRun({
+      ...fakeRaw(),
+      // 900 is before the reveal (only advances the baseline); 1500 is window 0-2s;
+      // 3000 is window 2-5s. cum busy: 900 -> sim 100 + renderer 200; 1500 -> 200 + 400.
+      samples: [sample(900, 100, 1), sample(1500, 200, 1), sample(3000, 300, 1)],
+    });
+    expect(run.busy[0].totalMs).toBe(300);
+    expect(run.busy[0]).toMatchObject({ simMs: 100, rendererMs: 200, samples: 1 });
+    expect(run.busy[1].totalMs).toBe(300);
+    expect(run.busy[2].totalMs).toBe(0);
+  });
+});
+
+describe('summarizeResult and formatPostLoadResult mapping', () => {
+  const distinctRun = {
+    noReveal: false,
+    metrics: {
+      timeToSettleMs: 111,
+      settled: true,
+      over50: 7,
+      over100: 3,
+      maxFrameMs: 222.5,
+      p99FrameMs: 88.8,
+      fpsOverall: 144,
+      fps0to2: 120,
+      fps2to5: 150,
+      fps5to10: 170,
+      longTaskCount: 9,
+    },
+    busy: [{ totalMs: 10 }, { totalMs: 20 }, { totalMs: 30 }],
+    curtain: { curtainUpMs: 640 },
+    anchor: { gameOffsetMs: 350 },
+  };
+
+  it('maps every metric field to its own summary field', () => {
+    expect(summarizeResult([distinctRun])).toEqual({
+      runs: 1,
+      noRevealRuns: 0,
+      invalidRuns: 0,
+      settledRuns: 1,
+      settleMs: 111,
+      over50: 7,
+      over100: 3,
+      maxFrameMs: 222.5,
+      p99FrameMs: 88.8,
+      fpsOverall: 144,
+      fps0to2: 120,
+      fps2to5: 150,
+      fps5to10: 170,
+      longTasks: 9,
+      curtainUpMs: 640,
+      busyMs: [10, 20, 30],
+      gameOffsetMs: 350,
+    });
+  });
+
+  it('prints each segment with its own value and labels the first busy sample honestly', () => {
+    const text = formatPostLoadResult(
+      buildModeResult({ mode: 'offline', metadata: {}, runs: [distinctRun] }),
+    );
+    expect(text).toContain('settle 111ms');
+    expect(text).toContain('>50ms 7');
+    expect(text).toContain('>100ms 3');
+    expect(text).toContain('max 222.5ms');
+    expect(text).toContain('p99 88.8ms');
+    expect(text).toContain('fps 144 [0-2s 120 2-5s 150 5-10s 170]');
+    expect(text).toContain('longtasks 9');
+    expect(text).toContain('curtain 640ms');
+    expect(text).toContain('busy [10 20 30]ms (first sample 350ms after the reveal)');
+  });
+});
+
+describe('post-load metadata passthrough', () => {
+  it('lands the first run input, fpscap and environment in the run metadata', async () => {
+    const input = { phoneTouch: false, pointerCoarse: false, hoverNone: false, maxTouchPoints: 0 };
+    const runOnce = vi.fn(async () => ({
+      ...fakeRun(100),
+      input,
+      buildKind: 'vite-dev',
+      gpu: 'NVIDIA X',
+      headless: false,
+    }));
+    const { results } = await runPostLoad({
+      repeat: 2,
+      runOnce,
+      gitInfo: () => ({ gitHead: 'abc', gitBranch: 'b', dirty: true }),
+      log: () => {},
+    });
+    const meta = results[0].metadata;
+    expect(meta.fpscap).toEqual({ uncapped: true });
+    expect(meta.input).toEqual(input);
+    expect(meta.desktopUi).toBe(true);
+    expect(meta).toMatchObject({
+      dirty: true,
+      buildKind: 'vite-dev',
+      gpu: 'NVIDIA X',
+      headless: false,
+      evidenceClass: 'no-vsync attribution, not perceptual',
+    });
+  });
+
+  it('hands runOnce the resolved game and server URLs', async () => {
+    const runOnce = vi.fn(async () => fakeRun(100));
+    await runPostLoad({
+      gameUrl: 'http://127.0.0.1:5199',
+      server: 'http://127.0.0.1:8799',
+      runOnce,
+      gitInfo: () => ({}),
+      log: () => {},
+    });
+    expect(runOnce.mock.calls[0][0]).toMatchObject({
+      gameUrl: 'http://127.0.0.1:5199',
+      server: 'http://127.0.0.1:8799',
+    });
+  });
+
+  it('refuses a remote SERVER_URL taken from the environment in online mode', () => {
+    expect(() =>
+      resolvePostLoadTargets({
+        mode: 'online',
+        env: { SERVER_URL: 'https://realm.example.com' },
+      }),
+    ).toThrow(/non-loopback SERVER_URL host "realm.example.com"/);
+  });
+
+  it('warns when only one of two runs measured the touch UI (any-run semantics)', async () => {
+    const inputs = [true, false];
+    const runOnce = vi.fn(async () => ({
+      ...fakeRun(100),
+      input: { phoneTouch: inputs.shift(), pointerCoarse: false, hoverNone: false },
+    }));
+    const log = vi.fn();
+    await runPostLoad({ repeat: 2, runOnce, gitInfo: () => ({}), log });
+    expect(log.mock.calls.map((c) => c[0]).some((m) => /phone-touch/.test(m))).toBe(true);
+  });
+});
+
+function makeFakeProfilerClass({ log, enterError, raw, input, environment }) {
+  return class FakeProfiler {
+    constructor(opts) {
+      log.push(['construct', opts]);
+      this.opts = opts;
+      this.browserPath = '/chrome';
+      this.headless = opts.headless;
+      this.width = 1920;
+      this.height = 1080;
+      this.extraArgs = opts.extraArgs;
+      this.browser = { version: async () => 'Chrome/9' };
+      this.page = {
+        evaluateOnNewDocument: async (fn, options) => {
+          log.push(['evaluateOnNewDocument', fn, options]);
+        },
+        waitForFunction: async (expression, options) => {
+          log.push(['wait', expression, options]);
+        },
+        evaluate: async (fn, arg) => {
+          if (fn === readPageEnvironment) {
+            if (environment instanceof Error) throw environment;
+            return environment;
+          }
+          return arg === undefined ? raw : input;
+        },
+      };
+    }
+
+    async launch() {
+      log.push(['launch']);
+    }
+
+    async enter(options) {
+      log.push(['enter', options]);
+      if (enterError) throw enterError;
+    }
+
+    async close() {
+      log.push(['close']);
+    }
+  };
+}
+
+describe('runPostLoadOnce', () => {
+  const desktopInput = { phoneTouch: false, pointerCoarse: false, hoverNone: false };
+
+  it('launches, registers the collector BEFORE enter, waits, reads the page and closes', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({
+      log,
+      raw: fakeRaw(),
+      input: desktopInput,
+      environment: { scriptSrcs: ['/@vite/client'], gpu: 'ANGLE (NVIDIA X)' },
+    });
+    const run = await runPostLoadOnce({
+      ProfilerClass,
+      mode: 'offline',
+      tier: 'high',
+      gameUrl: 'http://127.0.0.1:5199',
+      server: 'http://127.0.0.1:8799',
+      collectorOptions: { maxFrames: 5 },
+    });
+    expect(log.map((e) => e[0])).toEqual([
+      'construct',
+      'launch',
+      'evaluateOnNewDocument',
+      'enter',
+      'wait',
+      'close',
+    ]);
+    const byName = (name) => log.find((e) => e[0] === name);
+    expect(byName('construct')[1]).toMatchObject({
+      gameUrl: 'http://127.0.0.1:5199',
+      server: 'http://127.0.0.1:8799',
+      headless: false,
+    });
+    expect(byName('construct')[1].extraArgs).toEqual(
+      expect.arrayContaining([...POST_LOAD_ANTI_THROTTLE_ARGS, ...POST_LOAD_DESKTOP_POINTER_ARGS]),
+    );
+    expect(byName('evaluateOnNewDocument')[1]).toBe(installPostLoadCollector);
+    expect(byName('evaluateOnNewDocument')[2]).toEqual({ maxFrames: 5 });
+    expect(byName('enter')[1]).toEqual({
+      mode: 'offline',
+      tier: 'high',
+      extraQuery: POST_LOAD_EXTRA_QUERY,
+    });
+    expect(byName('wait')[1]).toContain('anchorState()');
+    expect(byName('wait')[2]).toMatchObject({ polling: 500 });
+    expect(run).toMatchObject({
+      noReveal: false,
+      valid: true,
+      invalidReasons: [],
+      input: desktopInput,
+      browserVersion: 'Chrome/9',
+      buildKind: 'vite-dev',
+      gpu: 'ANGLE (NVIDIA X)',
+      headless: false,
+      url: 'http://127.0.0.1:5199/?perf&gfx=high&fpscap=display&governor=0',
+      viewport: { width: 1920, height: 1080 },
+    });
+    expect(run.chromiumFlags).toContain('--disable-gpu-vsync');
+  });
+
+  it('recomputes validity once the input proof is known (a phone-touch run is invalid)', async () => {
+    const ProfilerClass = makeFakeProfilerClass({
+      log: [],
+      raw: fakeRaw(),
+      input: { phoneTouch: true },
+      environment: { scriptSrcs: ['/assets/a.js'], gpu: null },
+    });
+    const run = await runPostLoadOnce({ ProfilerClass });
+    expect(run).toMatchObject({
+      valid: false,
+      invalidReasons: ['phone-touch'],
+      buildKind: 'bundle',
+      gpu: null,
+    });
+  });
+
+  it('keeps the run when the environment read fails', async () => {
+    const ProfilerClass = makeFakeProfilerClass({
+      log: [],
+      raw: fakeRaw(),
+      input: desktopInput,
+      environment: new Error('page gone'),
+    });
+    const run = await runPostLoadOnce({ ProfilerClass });
+    expect(run).toMatchObject({ valid: true, buildKind: null, gpu: null });
+  });
+
+  it('closes the browser when enter throws, and rethrows', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({
+      log,
+      enterError: new Error('enter failed'),
+      raw: fakeRaw(),
+      input: desktopInput,
+      environment: null,
+    });
+    await expect(runPostLoadOnce({ ProfilerClass })).rejects.toThrow('enter failed');
+    expect(log.map((e) => e[0])).toEqual([
+      'construct',
+      'launch',
+      'evaluateOnNewDocument',
+      'enter',
+      'close',
+    ]);
+  });
+
+  it('rejects online mode against a remote server before constructing any Profiler', async () => {
+    const ProfilerClass = vi.fn();
+    await expect(
+      runPostLoadOnce({
+        ProfilerClass,
+        mode: 'online',
+        gameUrl: 'http://127.0.0.1:5173',
+        server: 'https://realm.example.com',
+      }),
+    ).rejects.toThrow(/post-load online mode refused/);
+    expect(ProfilerClass).not.toHaveBeenCalled();
+  });
+});
+
+describe('profile.mjs post-load wiring', () => {
+  it('forwards mode and --repeat to runPostLoad and returns its results', async () => {
+    const run = vi.fn(async () => ({ results: ['r1'] }));
+    const results = await scenarioPostLoad(null, 'online', { runPostLoad: run, repeat: 3 });
+    expect(results).toEqual(['r1']);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][0]).toMatchObject({
+      mode: 'online',
+      repeat: 3,
+      launchOpts: { shotDir: null },
+    });
+  });
+
+  it('treats post-load as self-launching and every other scenario as Profiler-driven', () => {
+    expect(isSelfLaunching('post-load')).toBe(true);
+    for (const name of ['fps', 'tour', 'combat', 'freeze', 'tiers', 'crowd', 'walk', 'play']) {
+      expect(isSelfLaunching(name)).toBe(false);
+    }
+  });
+});
