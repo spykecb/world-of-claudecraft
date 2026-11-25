@@ -179,6 +179,8 @@ describe('postLoadMetrics degenerate series', () => {
       longTaskCount: 0,
       longTaskTotalMs: 0,
       revealFrameMs: null,
+      straddlerEndMs: null,
+      straddlerCounted: false,
       medianFrameMs: null,
       iqrFrameMs: null,
       windowFrames: [0, 0, 0],
@@ -460,6 +462,44 @@ describe('postLoadMetrics settle definition (last hitch plus a full quiet window
     expect(m.timeToSettleMs).toBe(70);
   });
 
+  it('straddler count: a non-reveal anchor counts the straddling stall unclipped', () => {
+    // 4900 -> 5050 straddles the anchor: 150 ms unclipped, 50 ms clipped (not a hitch clipped)
+    const ts = [4900, 5050];
+    for (let o = 70; o <= 4000; o += 20) ts.push(REVEAL + o);
+    const clip = metricsOf(ts);
+    const count = metricsOf(ts, {}, { straddler: 'count' });
+    expect(clip.straddlerCounted).toBe(false);
+    expect(count.straddlerCounted).toBe(true);
+    expect(clip.straddlerEndMs).toBe(50);
+    expect(count.straddlerEndMs).toBe(50);
+    expect([clip.over50, count.over50]).toEqual([0, 1]);
+    expect([clip.over100, count.over100]).toEqual([0, 1]);
+    expect([clip.maxFrameMs, count.maxFrameMs]).toEqual([50, 150]);
+    expect(count.hitches).toEqual([{ atMs: 50, ms: 150 }]);
+    // the stall is a hitch now, so settle is its end instead of 0
+    expect([clip.timeToSettleMs, count.timeToSettleMs]).toEqual([0, 50]);
+    // the distribution statistics keep the clipped value either way
+    expect(count.revealFrameMs).toBe(150);
+    expect(count.p99FrameMs).toBe(clip.p99FrameMs);
+    expect(count.fpsOverall).toBe(clip.fpsOverall);
+    expect(count.fps0to2).toBe(clip.fps0to2);
+    expect(count.medianFrameMs).toBe(clip.medianFrameMs);
+  });
+
+  it('straddler count changes nothing when nothing straddles, or the straddler is short', () => {
+    const none = series({ hitches: [[3000, 90]] });
+    expect(metricsOf(none, {}, { straddler: 'count' })).toEqual({
+      ...metricsOf(none),
+      straddlerCounted: true,
+    });
+    // 4990 -> 5030: 40 ms unclipped, never a hitch
+    const short = [4990, 5030, 5050, 5070];
+    const c = metricsOf(short, {}, { straddler: 'count' });
+    expect(c.over50).toBe(0);
+    expect(c.maxFrameMs).toBe(40);
+    expect(metricsOf(short).maxFrameMs).toBe(30);
+  });
+
   it('a clipped straddler at or under 50 ms is not a hitch', () => {
     const ts = [4900, 5050];
     for (let o = 70; o <= 4000; o += 20) ts.push(REVEAL + o);
@@ -663,9 +703,10 @@ describe('aggregateRuns', () => {
       'p99FrameMs',
       'revealFrameMs',
       'seriesEndMs',
+      'straddlerEndMs',
       'timeToSettleMs',
     ].sort();
-    const NON_NUMERIC_KEYS = ['hitches', 'settled', 'windowFrames'];
+    const NON_NUMERIC_KEYS = ['hitches', 'settled', 'straddlerCounted', 'windowFrames'];
     expect(
       Object.keys(clean)
         .filter((k) => !NON_NUMERIC_KEYS.includes(k))

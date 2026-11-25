@@ -19,10 +19,13 @@ export function formatArrivalResult(result) {
   const spread = s.spread ?? {};
   const lines = [formatPostLoadResult(result)];
   lines.push(
-    `${PAD}path ${result.path ?? '?'}  look-around ${result.lookAround ? 'on' : 'off'}  anchors ${(s.observedKinds ?? []).join(',') || '-'}  observed after transfer ${fmt(s.observedAfterTransferMs)}ms  transfer-to-settled ${fmt(s.transferToSettledMs)}ms`,
+    `${PAD}path ${result.path ?? '?'}  look-around ${result.lookAround ? 'on' : 'off'}  anchors ${(s.observedKinds ?? []).join(',') || '-'}  observed after transfer ${fmt(s.observedAfterTransferMs)}ms  transfer-to-settled ${s.transferToSettledCensored ? 'unsettled' : `${fmt(s.transferToSettledMs)}ms`} (${s.transferToSettledRuns ?? 0}/${s.transferToSettledN ?? 0} settled)`,
   );
   lines.push(
     `${PAD}min / median / max (IQR) over ${s.validRuns ?? '?'} valid runs: >50ms ${formatSpread(spread.over50)}  settle ${formatSpread(spread.settleMs)}ms (${s.settledRuns ?? '?'}/${s.validRuns ?? '?'} settled, ${spread.unsettledRuns ?? 0} unsettled)  cover-to-settled ${formatSpread(spread.coverToSettledMs)}ms  curtain-up ${formatSpread(spread.curtainUpMs)}ms  reveal-frame ${formatSpread(spread.revealFrameMs, 1)}ms`,
+  );
+  lines.push(
+    `${PAD}visible hitches (mark to cover-up plus 10 s after the observed anchor, unclipped): >50ms ${fmt(s.visibleOver50)} (${formatSpread(spread.visibleOver50)})  >100ms ${fmt(s.visibleOver100)}  max ${fmt(s.visibleMaxMs, 1)}ms`,
   );
   if (s.transfer) {
     const t = s.transfer;

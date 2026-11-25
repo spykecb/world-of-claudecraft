@@ -2,12 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { formatArrivalResult, formatSpread } from '../scripts/profiler/arrival_format.mjs';
 import {
   arrivalAnchors,
+  countStraddlerInStoredMetrics,
   firstDetection,
   lookAroundInvalidReasons,
+  rederiveArrivalResult,
+  rederiveArrivalRun,
   summarizeArrivalResult,
   summarizeArrivalRun,
+  visibleHitches,
+  WALK_BLOCKED_FRACTION,
+  walkBlocked,
 } from '../scripts/profiler/arrival_summary.mjs';
-import { quantile, spreadSummary } from '../scripts/profiler/post_load_metrics.mjs';
+import {
+  postLoadMetrics,
+  quantile,
+  spreadSummary,
+} from '../scripts/profiler/post_load_metrics.mjs';
 import {
   applyComparability,
   runValidity,
@@ -365,7 +375,65 @@ describe('look-around report', () => {
       );
     expect(mk(47.9).look.walk.short).toBe(true);
     expect(mk(48).look.walk.short).toBe(false);
-    expect(complete(mk(10)).valid).toBe(true);
+    // short but at least half the requested 60 yd: still a valid walk
+    expect(complete(mk(30)).valid).toBe(true);
+    expect(mk(30).look.walk.requestedYd).toBe(60);
+  });
+
+  it('a walk under half the requested distance is invalid, walk-blocked (50 percent boundary)', () => {
+    const mk = (z, opts = {}) =>
+      complete(
+        summarizeArrivalRun(
+          rawOf({ transitions: CURTAIN }),
+          probeOf({ look: { ...look, walkEndPos: { x: 0, z } } }),
+          { path: 'teleport', lookAround: true, ...opts },
+        ),
+      );
+    expect(mk(30).invalidReasons).toEqual([]);
+    expect(mk(29.9).valid).toBe(false);
+    expect(mk(29.9).invalidReasons).toEqual(['walk-blocked']);
+    // the stuck-against-a-wall case the baseline captured (0.7 yd)
+    expect(mk(0.7).invalidReasons).toEqual(['walk-blocked']);
+    // the boundary follows the requested distance
+    expect(mk(20, { walkYd: 40 }).invalidReasons).toEqual([]);
+    expect(mk(19.9, { walkYd: 40 }).invalidReasons).toEqual(['walk-blocked']);
+    expect(walkBlocked({ distanceYd: 30, requestedYd: 60 })).toBe(false);
+    expect(walkBlocked({ distanceYd: 29.9 })).toBe(true); // an old record: the default 60 yd
+    expect(walkBlocked({ distanceYd: null, requestedYd: 60 })).toBe(false);
+    expect(WALK_BLOCKED_FRACTION).toBe(0.5);
+  });
+
+  it('walk-blocked never touches a cell without a look-around', () => {
+    const run = complete(
+      summarizeArrivalRun(rawOf({ transitions: CURTAIN }), probeOf(), {
+        path: 'teleport',
+      }),
+    );
+    expect(run.valid).toBe(true);
+    expect(
+      lookAroundInvalidReasons({ enabled: false, walk: { distanceYd: 0, requestedYd: 60 } }),
+    ).toEqual([]);
+  });
+
+  it('a full run whose look-around starts 10000.1 ms after the anchor is invalid', () => {
+    const mk = (offset) =>
+      complete(
+        summarizeArrivalRun(
+          rawOf({ transitions: CURTAIN, endMs: 50000 }),
+          probeOf({
+            look: {
+              ...look,
+              startAtMs: 8000 + offset,
+              orbitEndAtMs: 11000 + offset,
+              walkEndAtMs: 19600 + offset,
+            },
+          }),
+          { path: 'teleport', lookAround: true },
+        ),
+      );
+    expect(mk(10000).invalidReasons).toEqual([]);
+    expect(mk(10000.1).look.startOffsetMs).toBe(10000.1);
+    expect(mk(10000.1).invalidReasons).toEqual(['look-around-outside-window']);
   });
 
   it('collapses whitespace in a live-program key (a double space becomes one)', () => {
@@ -758,5 +826,339 @@ describe('formatArrivalResult', () => {
     expect(formatSpread({ n: 0 })).toBe('-');
     expect(formatSpread(spreadSummary([1, 2, 3, 4]))).toBe('1 / 3 / 4 (IQR 2)');
     expect(formatSpread(spreadSummary([1.5, 2.5]), 1)).toBe('1.5 / 2.0 / 2.5 (IQR 0.5)');
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Phase 2 QA fixes: the arrival straddler, visible hitches, censored mark-to-settled, the
+// dungeon-enter proof and the re-derivation of stored records
+// ---------------------------------------------------------------------------------------
+
+const r1 = (x) => Math.round(x * 10) / 10;
+// mark 5000, no curtain, a 250 ms stall 5050 -> 5300 detected (position jump) at `detAt`
+const jumpRun = (gaps, detAt = 5290, over = {}) =>
+  complete(
+    summarizeArrivalRun(
+      rawOf({ gaps }),
+      probeOf({ detections: [{ kind: 'position-jump', atMs: detAt }], ...over }),
+      { path: 'teleport' },
+    ),
+  );
+
+describe('A1: the frame straddling a non-reveal anchor is the stall the player sees', () => {
+  it('a jump-anchored series counts its straddling stall unclipped in over50, over100 and max', () => {
+    const run = jumpRun([[5050, 5300]]);
+    expect(run.anchor.kind).toBe('position-jump');
+    expect(run.metrics.straddlerCounted).toBe(true);
+    // clipped it would be the 10 ms after the anchor; the player saw the whole 250 ms freeze
+    expect(run.metrics.over50).toBe(1);
+    expect(run.metrics.over100).toBe(1);
+    expect(run.metrics.maxFrameMs).toBe(250);
+    expect(run.metrics.revealFrameMs).toBe(250);
+    expect(run.metrics.hitches).toEqual([{ atMs: 10, ms: 250 }]);
+    expect(run.metrics.timeToSettleMs).toBe(10);
+    expect(run.valid).toBe(true);
+  });
+
+  it('a reveal-anchored series keeps the clip (that frame ran under the curtain)', () => {
+    // 7900 -> 8010 straddles the 8000 reveal: 110 ms unclipped, 10 ms clipped
+    const run = complete(
+      summarizeArrivalRun(rawOf({ transitions: CURTAIN, gaps: [[7900, 8010]] }), probeOf(), {
+        path: 'teleport',
+      }),
+    );
+    expect(run.anchor.kind).toBe('reveal');
+    expect(run.metrics.straddlerCounted).toBe(false);
+    expect(run.metrics.over50).toBe(0);
+    expect(run.metrics.over100).toBe(0);
+    expect(run.metrics.maxFrameMs).toBe(10);
+    expect(run.metrics.revealFrameMs).toBe(110);
+  });
+});
+
+describe('visible hitches (the Phase 7 comparison statistic)', () => {
+  it('with a curtain: mark to cover-up, plus 10 s after the reveal, never the curtain time', () => {
+    // 5000 -> 5080 before the 5100 cover-up (seen), 6000 -> 6100 under the curtain (hidden),
+    // 9000 -> 9100 after the 8000 reveal (seen)
+    const run = complete(
+      summarizeArrivalRun(
+        rawOf({
+          transitions: CURTAIN,
+          gaps: [
+            [5000, 5080],
+            [6000, 6100],
+            [9000, 9100],
+          ],
+        }),
+        probeOf(),
+        { path: 'teleport' },
+      ),
+    );
+    expect(run.visible).toEqual({
+      over50: 2,
+      over100: 0,
+      maxMs: 100,
+      windows: [
+        [5000, 5100],
+        [8000, 18000],
+      ],
+    });
+    // the other two windows disagree with it in both directions
+    expect(run.transferMetrics.over50).toBe(3);
+    expect(run.metrics.over50).toBe(1);
+  });
+
+  it('a reveal straddler counts unclipped in the visible set', () => {
+    const run = complete(
+      summarizeArrivalRun(rawOf({ transitions: CURTAIN, gaps: [[7900, 8010]] }), probeOf(), {
+        path: 'teleport',
+      }),
+    );
+    expect(run.visible).toMatchObject({ over50: 1, over100: 1, maxMs: 110 });
+  });
+
+  it('with no curtain: mark to observed anchor plus 10 s, the pre-anchor stall included', () => {
+    const run = jumpRun([
+      [5000, 5060], // 60 ms, ends before the anchor: visible, not in the observed window
+      [5060, 5300], // 240 ms across the 5290 anchor
+      [6000, 6100],
+      [15300, 15400], // ends after 5290 + 10000: outside
+    ]);
+    expect(run.visible).toEqual({ over50: 3, over100: 1, maxMs: 240, windows: [[5000, 15290]] });
+    expect(run.metrics.over50).toBe(2);
+    expect(run.transferMetrics.over50).toBe(3);
+  });
+
+  it('login (no mark): the observed window with the reveal frame unclipped', () => {
+    // 950 -> 1020 straddles the 1000 login reveal: 70 ms, clipped to 20
+    const run = summarizeArrivalRun(rawOf({ gaps: [[950, 1020]] }), probeOf(), { path: 'login' });
+    expect(run.metrics.over50).toBe(0);
+    expect(run.visible).toEqual({ over50: 1, over100: 0, maxMs: 70, windows: [[1000, 11000]] });
+  });
+
+  it('is null without an observed anchor and medians per summary', () => {
+    expect(visibleHitches({ metrics: null })).toBeNull();
+    const none = summarizeArrivalRun(rawOf(), probeOf({ detections: [] }), { path: 'teleport' });
+    expect(none.visible).toBeNull();
+    const runs = [1, 2, 3].map((k, i) => ({
+      ...jumpRun(Array.from({ length: k }, (_, j) => [6000 + 400 * j, 6100 + 400 * j])),
+      runIndex: i,
+    }));
+    const s = summarizeArrivalResult(runs);
+    expect(s.visibleOver50).toBe(2);
+    expect(s.spread.visibleOver50).toMatchObject({ n: 3, min: 1, max: 3 });
+    expect(s.visibleMaxMs).toBe(100);
+  });
+});
+
+describe('censored mark-to-settled', () => {
+  const run = (gaps, i) => ({
+    ...complete(
+      summarizeArrivalRun(rawOf({ transitions: CURTAIN, gaps }), probeOf(), { path: 'teleport' }),
+    ),
+    runIndex: i,
+  });
+
+  it('an unsettled run ranks +Infinity instead of being dropped, with settled/N beside it', () => {
+    // 3000 (mark to reveal) + settle 600 / 1100 / unsettled (a hitch in the final 3 s)
+    const s = summarizeArrivalResult([
+      run([[8500, 8600]], 0),
+      run([[9000, 9100]], 1),
+      run([[38500, 38600]], 2),
+    ]);
+    // ranks [3600, 4100, Infinity]: the median is 4100 (the old drop-the-unsettled rule said 3850)
+    expect(s.transferToSettledMs).toBe(4100);
+    expect(s.transferToSettledCensored).toBe(false);
+    expect(s.transferToSettledRuns).toBe(2);
+    expect(s.transferToSettledN).toBe(3);
+    expect(s.spread.transferToSettledMs).toMatchObject({ n: 2, min: 3600, max: 4100 });
+    const most = summarizeArrivalResult([
+      run([[8500, 8600]], 0),
+      run([[38500, 38600]], 1),
+      run([[38400, 38500]], 2),
+    ]);
+    expect(most.transferToSettledMs).toBeNull();
+    expect(most.transferToSettledCensored).toBe(true);
+    expect(most.transferToSettledRuns).toBe(1);
+  });
+
+  it('differs from transfer.settleMs: a hitch between mark and reveal moves only the latter', () => {
+    const s = summarizeArrivalResult([run([[6000, 6100]], 0)]);
+    // transfer window: the last hitch ends 1100 ms after the mark
+    expect(s.transfer.settleMs).toBe(1100);
+    // mark to reveal 3000, then the observed window is clean (settle 0)
+    expect(s.transferToSettledMs).toBe(3000);
+    expect(s.transfer.over50).toBe(1);
+    expect(s.over50).toBe(0);
+  });
+
+  it('login has no mark: no mark-to-settled at all, never censored', () => {
+    const s = summarizeArrivalResult([
+      { ...summarizeArrivalRun(rawOf(), probeOf(), { path: 'login' }), runIndex: 0 },
+    ]);
+    expect(s.transferToSettledN).toBe(0);
+    expect(s.transferToSettledMs).toBeNull();
+    expect(s.transferToSettledCensored).toBe(false);
+  });
+});
+
+describe('dungeon-enter proof in the run record', () => {
+  const enter = (over = {}) =>
+    complete(
+      summarizeArrivalRun(
+        rawOf(),
+        probeOf({ before: at(80, 84), afterAnchor: at(5000, 0), ...over }),
+        { path: 'dungeon-enter' },
+      ),
+    );
+  it('requires the nearby exit when the probe knows, else flags movement-only', () => {
+    expect(enter({ nearDungeonExit: true }).arrival.proof.proof).toBe('dungeon-exit');
+    expect(enter({ nearDungeonExit: true }).valid).toBe(true);
+    const far = enter({ nearDungeonExit: false });
+    expect(far.valid).toBe(false);
+    expect(far.invalidReasons).toEqual(['dungeon-not-entered']);
+    expect(far.arrival.after.nearDungeonExit).toBe(false);
+    const unknown = enter();
+    expect(unknown.valid).toBe(true);
+    expect(unknown.arrival.proof.proof).toBe('movement-only');
+    expect(unknown.arrival.after.nearDungeonExit).toBeNull();
+  });
+});
+
+describe('re-derivation from a stored record (no frames)', () => {
+  // what a Phase 2 capture stored: clipped observed metrics with no straddler fields, the old
+  // settle-derived waits, no visible block and no walk-blocked reason
+  const asStored = (run, raw) => {
+    const m = postLoadMetrics(
+      { frameTimestampsMs: raw.frames, revealAtMs: run.arrival.observedAtMs, longTasks: [] },
+      { horizonMs: 10000 },
+    );
+    delete m.straddlerEndMs;
+    delete m.straddlerCounted;
+    const { visible, ...rest } = run;
+    const settle = m.settled ? m.timeToSettleMs : null;
+    const wait = (from) => (settle === null ? null : r1(run.arrival.observedAtMs - from + settle));
+    return {
+      ...rest,
+      metrics: m,
+      coverToSettledMs: wait(run.arrival.coverUpAtMs ?? run.arrival.transferAtMs),
+      transferToSettledMs: wait(run.arrival.transferAtMs),
+    };
+  };
+  const live = (gaps, detAt) => {
+    const raw = rawOf({ gaps });
+    const run = jumpRun(gaps, detAt);
+    return { raw, run, stored: asStored(run, raw) };
+  };
+
+  it('reproduces the live rule exactly when the clipped straddler was not a hitch', () => {
+    // the stall is the only hitch: settle moves from 0 to its end, both waits with it
+    const { run, stored } = live([[5050, 5300]], 5290);
+    expect(stored.metrics.over50).toBe(0);
+    expect(stored.transferToSettledMs).toBe(290);
+    const again = rederiveArrivalRun(stored);
+    expect(again.metrics).toEqual(run.metrics);
+    expect(again.visible).toEqual(run.visible);
+    expect(again.transferToSettledMs).toBe(300);
+    expect(again.coverToSettledMs).toBe(run.coverToSettledMs);
+    expect(again.valid).toBe(true);
+  });
+
+  it('reproduces the live rule when the clipped straddler was already a hitch', () => {
+    // detected at 5200: clipped 100 (a hitch, not over 100), unclipped 250 (over 100)
+    const { run, stored } = live(
+      [
+        [5050, 5300],
+        [6000, 6100],
+      ],
+      5200,
+    );
+    expect(stored.metrics).toMatchObject({ over50: 2, over100: 0, maxFrameMs: 100 });
+    const again = rederiveArrivalRun(stored);
+    expect(again.metrics).toEqual(run.metrics);
+    expect(again.metrics).toMatchObject({ over50: 2, over100: 1, maxFrameMs: 250 });
+    expect(again.transferToSettledMs).toBe(run.transferToSettledMs);
+  });
+
+  it('leaves a reveal-anchored record clipped and only adds its visible block', () => {
+    const raw = rawOf({ transitions: CURTAIN, gaps: [[7900, 8010]] });
+    const run = complete(summarizeArrivalRun(raw, probeOf(), { path: 'teleport' }));
+    const stored = asStored(run, raw);
+    const again = rederiveArrivalRun(stored);
+    expect(again.metrics).toEqual(stored.metrics);
+    expect(again.visible).toEqual(run.visible);
+  });
+
+  it('an unknown straddler end still counts the stall but never invents a settle', () => {
+    const m = countStraddlerInStoredMetrics({
+      over50: 0,
+      over100: 0,
+      maxFrameMs: 20,
+      revealFrameMs: 120,
+      hitches: [],
+      settled: true,
+      timeToSettleMs: 0,
+      seriesEndMs: 20000,
+    });
+    expect(m).toMatchObject({ over50: 1, over100: 1, maxFrameMs: 120, timeToSettleMs: 0 });
+    expect(m.hitches).toEqual([{ atMs: null, ms: 120 }]);
+  });
+
+  const lookFix = {
+    startAtMs: 8000,
+    orbitEndAtMs: 11000,
+    walkEndAtMs: 19600,
+    walkStartPos: { x: 0, z: 0 },
+    walkEndPos: { x: 0, z: 0.7 },
+    blockers: { suspended: false, modal: false },
+  };
+
+  it('a stored look cell whose walk did not walk becomes invalid, walk-blocked; idempotent', () => {
+    const run = complete(
+      summarizeArrivalRun(rawOf({ transitions: CURTAIN }), probeOf({ look: lookFix }), {
+        path: 'teleport',
+        lookAround: true,
+      }),
+    );
+    const { requestedYd, ...oldWalk } = run.look.walk;
+    const stored = withValidity({
+      ...run,
+      runIndex: 0,
+      look: { ...run.look, walk: oldWalk },
+      arrival: { ...run.arrival, invalidReasons: [] },
+    });
+    expect(stored.valid).toBe(true);
+    const result = {
+      scenario: 'arrival',
+      metadata: { lookAroundPlan: { walkYd: 60 }, horizonMs: 10000 },
+      runs: [stored],
+    };
+    const again = rederiveArrivalResult(result, { at: 'T' });
+    expect(again.runs[0].invalidReasons).toEqual(['walk-blocked']);
+    expect(again.summary.validRuns).toBe(0);
+    expect(again.median).toBeNull();
+    expect(again.metadata.rederived).toMatchObject({ at: 'T' });
+    expect(again.metadata.rederived.rules).toContain('walk-blocked');
+    expect(rederiveArrivalResult(again, { at: 'T' })).toEqual(again);
+    // a cell without a look-around is never walk-blocked
+    const plain = complete(
+      summarizeArrivalRun(rawOf({ transitions: CURTAIN }), probeOf(), { path: 'teleport' }),
+    );
+    expect(rederiveArrivalRun(plain).valid).toBe(true);
+  });
+
+  it('a stored dungeon-enter proof re-derives as movement-only; error runs pass through', () => {
+    const run = complete(
+      summarizeArrivalRun(rawOf(), probeOf({ before: at(80, 84), afterAnchor: at(5000, 0) }), {
+        path: 'dungeon-enter',
+      }),
+    );
+    const { proof, ...oldProof } = run.arrival.proof;
+    const stored = { ...run, arrival: { ...run.arrival, proof: oldProof } };
+    const again = rederiveArrivalRun(stored);
+    expect(again.arrival.proof.proof).toBe('movement-only');
+    expect(again.valid).toBe(true);
+    const err = { error: 'boom', runIndex: 3 };
+    expect(rederiveArrivalRun(err)).toBe(err);
   });
 });

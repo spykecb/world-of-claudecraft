@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import nodePath from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { main, parseArgs, planFromArgs } from '../scripts/post_load_baseline.mjs';
 import { ARRIVAL_PATHS } from '../scripts/profiler/arrival_core.mjs';
@@ -7,12 +10,16 @@ import {
 } from '../scripts/profiler/arrival_summary.mjs';
 import {
   BASELINE_DEFAULT_RUNS,
+  BASELINE_TABLE_HEAD,
   baselineTable,
+  baselineWarnings,
   buildBaselineSummary,
+  cellFlags,
   cellId,
   compactCell,
   expandCells,
   parseCellSpec,
+  rederiveOutDir,
   runMatrix,
   summarizeOutDir,
 } from '../scripts/profiler/baseline_matrix.mjs';
@@ -154,6 +161,8 @@ describe('CLI planning', () => {
       allowDev: false,
     });
     expect(plan.mode).toBe('online');
+    // every cell names its tier, so the matrix-level flags say so (QA: they used to read false)
+    expect(plan.opts.tierExplicit).toBe(true);
     expect(plan.cells.map((c) => c.id)).toEqual([
       'online-login-high',
       'online-login-look-high',
@@ -196,7 +205,7 @@ describe('CLI planning', () => {
 // reveal (k-th at 9000 + 200 k), an array is explicit [from, to] frame gaps. `events` are
 // live-program events every run recorded.
 const frames = (endMs) => Array.from({ length: endMs / 10 + 1 }, (_, i) => i * 10);
-function resultFor(path, specs, { events = [] } = {}) {
+function resultFor(path, specs, { events = [], meta = {} } = {}) {
   const runs = specs.map((spec, i) => {
     const gaps = Array.isArray(spec)
       ? spec
@@ -251,7 +260,8 @@ function resultFor(path, specs, { events = [] } = {}) {
   });
   return {
     label: `arrival-${path}-online`,
-    metadata: { buildKind: 'bundle', profile: 'warm' },
+    scenario: 'arrival',
+    metadata: { buildKind: 'bundle', profile: 'warm', ...meta },
     runs,
     summary: summarizeArrivalResult(runs),
   };
@@ -310,15 +320,21 @@ describe('compactCell and the table', () => {
     });
     const table = baselineTable(summary);
     const lines = table.split('\n');
-    expect(lines[0]).toContain('>50ms median (min-max, IQR)');
-    expect(lines[1]).toBe(`| ${Array(9).fill('---').join(' | ')} |`);
+    expect(lines[0]).toBe(`| ${BASELINE_TABLE_HEAD.join(' | ')} |`);
+    expect(lines[0]).toContain('| >50ms median (min-max, IQR) | visible >50ms median');
+    expect(lines[0]).toContain('transfer-to-settled ms, mark to observed settle (settled/N)');
+    expect(lines[1]).toBe(`| ${Array(11).fill('---').join(' | ')} |`);
     // settle 1100 / 1300 / 1500 (hitches end at 9100, 9300, 9500, the reveal is 8000), cover-up
     // to reveal is 2900 so cover-to-settled is 4000 / 4200 / 4400, the frame across the reveal is 40 ms
     expect(columns(lines[2])).toEqual([
       'online-teleport-high',
       '3/3',
       '2.0 (1-3, IQR 1.0)',
+      // the same three post-reveal hitch sets are all the player sees (nothing before cover-up)
+      '2.0 (1-3, IQR 1.0), max 100.0',
       '1300 (3/3) [1100 / 1300 / 1500 (IQR 200)]',
+      // mark to reveal 3000 plus each settle: 4100 / 4300 / 4500
+      '4300 (3/3)',
       '4200 [4000 / 4200 / 4400 (IQR 200)]',
       '2900 [2900 / 2900 / 2900 (IQR 0)]',
       '40.0 [40.0 / 40.0 / 40.0 (IQR 0.0)]',
@@ -345,8 +361,11 @@ describe('compactCell and the table', () => {
     );
     const row = columns(table.split('\n')[2]);
     expect(row[1]).toBe('5/5');
-    expect(row[3]).toBe('1500 (3/5) [1100 / 1300 / 1500 (IQR 200)]');
-    expect(row[4]).toBe('4400 [4000 / 4200 / 4400 (IQR 200)]');
+    expect(row[4]).toBe('1500 (3/5) [1100 / 1300 / 1500 (IQR 200)]');
+    // censored too: ranks [4100, 4300, 4500, Infinity, Infinity], settled 3 of 5
+    expect(k.transferToSettledMs).toBe(4500);
+    expect(row[5]).toBe('4500 (3/5)');
+    expect(row[6]).toBe('4400 [4000 / 4200 / 4400 (IQR 200)]');
   });
 
   it('prints an unsettled median as unsettled, never as a number', () => {
@@ -400,7 +419,10 @@ describe('summarizeOutDir (one table over every captured file)', () => {
       'out/online-login-low.json',
       file('online-login-low', '2026-11-25T18:00:00Z', { tier: 'low' }),
     ],
-    ['out/summary.json', JSON.stringify({ cells: [{ id: 'stale' }] })],
+    // a VALID-shaped cell file named summary.json: it must still never become a row
+    ['out/summary.json', file('stale', '2026-11-27T00:00:00Z')],
+    ['out/readme.txt', file('not-json-name', '2026-11-25T00:00:00Z')],
+    ['out/no-results.json', JSON.stringify({ cell: { id: 'empty' }, at: 'x', results: [] })],
     ['out/notes.json', '{not json'],
     ['out/other.json', JSON.stringify({ hello: 1 })],
   ]);
@@ -421,6 +443,12 @@ describe('summarizeOutDir (one table over every captured file)', () => {
     expect(summary.method).toEqual({ a: 1, generatedAt: 'T' });
     expect(summary.cells[2].cellProfile).toBe('cold');
     expect(baselineTable(summary).split('\n')).toHaveLength(5);
+    for (const skipped of ['stale', 'not-json-name', 'empty']) {
+      expect(summary.cells.map((c) => c.id)).not.toContain(skipped);
+    }
+    // these fixtures carry no commit: unknown, never mixed
+    expect(summary.cells[0]).toMatchObject({ gitHead: null, dirty: null });
+    expect(summary.mixedCommits).toBe(false);
   });
 
   it('is empty for a directory with no cell files', () => {
@@ -573,5 +601,277 @@ describe('runMatrix (resumable)', () => {
     expect(out.ran).toEqual(['online-teleport-high']);
     expect(fsApi.files.has('out/online-login-high.json')).toBe(false);
     expect(out.summary.cells.map((c) => c.id)).toEqual(['online-teleport-high']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Phase 2 QA: commit mixing, duplicates, tierExplicit, re-derivation, the CLI table path
+// ---------------------------------------------------------------------------------------
+
+const memStore = (initial = {}) => {
+  const files = new Map(Object.entries(initial));
+  return {
+    files,
+    exists: (f) => files.has(f.replaceAll('\\', '/')),
+    read: (f) => files.get(f.replaceAll('\\', '/')),
+    write: (f, text) => files.set(f.replaceAll('\\', '/'), text),
+    list: (dir) =>
+      [...files.keys()].filter((k) => k.startsWith(`${dir}/`)).map((k) => k.slice(dir.length + 1)),
+  };
+};
+const cellJson = (id, at, meta = {}, extra = {}, path = 'login') =>
+  JSON.stringify({
+    cell: { id, mode: 'online', path, lookAround: false, tier: 'high', ...extra },
+    at,
+    results: [resultFor(path, [1], { meta })],
+  });
+
+describe('commit mixing in the combined summary', () => {
+  it('every row carries its commit; two gitHeads set mixedCommits and a warning line', () => {
+    const fsApi = memStore({
+      'out/online-login-high.json': cellJson('online-login-high', '2026-01-01T00:00:00Z', {
+        gitHead: 'aaa',
+        dirty: false,
+      }),
+      'out/online-login-low.json': cellJson(
+        'online-login-low',
+        '2026-01-02T00:00:00Z',
+        { gitHead: 'bbb', dirty: true, dirtyPaths: ['src/x.ts'] },
+        { tier: 'low' },
+      ),
+    });
+    const s = summarizeOutDir({ outDir: 'out', method: {}, fsApi, now: () => 'T' });
+    expect(s.cells[0]).toMatchObject({ gitHead: 'aaa', dirty: false });
+    expect('dirtyPaths' in s.cells[0]).toBe(false);
+    expect(s.cells[1]).toMatchObject({ gitHead: 'bbb', dirty: true, dirtyPaths: ['src/x.ts'] });
+    expect(s.gitHeads).toEqual(['aaa', 'bbb']);
+    expect(s.mixedCommits).toBe(true);
+    expect(baselineWarnings(s)).toEqual([
+      'WARNING: the summary mixes code commits: aaa (1 cells), bbb (1 cells)',
+    ]);
+    const same = memStore({
+      'out/a.json': cellJson('online-login-high', '2026-01-01T00:00:00Z', { gitHead: 'aaa' }),
+      'out/b.json': cellJson('online-login-low', '2026-01-02T00:00:00Z', { gitHead: 'aaa' }),
+    });
+    const clean = summarizeOutDir({ outDir: 'out', method: {}, fsApi: same });
+    expect(clean.mixedCommits).toBe(false);
+    expect(baselineWarnings(clean)).toEqual([]);
+  });
+
+  it('the same cell id in two files is a duplicate: the newer by `at` is kept and flagged', () => {
+    const fsApi = memStore({
+      'out/new.json': cellJson('online-login-high', '2026-01-02T00:00:00Z', { gitHead: 'new' }),
+      'out/old.json': cellJson('online-login-high', '2026-01-01T00:00:00Z', { gitHead: 'old' }),
+    });
+    const s = summarizeOutDir({ outDir: 'out', method: {}, fsApi });
+    expect(s.cells).toHaveLength(1);
+    expect(s.cells[0]).toMatchObject({ file: 'new.json', gitHead: 'new' });
+    expect(s.duplicates).toEqual([
+      { id: 'online-login-high', kept: 'new.json', dropped: ['old.json'] },
+    ]);
+    // the dropped duplicate's commit never counts toward mixing
+    expect(s.mixedCommits).toBe(false);
+    expect(baselineWarnings(s)).toEqual([
+      'WARNING: duplicate cell online-login-high: kept new.json, ignored old.json',
+    ]);
+  });
+
+  it('equal `at`: duplicates keep the later file name, distinct cells order by file name', () => {
+    const at = '2026-01-01T00:00:00Z';
+    const dup = memStore({
+      'out/b.json': cellJson('online-login-high', at, { gitHead: 'b' }),
+      'out/a.json': cellJson('online-login-high', at, { gitHead: 'a' }),
+    });
+    expect(summarizeOutDir({ outDir: 'out', method: {}, fsApi: dup }).cells[0].file).toBe('b.json');
+    const order = memStore({
+      'out/b-cell.json': cellJson('cell-b', at),
+      'out/a-cell.json': cellJson('cell-a', at),
+    });
+    expect(
+      summarizeOutDir({ outDir: 'out', method: {}, fsApi: order }).cells.map((c) => c.id),
+    ).toEqual(['cell-a', 'cell-b']);
+  });
+});
+
+describe('runMatrix never resumes across commits', () => {
+  const plan = expandCells({
+    paths: ['login', 'teleport'],
+    look: 'off',
+    tiers: ['high'],
+    mode: 'online',
+  });
+  const stored = (path, gitHead) =>
+    cellJson(`online-${path}-high`, '2026-01-01T00:00:00Z', gitHead ? { gitHead } : {}, {}, path);
+
+  it('reruns a cell captured at another gitHead and skips one captured at the current head', async () => {
+    const fsApi = memStore({
+      'out/online-login-high.json': stored('login', 'old'),
+      'out/online-teleport-high.json': stored('teleport', 'cur'),
+    });
+    const lines = [];
+    const runCell = vi.fn(async (cell) =>
+      resultFor(cell.path, [2], { meta: { gitHead: 'cur', tierExplicit: true } }),
+    );
+    const out = await runMatrix({
+      cells: plan,
+      outDir: 'out',
+      method: {},
+      runCell,
+      currentGitHead: 'cur',
+      fsApi,
+      log: (l) => lines.push(l),
+      now: () => 'T',
+    });
+    expect(out.rerun).toEqual(['online-login-high']);
+    expect(out.ran).toEqual(['online-login-high']);
+    expect(out.skipped).toEqual(['online-teleport-high']);
+    expect(runCell).toHaveBeenCalledTimes(1);
+    expect(lines).toContain('baseline: rerun online-login-high (captured at old, now cur)');
+    const rewritten = JSON.parse(fsApi.files.get('out/online-login-high.json'));
+    expect(rewritten.results[0].metadata.gitHead).toBe('cur');
+    expect(out.summary.mixedCommits).toBe(false);
+    expect(out.summary.gitHeads).toEqual(['cur']);
+  });
+
+  it('a cell with no recorded commit is rerun when the head is known; unknown git skips', async () => {
+    const mk = () =>
+      memStore({
+        'out/online-login-high.json': stored('login', null),
+        'out/online-teleport-high.json': stored('teleport', 'cur'),
+      });
+    const runCell = vi.fn(async (cell) => resultFor(cell.path, [2], { meta: { gitHead: 'cur' } }));
+    const known = await runMatrix({
+      cells: plan,
+      outDir: 'out',
+      method: {},
+      runCell,
+      currentGitHead: 'cur',
+      fsApi: mk(),
+      log: () => {},
+    });
+    expect(known.rerun).toEqual(['online-login-high']);
+    const unknown = await runMatrix({
+      cells: plan,
+      outDir: 'out',
+      method: {},
+      runCell,
+      currentGitHead: null,
+      fsApi: mk(),
+      log: () => {},
+    });
+    expect(unknown.rerun).toEqual([]);
+    expect(unknown.skipped).toEqual(['online-login-high', 'online-teleport-high']);
+  });
+
+  it('cell files record tierExplicit from the run metadata, not the tier-less matrix options', async () => {
+    const fsApi = memStore();
+    await runMatrix({
+      cells: plan.slice(0, 1),
+      outDir: 'out',
+      method: { flags: { repeat: 3, tierExplicit: false } },
+      runCell: async (cell) => resultFor(cell.path, [1], { meta: { tierExplicit: true } }),
+      fsApi,
+      log: () => {},
+    });
+    const cellFile = JSON.parse(fsApi.files.get('out/online-login-high.json'));
+    expect(cellFile.flags).toEqual({ repeat: 3, tierExplicit: true });
+    expect(cellFile.results[0].metadata.tierExplicit).toBe(true);
+    expect(cellFlags(null, {}, {})).toBeNull();
+    expect(cellFlags({ a: 1 }, { tier: 'high' }, {})).toEqual({ a: 1, tierExplicit: true });
+    expect(cellFlags({ a: 1 }, {}, {})).toEqual({ a: 1, tierExplicit: false });
+  });
+});
+
+// a stored Phase 2 cell: no visible block in any run or the summary, flags.tierExplicit false
+const phase2Cell = (id, path, gitHead = 'aaa') => {
+  const result = resultFor(path, [1, 2, 3], { meta: { gitHead, tierExplicit: true } });
+  const runs = result.runs.map(({ visible, ...r }) => r);
+  const { visibleOver50, visibleOver100, visibleMaxMs, ...summary } = result.summary;
+  return JSON.stringify({
+    cell: { id, mode: 'online', path, lookAround: false, tier: 'high' },
+    at: `2026-01-0${path === 'login' ? 1 : 2}T00:00:00Z`,
+    flags: { repeat: 3, tierExplicit: false },
+    results: [{ ...result, runs, summary }],
+  });
+};
+
+describe('rederiveOutDir (no recapture)', () => {
+  it('rewrites every arrival cell from its stored runs, fixes flags, keeps the summary method', () => {
+    const fsApi = memStore({
+      'out/online-login-high.json': phase2Cell('online-login-high', 'login'),
+      'out/online-teleport-high.json': phase2Cell('online-teleport-high', 'teleport'),
+      'out/post-load.json': JSON.stringify({
+        cell: { id: 'pl' },
+        results: [{ scenario: 'post-load', runs: [] }],
+      }),
+      'out/summary.json': JSON.stringify({
+        method: { note: 'kept', flags: { repeat: 7, tierExplicit: false } },
+        cells: [],
+      }),
+    });
+    const before = JSON.parse(fsApi.files.get('out/online-teleport-high.json'));
+    expect(before.results[0].summary.visibleOver50).toBeUndefined();
+    const postLoad = fsApi.files.get('out/post-load.json');
+    const { rederived, summary } = rederiveOutDir({ outDir: 'out', fsApi, now: () => 'T' });
+    expect(rederived.sort()).toEqual(['online-login-high', 'online-teleport-high']);
+    const after = JSON.parse(fsApi.files.get('out/online-teleport-high.json'));
+    expect(after.flags).toEqual({ repeat: 3, tierExplicit: true });
+    expect(after.results[0].summary.visibleOver50).toBe(2);
+    expect(after.results[0].runs[0].visible).toMatchObject({ over50: 1 });
+    expect(after.results[0].metadata.rederived.at).toBe('T');
+    // not an arrival cell: byte for byte untouched
+    expect(fsApi.files.get('out/post-load.json')).toBe(postLoad);
+    const written = JSON.parse(fsApi.files.get('out/summary.json'));
+    expect(written.method).toEqual({
+      note: 'kept',
+      // every cell named its tier, so the matrix flags now agree with the cells
+      flags: { repeat: 7, tierExplicit: true },
+      rederivedAt: 'T',
+      generatedAt: 'T',
+    });
+    expect(written.cells.find((c) => c.id === 'online-teleport-high').compact.visibleOver50).toBe(
+      2,
+    );
+    expect(summary.cells.map((c) => c.id)).toContain('pl');
+  });
+});
+
+describe('post_load_baseline CLI on a real directory', () => {
+  it('--table prints every cell file (never a stale summary.json) and warns on mixed commits', async () => {
+    const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'post-load-baseline-'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      fs.writeFileSync(
+        nodePath.join(dir, 'online-login-high.json'),
+        phase2Cell('online-login-high', 'login', 'aaa'),
+      );
+      fs.writeFileSync(
+        nodePath.join(dir, 'online-teleport-high.json'),
+        phase2Cell('online-teleport-high', 'teleport', 'bbb'),
+      );
+      // stale and valid-shaped: a cell file body under the summary.json name
+      fs.writeFileSync(nodePath.join(dir, 'summary.json'), phase2Cell('stale-cell', 'teleport'));
+      await main(['--out-dir', dir, '--table']);
+      const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(out).toContain('| online-login-high |');
+      expect(out).toContain('| online-teleport-high |');
+      expect(out).not.toContain('stale-cell');
+      expect(warn.mock.calls.map((c) => c.join(' '))).toEqual([
+        'WARNING: the summary mixes code commits: aaa (1 cells), bbb (1 cells)',
+      ]);
+      log.mockClear();
+      await main(['--out-dir', dir, '--rederive']);
+      const reOut = log.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(reOut).toContain('baseline: re-derived 2 cells');
+      expect(reOut).toContain('| online-teleport-high |');
+      const summary = JSON.parse(fs.readFileSync(nodePath.join(dir, 'summary.json'), 'utf8'));
+      expect(summary.cells.map((c) => c.id)).toEqual(['online-login-high', 'online-teleport-high']);
+      expect(summary.mixedCommits).toBe(true);
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

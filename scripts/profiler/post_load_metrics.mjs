@@ -11,15 +11,22 @@
 //   (ts[i-1] < reveal < ts[i]) is CLIPPED to d = t so curtain time never counts as a frame.
 //   Its UNCLIPPED duration is reported separately as revealFrameMs (informational only: it is
 //   not part of over50 / over100 / max, which stay clipped); null when nothing straddles.
+//   straddlerEndMs is that interval's relative end t (null when nothing straddles).
+// - opts.straddler 'count' (default 'clip'): for an anchor that is NOT a curtain reveal (an
+//   arrival detected by a position jump or a state change), the straddling frame IS the stall
+//   the player sees, so the COUNTING statistics take it UNCLIPPED: over50, over100, maxFrameMs,
+//   the hitch list and therefore settle. The distribution statistics (fps, p99, medianFrameMs,
+//   iqrFrameMs) keep the clipped value so curtain or pre-anchor time never inflates a rate.
+//   straddlerCounted records which rule ran.
 // - The measured set is the intervals with t <= horizon (closed at the horizon). The three
 //   FPS windows are [lo, hi) on t, except the last one, which is closed at its hi so every
 //   measured interval lands in exactly one window with the default windows.
 // - FPS is interval based: 1000 * n / sum(d), never frames over wall span.
 // - over50 / over100 are STRICT > on d. p99 is index ceil(0.99 n) - 1 of the ascending sort.
-// - Settle: hitches are intervals with d > hitchMs (STRICT, the clipped straddler included)
-//   whose end time t is after the reveal, over the WHOLE series (not just the horizon). A
-//   hitch is located by its END time t: a frame is attributed to the instant it completes,
-//   the same convention as every other interval metric here (fps windows, over50, max).
+// - Settle: hitches are intervals with d > hitchMs (STRICT; the straddler clipped, or
+//   unclipped under straddler 'count') whose end time t is after the reveal, over the WHOLE
+//   series (not just the horizon). A hitch is located by its END time t: a frame is
+//   attributed to the instant it completes, the same convention as every other interval metric here (fps windows, over50, max).
 //   No hitch at all: settle = 0. Otherwise L = the end time of the LAST hitch; when the
 //   series runs at least quiet ms past it (seriesEnd - L >= quiet, so exactly quiet settles)
 //   settle = L, else settle = null (censored: not settled within the series). A run that is
@@ -82,6 +89,8 @@ const emptyMetrics = (horizonMs, seriesEndMs, windowCount) => ({
   longTaskCount: 0,
   longTaskTotalMs: 0,
   revealFrameMs: null,
+  straddlerEndMs: null,
+  straddlerCounted: false,
   medianFrameMs: null,
   iqrFrameMs: null,
   windowFrames: Array.from({ length: windowCount }, () => 0),
@@ -97,7 +106,7 @@ const nearestRank = (sorted, p) =>
  * @param frameTimestampsMs ascending rAF timestamps
  * @param revealAtMs curtain reveal time on the same clock
  * @param longTasks [{ startMs, durationMs }]
- * @param opts { horizonMs, settleQuietMs, hitchMs, stutterMs, windowsMs }
+ * @param opts { horizonMs, settleQuietMs, hitchMs, stutterMs, windowsMs, straddler }
  */
 export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] }, opts = {}) {
   const horizonMs = opts.horizonMs ?? POST_LOAD_HORIZON_MS;
@@ -105,6 +114,7 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
   const hitchMs = opts.hitchMs ?? POST_LOAD_HITCH_MS;
   const stutterMs = opts.stutterMs ?? POST_LOAD_STUTTER_MS;
   const windowsMs = opts.windowsMs ?? POST_LOAD_WINDOWS_MS;
+  const countStraddler = opts.straddler === 'count';
 
   const ts = (frameTimestampsMs ?? []).filter((x) => Number.isFinite(x));
   if (ts.length === 0) return emptyMetrics(horizonMs, null, windowsMs.length);
@@ -112,20 +122,27 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
   // A single timestamp has no interval: counts stay 0 and every ratio is null.
   if (ts.length < 2) return emptyMetrics(horizonMs, round(seriesEnd), windowsMs.length);
 
-  // Every interval that ends after the reveal, with the straddler clipped.
+  // Every interval that ends after the reveal, with the straddler clipped (d). c is the value
+  // the counting statistics use: d, or the unclipped duration of the straddler under 'count'.
   const intervals = [];
   let revealFrameMs = null;
+  let straddlerEndMs = null;
   for (let i = 1; i < ts.length; i++) {
     const t = ts[i] - revealAtMs;
     if (t <= 0) continue;
     const straddles = ts[i - 1] < revealAtMs;
-    if (straddles) revealFrameMs = round(ts[i] - ts[i - 1]);
+    if (straddles) {
+      revealFrameMs = round(ts[i] - ts[i - 1]);
+      straddlerEndMs = round(t);
+    }
     const d = straddles ? t : ts[i] - ts[i - 1];
-    intervals.push({ t, d });
+    const c = straddles && countStraddler ? ts[i] - ts[i - 1] : d;
+    intervals.push({ t, d, c });
   }
 
   const measured = intervals.filter((iv) => iv.t <= horizonMs);
   const durations = measured.map((iv) => iv.d).sort((a, b) => a - b);
+  const counted = measured.map((iv) => iv.c).sort((a, b) => a - b);
   const n = durations.length;
 
   const fpsOf = (set) => {
@@ -141,7 +158,7 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
 
   // Settle over the whole series: the end of the last hitch, if the series outlives it by
   // the quiet window; 0 with no hitch; null (censored) otherwise.
-  const hitches = intervals.filter((iv) => iv.d > hitchMs);
+  const hitches = intervals.filter((iv) => iv.c > hitchMs);
   let timeToSettleMs = null;
   if (intervals.length > 0) {
     if (hitches.length === 0) {
@@ -162,9 +179,9 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
     seriesEndMs: round(seriesEnd),
     timeToSettleMs,
     settled: timeToSettleMs !== null,
-    over50: durations.filter((d) => d > hitchMs).length,
-    over100: durations.filter((d) => d > stutterMs).length,
-    maxFrameMs: n > 0 ? round(durations[n - 1]) : null,
+    over50: counted.filter((d) => d > hitchMs).length,
+    over100: counted.filter((d) => d > stutterMs).length,
+    maxFrameMs: n > 0 ? round(counted[n - 1]) : null,
     p99FrameMs: n > 0 ? round(nearestRank(durations, 0.99)) : null,
     fpsOverall: fpsOf(measured),
     fps0to2: fpsOf(perWindow[0] ?? []),
@@ -179,10 +196,12 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
       1,
     ),
     revealFrameMs,
+    straddlerEndMs,
+    straddlerCounted: countStraddler,
     medianFrameMs: n > 0 ? round(median(durations)) : null,
     iqrFrameMs: n > 0 ? round(nearestRank(durations, 0.75) - nearestRank(durations, 0.25)) : null,
     windowFrames: perWindow.map((set) => set.length),
-    hitches: hitches.map((iv) => ({ atMs: round(iv.t), ms: round(iv.d) })),
+    hitches: hitches.map((iv) => ({ atMs: round(iv.t), ms: round(iv.c) })),
   };
 }
 

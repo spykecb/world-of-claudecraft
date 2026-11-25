@@ -134,13 +134,19 @@ const dist = (a, b) =>
 
 /**
  * Proof the path really took effect, from the state just before the mark (`before`) and at the
- * observed anchor (`after`), both { pos: {x,z}, delveRunKey, dungeonEntrySeq }. Returns
- * { ok, reasons, movedYd }: reasons are NAMED so a run that did not take is invalid with a
- * reason, never silently measured as a quiet window.
+ * observed anchor (`after`), both { pos: {x,z}, delveRunKey, dungeonEntrySeq }; `after` may also
+ * carry nearDungeonExit (true / false / null: a mirrored dungeon_exit entity near the player
+ * after a dungeon enter, null when unknown). Returns { ok, reasons, movedYd, proof }: reasons
+ * are NAMED so a run that did not take is invalid with a reason, never silently measured as a
+ * quiet window. proof names the evidence a dungeon enter rests on ('dungeon-exit' or
+ * 'movement-only'); null for every other path.
  *   teleport      moved >= ARRIVAL_JUMP_YD                              teleport-not-taken
  *   delve-enter   no run before, a drowned_litany run after              delve-not-entered
  *   delve-leave   a litany run before (setup-not-inside), none after     delve-not-left
- *   dungeon-enter moved >= jump, entrySeq up when both reads exist       dungeon-not-entered
+ *   dungeon-enter moved >= jump, entrySeq up when both reads exist, and   dungeon-not-entered
+ *                 nearDungeonExit === true when it is known (false fails; null or absent falls
+ *                 back to the movement proof alone, flagged proof 'movement-only': online the
+ *                 client mirror does not carry dungeonEntrySeq, so the seq check is dead there)
  *   dungeon-leave started far from the door (setup-not-inside), moved >= jump, landed within
  *                 ARRIVAL_JUMP_YD of the door                            dungeon-not-left
  */
@@ -148,6 +154,7 @@ export function arrivalProof(path, before, after) {
   const reasons = [];
   const movedYd = dist(before?.pos, after?.pos);
   const jumped = movedYd !== null && movedYd >= ARRIVAL_JUMP_YD;
+  let proof = null;
   const key = (state) => (typeof state?.delveRunKey === 'string' ? state.delveRunKey : null);
   switch (path) {
     case 'login':
@@ -168,7 +175,9 @@ export function arrivalProof(path, before, after) {
         Number.isFinite(before?.dungeonEntrySeq) && Number.isFinite(after?.dungeonEntrySeq)
           ? after.dungeonEntrySeq > before.dungeonEntrySeq
           : null;
-      if (!jumped || seqUp === false) reasons.push('dungeon-not-entered');
+      const near = typeof after?.nearDungeonExit === 'boolean' ? after.nearDungeonExit : null;
+      proof = near === null ? 'movement-only' : 'dungeon-exit';
+      if (!jumped || seqUp === false || near === false) reasons.push('dungeon-not-entered');
       break;
     }
     case 'dungeon-leave': {
@@ -187,6 +196,7 @@ export function arrivalProof(path, before, after) {
     ok: reasons.length === 0,
     reasons,
     movedYd: movedYd === null ? null : Math.round(movedYd * 10) / 10,
+    proof,
   };
 }
 

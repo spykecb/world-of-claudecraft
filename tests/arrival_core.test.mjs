@@ -210,6 +210,33 @@ describe('arrivalProof', () => {
     );
   });
 
+  it('dungeon-enter: a nearby dungeon_exit is required when known, else movement-only', () => {
+    const before = at(80, 84);
+    const near = arrivalProof('dungeon-enter', before, at(5000, 0, { nearDungeonExit: true }));
+    expect(near).toMatchObject({ ok: true, reasons: [], proof: 'dungeon-exit' });
+    // a jump with no exit entity nearby is not a dungeon enter
+    const far = arrivalProof('dungeon-enter', before, at(5000, 0, { nearDungeonExit: false }));
+    expect(far).toMatchObject({
+      ok: false,
+      reasons: ['dungeon-not-entered'],
+      proof: 'dungeon-exit',
+    });
+    // unknown (null or absent): the jump alone still proves it, flagged movement-only
+    for (const extra of [{ nearDungeonExit: null }, {}]) {
+      expect(arrivalProof('dungeon-enter', before, at(5000, 0, extra))).toMatchObject({
+        ok: true,
+        proof: 'movement-only',
+      });
+    }
+    // an exit nearby never stands in for the jump
+    expect(
+      arrivalProof('dungeon-enter', before, at(80, 90, { nearDungeonExit: true })).reasons,
+    ).toEqual(['dungeon-not-entered']);
+    // every other path carries no proof basis
+    expect(arrivalProof('teleport', at(0, 0), at(100, 0)).proof).toBeNull();
+    expect(arrivalProof('dungeon-leave', at(5000, 0), at(80, 88)).proof).toBeNull();
+  });
+
   it('dungeon-leave: starts inside, jumps, lands within the threshold of the door', () => {
     const inside = at(5000, 0);
     expect(arrivalProof('dungeon-leave', inside, at(80, 88)).ok).toBe(true);
