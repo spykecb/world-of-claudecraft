@@ -10,13 +10,19 @@
 //   ALLOW_DEV_COMMANDS=1 npm run server         # :8787  (crowd or --mode online)
 //   node scripts/profile.mjs <scenario> [opts]
 //
-// Scenarios:  fps | tour | combat | freeze | tiers | crowd | walk | play
+// Scenarios:  fps | tour | combat | freeze | tiers | crowd | walk | play | post-load
 //   play = walk + RMB camera look + jump + cast every ability (finds first-cast
 //          ability VFX compiles and camera-reveal hitches a plain walk misses)
+//   post-load = what the first 10 s after the loading curtain lifts feel like: a FRESH browser
+//          per run (cold cache, vsync off, uncapped frame loop, governor off), frame
+//          intervals from the reveal, settle time, >50/>100 ms counts, FPS per window, long
+//          tasks, busy ms per window. Online mode needs a LOCAL ALLOW_DEV_COMMANDS=1 server.
+//          e.g. node scripts/profile.mjs post-load --mode offline --repeat 3 --out tmp/pl.json
 // Options:
 //   --tier low|medium|high|ultra|insane   force a tier (default: auto-detect)
 //   --dpr 1|2                       device pixel ratio (default 1)
 //   --mode offline|online          (crowd forces online; others default offline)
+//   --repeat N                     post-load only: N fresh-browser runs, median reported (default 1)
 //   --crowd N                      crowd size for the crowd scenario (default 40)
 //   --ms N                         sample window per step (default 4000)
 //   --out file.json                write the full result JSON
@@ -33,6 +39,7 @@ import { pathToFileURL } from 'node:url';
 import { resolveProfileMode } from './lib/profile_mode.mjs';
 import { Profiler } from './profiler/harness.mjs';
 import { diffMetrics } from './profiler/metrics.mjs';
+import { formatPostLoadResult, runPostLoad } from './profiler/post_load_run.mjs';
 
 function parseArgs(argv) {
   const a = { _: [] };
@@ -154,7 +161,28 @@ export async function scenarioPlay(p, mode = PROFILE_MODE) {
   return [await p.play({ ms: Number(args.ms ?? 60000), keys: String(args.keys ?? '1234567890') })];
 }
 
+// Post-load measures the first seconds after a fresh page load, so every run needs its OWN
+// browser: the scenario launches and closes them itself and receives no Profiler.
+export async function scenarioPostLoad(
+  _p,
+  mode = PROFILE_MODE,
+  { runPostLoad: run = runPostLoad, repeat = Number(args.repeat ?? 1) } = {},
+) {
+  const { results } = await run({
+    mode,
+    tier: TIER,
+    dpr: DPR,
+    repeat,
+    launchOpts: { shotDir: null },
+  });
+  return results;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SELF_LAUNCHING = new Set(['post-load']);
+
+/** A self-launching scenario opens its own browsers and receives no Profiler. */
+export const isSelfLaunching = (name) => SELF_LAUNCHING.has(name);
 const SCENARIOS = {
   fps: scenarioFps,
   tour: scenarioTour,
@@ -164,6 +192,7 @@ const SCENARIOS = {
   crowd: scenarioCrowd,
   walk: scenarioWalk,
   play: scenarioPlay,
+  'post-load': scenarioPostLoad,
 };
 
 function printWalk(s) {
@@ -233,20 +262,25 @@ export async function main() {
   console.log(
     `profiler: scenario=${scenario} mode=${effectiveMode} tier=${TIER ?? 'auto'} dpr=${DPR} ms=${MS} (HEADED, vsync OFF)`,
   );
-  const p = new Profiler({
-    dpr: DPR,
-    shotDir: typeof args.shot === 'string' ? args.shot : args.shot ? 'tmp/profiler-shots' : null,
-  });
+  const selfLaunching = isSelfLaunching(scenario);
   let results = [];
-  try {
-    await p.launch();
-    results = await run(p);
-  } finally {
-    await p.close();
+  if (selfLaunching) {
+    results = await run(null);
+  } else {
+    const p = new Profiler({
+      dpr: DPR,
+      shotDir: typeof args.shot === 'string' ? args.shot : args.shot ? 'tmp/profiler-shots' : null,
+    });
+    try {
+      await p.launch();
+      results = await run(p);
+    } finally {
+      await p.close();
+    }
   }
 
   console.log('\n========== RESULTS ==========');
-  for (const s of results) console.log(fmtRow(s));
+  for (const s of results) console.log(selfLaunching ? formatPostLoadResult(s) : fmtRow(s));
   if (scenario === 'walk' || scenario === 'play') for (const s of results) printWalk(s);
 
   const payload = {
@@ -257,6 +291,7 @@ export async function main() {
     label: args.label ?? '',
     at: new Date().toISOString(),
     results,
+    ...(selfLaunching ? { flags: { repeat: Number(args.repeat ?? 1) } } : {}),
   };
   if (args.out) {
     fs.mkdirSync(path.dirname(args.out) || '.', { recursive: true });
@@ -264,7 +299,9 @@ export async function main() {
     console.log(`\nwrote ${args.out}`);
   }
 
-  if (args.compare) {
+  if (args.compare && selfLaunching) {
+    console.log(`\n--compare is not supported for ${scenario}; diff the --out files instead`);
+  } else if (args.compare) {
     const base = JSON.parse(fs.readFileSync(args.compare, 'utf8'));
     console.log(`\n========== A/B vs ${args.compare} ==========`);
     const byLabel = new Map(base.results.map((r) => [r.label, r]));

@@ -35,6 +35,26 @@ metrics. Needs `npm run dev` (:5173); every `--mode online` run also needs
   `attributeFreezes`. Online crowds are WS bots with a unique `X-Forwarded-For`
   per bot to clear the 20/min/IP register limit (load-test only).
 
+- `post_load_metrics.mjs` / `post_load_collector.mjs` / `post_load_run.mjs` - the post-curtain
+  hitch bench behind `node scripts/profile.mjs post-load [--mode offline|online] [--repeat N]`.
+  `post_load_metrics.mjs` is **pure** (settle time, >50/>100 ms counts, per-window FPS, busy ms;
+  `tests/post_load_metrics.test.mjs`). `post_load_collector.mjs` is the serialization-safe page
+  half (`installPostLoadCollector`, registered with `evaluateOnNewDocument` BEFORE navigation: rAF
+  timestamps, curtain cover-up/reveal transitions, long tasks, a perf sampler; all on the
+  `performance.now` clock; `tests/post_load_collector.test.mjs`). `post_load_run.mjs` runs ONE
+  fresh headed browser per run (`runPostLoadOnce`, the curtain only happens on a fresh load) and
+  the `--repeat` median driver (`runPostLoad`); pure helpers are unit tested in
+  `tests/post_load_run.test.mjs`. Evidence class is fixed at `no-vsync attribution, not perceptual`
+  (printed with every result); a `vite-dev` build prints `(smoke only)`. The collector times its own
+  sampler (`counts.samplerMs`/`samplerCalls`, subtract it), polls the cheap `anchorState()` every
+  500 ms, and keeps up to 400000 frames (a full buffer drops the NEWEST, i.e. the measured, frames).
+  A run counts toward the median only when VALID: revealed, no dropped frames, no phone-touch, not
+  proven capped (`auto` cadence counts as capped), and no cover-up after the anchor within horizon
+  plus margin (`laterCoverUps`); `invalidReasons` names why, `invalidRuns` counts them apart from
+  `noRevealRuns`. `anchor.gameOffsetMs` is how long after the reveal the first busy sample was
+  taken. Online mode refuses a non-loopback game/server URL. The scenario
+  launches its own browsers (`SELF_LAUNCHING` in `profile.mjs`), it never receives a `Profiler`.
+
 ## Conventions
 - Reads the world only through `window.__game` (sim/world/renderer/input/perf) +
   `renderer.webgl.info` / `renderer.views` for the collector. Never mutates sim
