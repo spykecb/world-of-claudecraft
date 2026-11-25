@@ -16,14 +16,19 @@
 //   measured interval lands in exactly one window with the default windows.
 // - FPS is interval based: 1000 * n / sum(d), never frames over wall span.
 // - over50 / over100 are STRICT > on d. p99 is index ceil(0.99 n) - 1 of the ascending sort.
-// - Settle: hitches are intervals with d > hitchMs (STRICT) over the WHOLE series (not just
-//   the horizon). A hitch is located by its END time, the relative end time t of the
-//   interval. Start-overlap is deliberately NOT counted: a frame is attributed to the
-//   instant it completes, the same convention as every other interval metric here (fps
-//   windows, over50, max). So a 120 ms frame ending at t = 3050 (spanning 2930 to 3050) does
-//   not break candidate 0's quiet window (0, 3000]. Candidates are c = 0 and every hitch t,
-//   ascending. The first candidate with no hitch end in (c, c + quiet] (a hitch exactly at
-//   c + quiet DOES break it) and a series that reaches c + quiet wins.
+// - Settle: hitches are intervals with d > hitchMs (STRICT, the clipped straddler included)
+//   whose end time t is after the reveal, over the WHOLE series (not just the horizon). A
+//   hitch is located by its END time t: a frame is attributed to the instant it completes,
+//   the same convention as every other interval metric here (fps windows, over50, max).
+//   No hitch at all: settle = 0. Otherwise L = the end time of the LAST hitch; when the
+//   series runs at least quiet ms past it (seriesEnd - L >= quiet, so exactly quiet settles)
+//   settle = L, else settle = null (censored: not settled within the series). A run that is
+//   quiet for its first 3 s and then hitches at 6 s settles at that 6 s hitch, never at 0.
+//   A series with no post-reveal interval at all measures nothing, so settle is null there.
+// - medianFrameMs / iqrFrameMs describe the measured set's interval distribution (median,
+//   and the nearest-rank q75 minus q25), the input of the possibly-vsynced guard.
+// - windowFrames[k] counts the measured intervals of FPS window k (the per-frame busy divisor).
+// - hitches lists every hitch over the whole series as { atMs: t, ms: d } (audit trail).
 // - Long tasks count when start is in [reveal, reveal + horizon).
 
 export const POST_LOAD_HITCH_MS = 50;
@@ -35,6 +40,11 @@ export const POST_LOAD_WINDOWS_MS = [
   [2000, 5000],
   [5000, 10000],
 ];
+/** Common display refresh rates: a tight interval distribution on one of them means vsync. */
+export const POST_LOAD_VSYNC_RATES_HZ = Object.freeze([60, 120, 144, 165]);
+/** Relative tolerance of the median interval to a refresh period, and the IQR ceiling (ms). */
+export const POST_LOAD_VSYNC_TOLERANCE = 0.02;
+export const POST_LOAD_VSYNC_MAX_IQR_MS = 0.5;
 
 // The perf ring holds this many samples per bucket; a count at the cap means truncation.
 const PERF_RING_CAP = 7200;
@@ -55,7 +65,7 @@ const windowIndex = (t, windowsMs) => {
 
 const windowLabel = ([lo, hi]) => `${lo / 1000}-${hi / 1000}s`;
 
-const emptyMetrics = (horizonMs, seriesEndMs) => ({
+const emptyMetrics = (horizonMs, seriesEndMs, windowCount) => ({
   frames: 0,
   horizonMs,
   seriesEndMs,
@@ -72,7 +82,15 @@ const emptyMetrics = (horizonMs, seriesEndMs) => ({
   longTaskCount: 0,
   longTaskTotalMs: 0,
   revealFrameMs: null,
+  medianFrameMs: null,
+  iqrFrameMs: null,
+  windowFrames: Array.from({ length: windowCount }, () => 0),
+  hitches: [],
 });
+
+// Nearest-rank quantile of an ascending array: index ceil(p n) - 1, clamped.
+const nearestRank = (sorted, p) =>
+  sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))];
 
 /**
  * Post-load metrics for one run.
@@ -89,10 +107,10 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
   const windowsMs = opts.windowsMs ?? POST_LOAD_WINDOWS_MS;
 
   const ts = (frameTimestampsMs ?? []).filter((x) => Number.isFinite(x));
-  if (ts.length === 0) return emptyMetrics(horizonMs, null);
+  if (ts.length === 0) return emptyMetrics(horizonMs, null, windowsMs.length);
   const seriesEnd = ts[ts.length - 1] - revealAtMs;
   // A single timestamp has no interval: counts stay 0 and every ratio is null.
-  if (ts.length < 2) return emptyMetrics(horizonMs, round(seriesEnd));
+  if (ts.length < 2) return emptyMetrics(horizonMs, round(seriesEnd), windowsMs.length);
 
   // Every interval that ends after the reveal, with the straddler clipped.
   const intervals = [];
@@ -121,17 +139,16 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
     if (k >= 0) perWindow[k].push(iv);
   }
 
-  // Settle test over the whole series.
-  const hitches = intervals.filter((iv) => iv.d > hitchMs).map((iv) => iv.t);
+  // Settle over the whole series: the end of the last hitch, if the series outlives it by
+  // the quiet window; 0 with no hitch; null (censored) otherwise.
+  const hitches = intervals.filter((iv) => iv.d > hitchMs);
   let timeToSettleMs = null;
-  const candidates = [0, ...hitches];
-  for (let j = 0; j < candidates.length; j++) {
-    const c = candidates[j];
-    if (seriesEnd < c + quietMs) break; // later candidates only get later
-    const next = hitches[j]; // first hitch strictly after c (hitches[j] follows candidate j)
-    if (next === undefined || next > c + quietMs) {
-      timeToSettleMs = round(c);
-      break;
+  if (intervals.length > 0) {
+    if (hitches.length === 0) {
+      timeToSettleMs = 0;
+    } else {
+      const last = hitches[hitches.length - 1].t;
+      if (seriesEnd - last >= quietMs) timeToSettleMs = round(last);
     }
   }
 
@@ -148,8 +165,7 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
     over50: durations.filter((d) => d > hitchMs).length,
     over100: durations.filter((d) => d > stutterMs).length,
     maxFrameMs: n > 0 ? round(durations[n - 1]) : null,
-    p99FrameMs:
-      n > 0 ? round(durations[Math.min(n - 1, Math.max(0, Math.ceil(0.99 * n) - 1))]) : null,
+    p99FrameMs: n > 0 ? round(nearestRank(durations, 0.99)) : null,
     fpsOverall: fpsOf(measured),
     fps0to2: fpsOf(perWindow[0] ?? []),
     fps2to5: fpsOf(perWindow[1] ?? []),
@@ -163,7 +179,26 @@ export function postLoadMetrics({ frameTimestampsMs, revealAtMs, longTasks = [] 
       1,
     ),
     revealFrameMs,
+    medianFrameMs: n > 0 ? round(median(durations)) : null,
+    iqrFrameMs: n > 0 ? round(nearestRank(durations, 0.75) - nearestRank(durations, 0.25)) : null,
+    windowFrames: perWindow.map((set) => set.length),
+    hitches: hitches.map((iv) => ({ atMs: round(iv.t), ms: round(iv.d) })),
   };
+}
+
+/**
+ * The possibly-vsynced guard: the median interval sits within 2% of a common refresh
+ * period (60, 120, 144, 165 Hz) AND the interquartile range is under 0.5 ms. A no-vsync run
+ * jitters far more than that, so such a tight distribution means the flags did not take.
+ * Unknown inputs (null) are never flagged.
+ */
+export function possiblyVsynced(medianFrameMs, iqrFrameMs) {
+  if (typeof medianFrameMs !== 'number' || typeof iqrFrameMs !== 'number') return false;
+  if (!(iqrFrameMs < POST_LOAD_VSYNC_MAX_IQR_MS)) return false;
+  return POST_LOAD_VSYNC_RATES_HZ.some((hz) => {
+    const period = 1000 / hz;
+    return Math.abs(medianFrameMs - period) <= POST_LOAD_VSYNC_TOLERANCE * period;
+  });
 }
 
 /** Median of the finite values; null when none. Even length averages the two middle values. */
@@ -176,8 +211,28 @@ export function median(values) {
 }
 
 /**
+ * Censored median: +Infinity entries (a run that never settled) RANK above every finite value
+ * instead of being dropped, so unsettled runs pull the median up. null, undefined and NaN are
+ * ignored. When the median lands on (or averages with) an Infinity it is not a number of ms:
+ * value is null and censored is true. No usable entry: { value: null, censored: false }.
+ */
+export function censoredMedian(values) {
+  const v = (values ?? []).filter(
+    (x) => typeof x === 'number' && (Number.isFinite(x) || x === Number.POSITIVE_INFINITY),
+  );
+  if (v.length === 0) return { value: null, censored: false };
+  v.sort((a, b) => a - b);
+  const mid = v.length >> 1;
+  const m = v.length % 2 === 1 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+  return Number.isFinite(m) ? { value: m, censored: false } : { value: null, censored: true };
+}
+
+/**
  * Median of every numeric field across runs (null values are ignored by the median; a field
- * null in every run stays null). settledRuns counts runs whose settled flag is true.
+ * null in every run stays null), EXCEPT timeToSettleMs: a run with settled === false ranks as
+ * +Infinity there (censoredMedian), so the settle median can be censored (null plus
+ * settleCensored: true). settledRuns counts runs whose settled flag is true; validRuns is the
+ * number of runs aggregated (callers pass only the valid ones).
  */
 export function aggregateRuns(runMetrics) {
   const runs = runMetrics ?? [];
@@ -189,10 +244,16 @@ export function aggregateRuns(runMetrics) {
   }
   const med = {};
   for (const key of keys) med[key] = median(runs.map((run) => run?.[key]));
+  const settle = censoredMedian(
+    runs.map((run) => (run?.settled === false ? Number.POSITIVE_INFINITY : run?.timeToSettleMs)),
+  );
+  if (keys.includes('timeToSettleMs')) med.timeToSettleMs = settle.value;
   return {
     runs: runs.length,
     median: med,
     settledRuns: runs.filter((r) => r?.settled === true).length,
+    validRuns: runs.length,
+    settleCensored: settle.censored,
   };
 }
 
@@ -209,13 +270,26 @@ const BUCKETS = ['renderer', 'hud', 'events', 'sim'];
  * the window's busy ms undercounts. usable is the inverse (!truncated): callers MUST leave a
  * window with usable === false out of any median across runs.
  *
+ * spanMs is the wall time the window's deltas cover: each attributed sample adds its atMs minus
+ * the previous sample's atMs (minus the reveal for the very first sample, since perf.reset runs
+ * after the reveal). With a reset inside a gap it is an upper bound, so perSecondMs
+ * (totalMs * 1000 / spanMs) is then a lower bound. With frameCounts (postLoadMetrics
+ * windowFrames) each window also carries frames and perFrameMs (totalMs / frames). Both rates
+ * are null when their divisor is 0 or unknown, and perFrameMs is null for a window with no
+ * sample (no busy reading at all is not "0 ms per frame").
+ *
  * Precision: the ring exposes avg rounded to 0.01 ms, and cumulative busy is avg * count with
  * count up to 7200, so one cumulative value carries up to 0.005 * 7200 = 36 ms of rounding
  * error, and a delta between two samples can be off by about that much per bucket. The error
  * is bounded per delta but is not cancelled when deltas are summed into a window, so treat
  * busy ms as approximate and compare medians across runs, never single samples.
  */
-export function busyWindows(samples, revealAtMs, windowsMs = POST_LOAD_WINDOWS_MS) {
+export function busyWindows(
+  samples,
+  revealAtMs,
+  windowsMs = POST_LOAD_WINDOWS_MS,
+  frameCounts = null,
+) {
   const out = windowsMs.map((w) => ({
     window: windowLabel(w),
     rendererMs: 0,
@@ -224,6 +298,7 @@ export function busyWindows(samples, revealAtMs, windowsMs = POST_LOAD_WINDOWS_M
     simMs: 0,
     totalMs: 0,
     samples: 0,
+    spanMs: 0,
     truncated: false,
     usable: true,
   }));
@@ -234,6 +309,7 @@ export function busyWindows(samples, revealAtMs, windowsMs = POST_LOAD_WINDOWS_M
     return { count, cum: avg * count };
   };
   let prev = null;
+  let prevAtMs = null;
   for (const sample of samples ?? []) {
     const cur = BUCKETS.map((name) => readBucket(sample, name));
     const reset = prev !== null && cur.some((b, i) => b.count < prev[i].count);
@@ -247,17 +323,41 @@ export function busyWindows(samples, revealAtMs, windowsMs = POST_LOAD_WINDOWS_M
       w.eventsMs += delta[2];
       w.simMs += delta[3];
       w.samples += 1;
+      w.spanMs += Math.max(0, sample.atMs - (prevAtMs ?? revealAtMs));
       if (cur.some((b) => b.count >= PERF_RING_CAP)) w.truncated = true;
     }
     prev = cur;
+    prevAtMs = sample.atMs;
   }
-  for (const w of out) {
+  for (let k = 0; k < out.length; k++) {
+    const w = out[k];
     w.usable = !w.truncated;
     w.totalMs = round(w.rendererMs + w.hudMs + w.eventsMs + w.simMs);
     w.rendererMs = round(w.rendererMs);
     w.hudMs = round(w.hudMs);
     w.eventsMs = round(w.eventsMs);
     w.simMs = round(w.simMs);
+    w.spanMs = round(w.spanMs);
+    w.perSecondMs = w.spanMs > 0 ? round((w.totalMs * 1000) / w.spanMs) : null;
+    const frames = Array.isArray(frameCounts) ? frameCounts[k] : undefined;
+    w.frames = Number.isFinite(frames) ? frames : null;
+    w.perFrameMs = w.samples > 0 && w.frames > 0 ? round(w.totalMs / w.frames, 3) : null;
   }
   return out;
+}
+
+/**
+ * The collector's own sampler cost per window: the sum of ms of every sampler call (the
+ * collector ships only the calls that ran perf.report()) whose atMs - reveal falls in the
+ * window ([lo, hi), last window closed). null when the collector shipped no per-call timings.
+ */
+export function samplerCostWindows(samplerCalls, revealAtMs, windowsMs = POST_LOAD_WINDOWS_MS) {
+  if (!Array.isArray(samplerCalls)) return null;
+  const out = windowsMs.map(() => 0);
+  for (const call of samplerCalls) {
+    if (!Number.isFinite(call?.atMs) || !Number.isFinite(call?.ms)) continue;
+    const k = windowIndex(call.atMs - revealAtMs, windowsMs);
+    if (k >= 0) out[k] += call.ms;
+  }
+  return out.map((ms) => round(ms, 3));
 }

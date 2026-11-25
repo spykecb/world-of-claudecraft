@@ -14,15 +14,29 @@
 //   play = walk + RMB camera look + jump + cast every ability (finds first-cast
 //          ability VFX compiles and camera-reveal hitches a plain walk misses)
 //   post-load = what the first 10 s after the loading curtain lifts feel like: a FRESH browser
-//          per run (cold cache, vsync off, uncapped frame loop, governor off), frame
-//          intervals from the reveal, settle time, >50/>100 ms counts, FPS per window, long
-//          tasks, busy ms per window. Online mode needs a LOCAL ALLOW_DEV_COMMANDS=1 server.
-//          e.g. node scripts/profile.mjs post-load --mode offline --repeat 3 --out tmp/pl.json
+//          per run (vsync off, uncapped frame loop, governor off), frame intervals from the
+//          reveal, settle time (end of the last >50 ms frame, followed by 3 s quiet), >50/>100
+//          ms counts, FPS per window, long tasks, busy ms per window. Online mode needs a LOCAL
+//          ALLOW_DEV_COMMANDS=1 server whose /api/status (through GAME_URL) reports the
+//          profiler capability.
+//          e.g. node scripts/profile.mjs post-load --mode offline --tier high --repeat 5 \
+//            --out tmp/pl.json
 // Options:
-//   --tier low|medium|high|ultra|insane   force a tier (default: auto-detect)
+//   --tier low|medium|high|ultra|insane   force a tier (default: auto-detect; post-load records
+//                                  it, and cross-machine comparisons need it explicit)
 //   --dpr 1|2                       device pixel ratio (default 1)
 //   --mode offline|online          (crowd forces online; others default offline)
-//   --repeat N                     post-load only: N fresh-browser runs, median reported (default 1)
+//   --repeat N                     post-load only: N measured fresh-browser runs, median reported
+//                                  (default 1)
+//   --warmup N                     post-load only: N discarded runs before the measured ones
+//                                  (default 1; recorded in the JSON, never in a median)
+//   --profile warm|cold            post-load only: warm (default) reuses ONE persistent browser
+//                                  profile (GPU program + HTTP caches warm, a returning player);
+//                                  cold gives every run a fresh temp profile
+//   --intro seen|play              post-load only: seen (default) seeds a returning player with
+//                                  no first-spawn intro; play lets the intro run
+//   --allow-dev                    post-load only: count runs against a vite dev server as valid
+//                                  (otherwise invalid: vite-dev-build)
 //   --crowd N                      crowd size for the crowd scenario (default 40)
 //   --ms N                         sample window per step (default 4000)
 //   --out file.json                write the full result JSON
@@ -39,7 +53,11 @@ import { pathToFileURL } from 'node:url';
 import { resolveProfileMode } from './lib/profile_mode.mjs';
 import { Profiler } from './profiler/harness.mjs';
 import { diffMetrics } from './profiler/metrics.mjs';
-import { formatPostLoadResult, runPostLoad } from './profiler/post_load_run.mjs';
+import {
+  formatPostLoadResult,
+  normalizePostLoadOptions,
+  runPostLoad,
+} from './profiler/post_load_run.mjs';
 
 function parseArgs(argv) {
   const a = { _: [] };
@@ -163,16 +181,32 @@ export async function scenarioPlay(p, mode = PROFILE_MODE) {
 
 // Post-load measures the first seconds after a fresh page load, so every run needs its OWN
 // browser: the scenario launches and closes them itself and receives no Profiler.
+/** The post-load CLI flags, validated and normalized (also what the JSON payload records). */
+export const postLoadFlagsFrom = (a) =>
+  normalizePostLoadOptions({
+    repeat: a.repeat,
+    warmup: a.warmup,
+    profile: a.profile,
+    intro: a.intro,
+    allowDev: a.allowDev ?? a['allow-dev'],
+    tier: a.tier,
+  });
+
 export async function scenarioPostLoad(
   _p,
   mode = PROFILE_MODE,
-  { runPostLoad: run = runPostLoad, repeat = Number(args.repeat ?? 1) } = {},
+  { runPostLoad: run = runPostLoad, ...overrides } = {},
 ) {
+  const flags = postLoadFlagsFrom({ ...args, ...overrides });
   const { results } = await run({
     mode,
-    tier: TIER,
+    tier: flags.tier,
     dpr: DPR,
-    repeat,
+    repeat: flags.repeat,
+    warmup: flags.warmup,
+    profile: flags.profile,
+    intro: flags.intro,
+    allowDev: flags.allowDev,
     launchOpts: { shotDir: null },
   });
   return results;
@@ -291,7 +325,7 @@ export async function main() {
     label: args.label ?? '',
     at: new Date().toISOString(),
     results,
-    ...(selfLaunching ? { flags: { repeat: Number(args.repeat ?? 1) } } : {}),
+    ...(selfLaunching ? { flags: postLoadFlagsFrom(args) } : {}),
   };
   if (args.out) {
     fs.mkdirSync(path.dirname(args.out) || '.', { recursive: true });

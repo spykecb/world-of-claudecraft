@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   aggregateRuns,
   busyWindows,
+  censoredMedian,
   median,
   POST_LOAD_HITCH_MS,
   POST_LOAD_HORIZON_MS,
   POST_LOAD_SETTLE_QUIET_MS,
   POST_LOAD_STUTTER_MS,
+  POST_LOAD_VSYNC_RATES_HZ,
   POST_LOAD_WINDOWS_MS,
+  possiblyVsynced,
   postLoadMetrics,
+  samplerCostWindows,
 } from '../scripts/profiler/post_load_metrics.mjs';
 
 const REVEAL = 5000;
@@ -126,9 +130,10 @@ describe('postLoadMetrics hitch trains', () => {
 });
 
 describe('postLoadMetrics late spikes', () => {
-  it('settles at 0 for a spike after 9 s with a clean first 9 s, yet counts it in over50', () => {
+  it('settles at a spike after 9 s even with a clean first 9 s, and counts it in over50', () => {
+    // the old "first quiet window" rule scored this 0; the last hitch decides now
     const m = metricsOf(series({ hitches: [[9120, 120]] }));
-    expect(m.timeToSettleMs).toBe(0);
+    expect(m.timeToSettleMs).toBe(9120);
     expect(m.settled).toBe(true);
     expect(m.over50).toBe(1);
     expect(m.over100).toBe(1);
@@ -174,6 +179,10 @@ describe('postLoadMetrics degenerate series', () => {
       longTaskCount: 0,
       longTaskTotalMs: 0,
       revealFrameMs: null,
+      medianFrameMs: null,
+      iqrFrameMs: null,
+      windowFrames: [0, 0, 0],
+      hitches: [],
     });
   });
 
@@ -372,8 +381,9 @@ describe('postLoadMetrics settle boundaries', () => {
     expect(m.timeToSettleMs).toBe(4000);
   });
 
-  it('a hitch just past 3000 ms after a candidate leaves the candidate settled', () => {
-    // the second hitch ends at 4001, one ms after candidate 1000 plus the quiet window
+  it('a hitch just past 3000 ms after an earlier one still moves settle to the later hitch', () => {
+    // the old rule settled at 1000 here (a 3000 ms quiet window followed it); the last
+    // hitch (4001) decides now, however long the quiet stretch before it was
     const m = metricsOf(
       series({
         hitches: [
@@ -383,7 +393,7 @@ describe('postLoadMetrics settle boundaries', () => {
       }),
     );
     expect(m.over50).toBe(2);
-    expect(m.timeToSettleMs).toBe(1000);
+    expect(m.timeToSettleMs).toBe(4001);
   });
 
   it('settles on a series reaching exactly c + quiet and not on one a frame short', () => {
@@ -392,8 +402,7 @@ describe('postLoadMetrics settle boundaries', () => {
     expect(at(3980)).toBeNull();
   });
 
-  it('locates a hitch by its END time: a frame spanning the 3 s mark does not break candidate 0', () => {
-    // 120 ms frame from 2930 to 3050: its start is inside (0, 3000], its end (3050) is not
+  it('locates a hitch by its END time: a frame from 2930 to 3050 settles at 3050', () => {
     const offsets = [];
     for (let o = 0; o <= 2920; o += 20) offsets.push(o);
     offsets.push(2930, 3050);
@@ -401,8 +410,104 @@ describe('postLoadMetrics settle boundaries', () => {
     const m = metricsOf(offsets.map((o) => REVEAL + o));
     expect(m.over50).toBe(1);
     expect(m.seriesEndMs).toBe(13990);
+    expect(m.timeToSettleMs).toBe(3050); // the end, not the start (2930)
+    expect(m.hitches).toEqual([{ atMs: 3050, ms: 120 }]);
+    expect(m.settled).toBe(true);
+  });
+});
+
+describe('postLoadMetrics settle definition (last hitch plus a full quiet window)', () => {
+  it('no hitch at all settles at 0', () => {
+    const m = metricsOf(series({ endMs: 4000 }));
     expect(m.timeToSettleMs).toBe(0);
     expect(m.settled).toBe(true);
+    expect(m.hitches).toEqual([]);
+  });
+
+  it('hitches only between 4 and 8 s settle at the last hitch end, never 0', () => {
+    // the first 3 s are quiet, which the old rule scored as settle 0
+    const hitches = [4000, 5500, 7000, 8000].map((t) => [t, 100]);
+    const m = metricsOf(series({ hitches }));
+    expect(m.timeToSettleMs).toBe(8000);
+    expect(m.timeToSettleMs).not.toBe(0);
+    expect(m.settled).toBe(true);
+    expect(m.hitches).toEqual(hitches.map(([atMs, ms]) => ({ atMs, ms })));
+  });
+
+  it('a hitch inside the final 3000 ms of the series is censored (null)', () => {
+    const m = metricsOf(series({ hitches: [[11500, 90]], endMs: 14000 }));
+    expect(m.seriesEndMs).toBe(14000);
+    expect(m.timeToSettleMs).toBeNull();
+    expect(m.settled).toBe(false);
+  });
+
+  it('settles when seriesEnd - L is exactly 3000, and not one frame short', () => {
+    const at = (endMs) => metricsOf(series({ hitches: [[6000, 90]], endMs }));
+    expect(at(9000).seriesEndMs - 6000).toBe(3000);
+    expect(at(9000).timeToSettleMs).toBe(6000);
+    expect(at(8980).timeToSettleMs).toBeNull();
+  });
+
+  it('counts a clipped straddler that is still over 50 ms (over50 and settle)', () => {
+    // 4900 -> 5070 straddles the 5000 reveal: clipped to 70 ms, still a hitch ending at t = 70
+    const ts = [4900, 5070];
+    for (let o = 90; o <= 4000; o += 20) ts.push(REVEAL + o);
+    const m = metricsOf(ts);
+    expect(m.revealFrameMs).toBe(170);
+    expect(m.maxFrameMs).toBe(70);
+    expect(m.over50).toBe(1);
+    expect(m.hitches).toEqual([{ atMs: 70, ms: 70 }]);
+    expect(m.timeToSettleMs).toBe(70);
+  });
+
+  it('a clipped straddler at or under 50 ms is not a hitch', () => {
+    const ts = [4900, 5050];
+    for (let o = 70; o <= 4000; o += 20) ts.push(REVEAL + o);
+    const m = metricsOf(ts);
+    expect(m.revealFrameMs).toBe(150);
+    expect(m.over50).toBe(0);
+    expect(m.timeToSettleMs).toBe(0);
+  });
+});
+
+describe('postLoadMetrics distribution and per-window frame counts', () => {
+  it('reports the median interval, the nearest-rank IQR and the frames per window', () => {
+    const m = metricsOf(series({}));
+    expect(m.medianFrameMs).toBe(20);
+    expect(m.iqrFrameMs).toBe(0);
+    expect(m.windowFrames).toEqual([99, 150, 251]); // t in [20,2000), [2000,5000), [5000,10000]
+    expect(m.windowFrames.reduce((a, b) => a + b, 0)).toBe(m.frames);
+  });
+
+  it('computes the IQR from ceil(p n) - 1 ranks', () => {
+    // intervals 1..8 ms in order: q25 = index 1 (2 ms), q75 = index 5 (6 ms)
+    const ts = [REVEAL];
+    for (let k = 1; k <= 8; k++) ts.push(ts[ts.length - 1] + k);
+    const m = metricsOf(ts);
+    expect(m.iqrFrameMs).toBe(4);
+    expect(m.medianFrameMs).toBe(4.5);
+  });
+});
+
+describe('possiblyVsynced', () => {
+  it('flags a tight distribution on each common refresh period', () => {
+    for (const hz of POST_LOAD_VSYNC_RATES_HZ) expect(possiblyVsynced(1000 / hz, 0.1)).toBe(true);
+    expect(POST_LOAD_VSYNC_RATES_HZ).toEqual([60, 120, 144, 165]);
+  });
+
+  it('honors the 2% tolerance and the 0.5 ms IQR ceiling exactly', () => {
+    const p60 = 1000 / 60;
+    expect(possiblyVsynced(p60 * 1.019, 0.1)).toBe(true);
+    expect(possiblyVsynced(p60 * 1.021, 0.1)).toBe(false);
+    expect(possiblyVsynced(p60, 0.49)).toBe(true);
+    expect(possiblyVsynced(p60, 0.5)).toBe(false); // strictly under 0.5 ms
+  });
+
+  it('never flags an unknown or an uncapped-looking distribution', () => {
+    expect(possiblyVsynced(null, 0.1)).toBe(false);
+    expect(possiblyVsynced(16.67, null)).toBe(false);
+    expect(possiblyVsynced(11.2, 0.1)).toBe(false); // 89 fps: no refresh period near it
+    expect(possiblyVsynced(16.67, 3)).toBe(false); // jittery: not a vsync lock
   });
 });
 
@@ -515,10 +620,14 @@ describe('aggregateRuns', () => {
   it('takes the median of every numeric field and counts settled runs', () => {
     const agg = aggregateRuns(runs);
     expect(agg.runs).toBe(3);
+    expect(agg.validRuns).toBe(3);
     expect(agg.settledRuns).toBe(2);
+    expect(agg.settleCensored).toBe(false);
     expect(agg.median).toEqual({
       frames: 495,
-      timeToSettleMs: 500, // the null run is ignored: median of 0 and 1000
+      // censored: the unsettled run ranks as +Infinity, so the median of 0, 1000, Inf is 1000
+      // (dropping it would give 500)
+      timeToSettleMs: 1000,
       over50: 1,
       maxFrameMs: 60,
       p99FrameMs: null, // null in every run stays null
@@ -544,9 +653,11 @@ describe('aggregateRuns', () => {
       'fps5to10',
       'fpsOverall',
       'horizonMs',
+      'iqrFrameMs',
       'longTaskCount',
       'longTaskTotalMs',
       'maxFrameMs',
+      'medianFrameMs',
       'over100',
       'over50',
       'p99FrameMs',
@@ -554,16 +665,58 @@ describe('aggregateRuns', () => {
       'seriesEndMs',
       'timeToSettleMs',
     ].sort();
+    const NON_NUMERIC_KEYS = ['hitches', 'settled', 'windowFrames'];
     expect(
       Object.keys(clean)
-        .filter((k) => k !== 'settled')
+        .filter((k) => !NON_NUMERIC_KEYS.includes(k))
         .sort(),
     ).toEqual(NUMERIC_OR_NULL_KEYS);
     expect(Object.keys(agg.median).sort()).toEqual(NUMERIC_OR_NULL_KEYS);
   });
 
   it('handles an empty list', () => {
-    expect(aggregateRuns([])).toEqual({ runs: 0, median: {}, settledRuns: 0 });
+    expect(aggregateRuns([])).toEqual({
+      runs: 0,
+      median: {},
+      settledRuns: 0,
+      validRuns: 0,
+      settleCensored: false,
+    });
+  });
+
+  it('censors the settle median on a mixed set and serializes it as null plus a flag', () => {
+    const run = (settleMs) => ({
+      timeToSettleMs: settleMs,
+      settled: settleMs !== null,
+      over50: 1,
+    });
+    // 2 unsettled of 3: the middle value is +Infinity
+    const mostly = aggregateRuns([run(400), run(null), run(null)]);
+    expect(mostly.median.timeToSettleMs).toBeNull();
+    expect(mostly.settleCensored).toBe(true);
+    expect(mostly.settledRuns).toBe(1);
+    expect(mostly.validRuns).toBe(3);
+    expect(JSON.parse(JSON.stringify(mostly)).median.timeToSettleMs).toBeNull();
+    // 1 unsettled of 3: ranked last, the median is the larger settled value
+    const once = aggregateRuns([run(400), run(null), run(100)]);
+    expect(once.median.timeToSettleMs).toBe(400);
+    expect(once.settleCensored).toBe(false);
+    expect(once.settledRuns).toBe(2);
+    // an even set whose middle pair includes Infinity is censored too
+    const even = aggregateRuns([run(100), run(200), run(null), run(null)]);
+    expect(even.median.timeToSettleMs).toBeNull();
+    expect(even.settleCensored).toBe(true);
+  });
+});
+
+describe('censoredMedian', () => {
+  it('ranks Infinity above finite values and ignores null and NaN', () => {
+    const inf = Number.POSITIVE_INFINITY;
+    expect(censoredMedian([5, inf, 1])).toEqual({ value: 5, censored: false });
+    expect(censoredMedian([inf, inf, 1])).toEqual({ value: null, censored: true });
+    expect(censoredMedian([1, 3, null, Number.NaN])).toEqual({ value: 2, censored: false });
+    expect(censoredMedian([])).toEqual({ value: null, censored: false });
+    expect(censoredMedian([Number.NEGATIVE_INFINITY, 4])).toEqual({ value: 4, censored: false });
   });
 });
 
@@ -593,6 +746,10 @@ describe('busyWindows', () => {
         simMs: 10,
         totalMs: 80,
         samples: 2,
+        spanMs: 1500, // 1500 - reveal (first sample), then 2500 - 1500
+        perSecondMs: 53.33,
+        frames: null, // no frame counts passed
+        perFrameMs: null,
         truncated: false,
         usable: true,
       },
@@ -604,6 +761,10 @@ describe('busyWindows', () => {
         simMs: 5,
         totalMs: 55,
         samples: 1,
+        spanMs: 1000,
+        perSecondMs: 55,
+        frames: null,
+        perFrameMs: null,
         truncated: false,
         usable: true,
       },
@@ -615,6 +776,10 @@ describe('busyWindows', () => {
         simMs: 5,
         totalMs: 65,
         samples: 1,
+        spanMs: 3500,
+        perSecondMs: 18.57,
+        frames: null,
+        perFrameMs: null,
         truncated: false,
         usable: true,
       },
@@ -678,6 +843,10 @@ describe('busyWindows', () => {
       simMs: 0,
       totalMs: 0,
       samples: 0,
+      spanMs: 0,
+      perSecondMs: null,
+      frames: null,
+      perFrameMs: null,
       truncated: false,
       usable: true,
     };
@@ -687,5 +856,75 @@ describe('busyWindows', () => {
       { window: '5-10s', ...zero },
     ]);
     expect(busyWindows(undefined, REV)).toHaveLength(3);
+  });
+});
+
+describe('busyWindows per-bucket truncation and reset (every bucket, not only renderer)', () => {
+  const REV = 1000;
+  const field = { hud: 'hudMs', events: 'eventsMs', sim: 'simMs' };
+
+  it.each(['hud', 'events', 'sim'])('flags truncation when only %s reaches 7200', (name) => {
+    const samples = [
+      { atMs: 1500, mainMs: { renderer: { count: 10, avg: 1 }, [name]: { count: 7199, avg: 1 } } },
+      { atMs: 3500, mainMs: { renderer: { count: 20, avg: 1 }, [name]: { count: 7200, avg: 1 } } },
+    ];
+    const ws = busyWindows(samples, REV);
+    expect(ws.map((w) => w.truncated)).toEqual([false, true, false]);
+    expect(ws.map((w) => w.usable)).toEqual([true, false, true]);
+    expect(ws[1][field[name]]).toBe(1);
+  });
+
+  it.each(['hud', 'events', 'sim'])(
+    'resets every bucket baseline when only %s count drops',
+    (name) => {
+      const samples = [
+        { atMs: 1500, mainMs: { renderer: { count: 100, avg: 2 }, [name]: { count: 50, avg: 1 } } },
+        { atMs: 2300, mainMs: { renderer: { count: 110, avg: 2 }, [name]: { count: 5, avg: 1 } } },
+      ];
+      const [w0] = busyWindows(samples, REV);
+      // renderer 200 then the whole 220 (baseline 0), not 200 + 20
+      expect(w0.rendererMs).toBe(420);
+      expect(w0[field[name]]).toBe(55); // 50 + the whole 5
+    },
+  );
+});
+
+describe('busyWindows rates', () => {
+  const REV = 1000;
+  it('divides busy by the covered span and by the window frame count', () => {
+    const samples = [
+      { atMs: 1500, mainMs: { renderer: { count: 10, avg: 4 } } }, // 40 over 500 ms
+      { atMs: 2000, mainMs: { renderer: { count: 20, avg: 4 } } }, // +40 over 500 ms
+      { atMs: 4000, mainMs: { renderer: { count: 30, avg: 4 } } }, // w1: +40 over 2000 ms
+    ];
+    const ws = busyWindows(samples, REV, POST_LOAD_WINDOWS_MS, [80, 200, 0]);
+    expect(ws[0]).toMatchObject({ totalMs: 80, spanMs: 1000, perSecondMs: 80, frames: 80 });
+    expect(ws[0].perFrameMs).toBe(1);
+    expect(ws[1]).toMatchObject({ totalMs: 40, spanMs: 2000, perSecondMs: 20, frames: 200 });
+    expect(ws[1].perFrameMs).toBe(0.2);
+    // no sample and no frames: both rates unknown, never 0
+    expect(ws[2]).toMatchObject({ samples: 0, frames: 0, perSecondMs: null, perFrameMs: null });
+  });
+});
+
+describe('samplerCostWindows', () => {
+  const REV = 1000;
+  it('sums the per-call cost into the window of each call start', () => {
+    const calls = [
+      { atMs: 900, ms: 50 }, // before the reveal: no window
+      { atMs: 1000, ms: 1.5 }, // t = 0: window 0
+      { atMs: 2999, ms: 2 }, // window 0
+      { atMs: 3000, ms: 3 }, // t = 2000: window 1
+      { atMs: 11000, ms: 4 }, // t = 10000: the closed end of window 2
+      { atMs: 11001, ms: 99 }, // past the horizon
+      { atMs: Number.NaN, ms: 7 }, // ignored
+    ];
+    expect(samplerCostWindows(calls, REV)).toEqual([3.5, 3, 4]);
+  });
+
+  it('is null when the collector shipped no per-call timings', () => {
+    expect(samplerCostWindows(undefined, REV)).toBeNull();
+    expect(samplerCostWindows(40, REV)).toBeNull();
+    expect(samplerCostWindows([], REV)).toEqual([0, 0, 0]);
   });
 });

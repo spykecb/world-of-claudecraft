@@ -1,22 +1,31 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { isSelfLaunching, scenarioPostLoad } from '../scripts/profile.mjs';
+import { isSelfLaunching, postLoadFlagsFrom, scenarioPostLoad } from '../scripts/profile.mjs';
 import { Profiler } from '../scripts/profiler/harness.mjs';
-import { installPostLoadCollector } from '../scripts/profiler/post_load_collector.mjs';
+import * as postLoadCollectorModule from '../scripts/profiler/post_load_collector.mjs';
 import {
+  applyComparability,
   buildAnchorWaitExpression,
   buildModeResult,
   buildPostLoadMetadata,
+  compactLoadProfile,
   effectiveChromiumArgs,
+  errorRun,
+  fadeEndAfter,
   formatPostLoadResult,
   fpsCapProof,
+  governorFromUrl,
+  introPlayedFrom,
+  normalizePostLoadOptions,
   POST_LOAD_ANTI_THROTTLE_ARGS,
+  POST_LOAD_COMPARABLE_KEYS,
   POST_LOAD_DESKTOP_POINTER_ARGS,
   POST_LOAD_EXTRA_QUERY,
   POST_LOAD_PHONE_TOUCH_QUERY,
   pickAnchorReveal,
   postLoadUrl,
   readGitInfo,
+  readLoadProfileSummary,
   readPageEnvironment,
   resolvePostLoadTargets,
   runPostLoad,
@@ -27,6 +36,8 @@ import {
   summarizeResult,
   summarizeRun,
 } from '../scripts/profiler/post_load_run.mjs';
+
+const { installPostLoadCollector } = postLoadCollectorModule;
 
 const headedProfiler = () => ({
   browserPath: '/chrome',
@@ -80,6 +91,7 @@ describe('post-load metadata and launch flags', () => {
       browserVersion: 'Chrome/1',
       gitHead: 'abc',
       gitBranch: 'feature/x',
+      profile: 'cold',
       fpsCap: fpsCapProof({ intent: 0, targetIntervalMs: 0, skipped: 0 }),
     });
     expect(meta.chromiumFlags).toContain('--disable-gpu-vsync');
@@ -161,16 +173,25 @@ describe('post-load metadata and launch flags', () => {
   it('shapes the page environment: vite dev client means vite-dev, otherwise bundle', () => {
     expect(
       shapePageEnvironment({ scriptSrcs: ['/@vite/client', '/src/boot.ts'], gpu: 'ANGLE (X)' }),
-    ).toEqual({ buildKind: 'vite-dev', gpu: 'ANGLE (X)' });
+    ).toEqual({ buildKind: 'vite-dev', gpu: 'ANGLE (X)', entryScript: null, entryHash: null });
     expect(shapePageEnvironment({ scriptSrcs: ['/assets/index-abc.js'], gpu: null })).toEqual({
       buildKind: 'bundle',
       gpu: null,
+      entryScript: 'index-abc.js',
+      entryHash: 'abc',
     });
     expect(shapePageEnvironment({ scriptSrcs: [], gpu: '' })).toEqual({
       buildKind: 'bundle',
       gpu: null,
+      entryScript: null,
+      entryHash: null,
     });
-    expect(shapePageEnvironment(null)).toEqual({ buildKind: null, gpu: null });
+    expect(shapePageEnvironment(null)).toEqual({
+      buildKind: null,
+      gpu: null,
+      entryScript: null,
+      entryHash: null,
+    });
   });
 
   it('prints the evidence class and flags a vite-dev run as smoke only', () => {
@@ -407,7 +428,7 @@ describe('fps cap proof', () => {
     expect(fpsCapProof({ ...ok, intent: 60 }).uncapped).toBe(false);
     expect(fpsCapProof({ ...ok, targetIntervalMs: 16.7 }).uncapped).toBe(false);
     expect(fpsCapProof({ ...ok, skipped: 3 }).uncapped).toBe(false);
-    expect(fpsCapProof(null).uncapped).toBe(false);
+    expect(fpsCapProof(null).uncapped).toBeNull(); // unknown, not proven capped
     expect(fpsCapProof({ ...ok, auto: true }).uncapped).toBe(false);
     expect(fpsCapProof({ ...ok, auto: false }).uncapped).toBe(true);
     expect(fpsCapProof(ok).snapshot).toEqual(ok);
@@ -474,6 +495,8 @@ describe('runPostLoad repeat plumbing', () => {
       mode: 'offline',
       repeat: 3,
       tier: 'high',
+      warmup: 0,
+      profile: 'cold',
       runOnce,
       gitInfo: () => ({ gitHead: 'abc', gitBranch: 'feature/x' }),
       log: () => {},
@@ -520,7 +543,13 @@ describe('runPostLoad repeat plumbing', () => {
 
   it('reports a null median when every run was noReveal and defaults repeat to 1', async () => {
     const runOnce = vi.fn(async () => fakeRun(0, { noReveal: true }));
-    const { results } = await runPostLoad({ runOnce, gitInfo: () => ({}), log: () => {} });
+    const { results } = await runPostLoad({
+      runOnce,
+      warmup: 0,
+      profile: 'cold',
+      gitInfo: () => ({}),
+      log: () => {},
+    });
     expect(runOnce).toHaveBeenCalledTimes(1);
     expect(results[0].median).toBeNull();
     expect(results[0].summary).toMatchObject({ noRevealRuns: 1, settleMs: null });
@@ -529,8 +558,9 @@ describe('runPostLoad repeat plumbing', () => {
 
   it('coerces a nonsense repeat to a single run', async () => {
     const runOnce = vi.fn(async () => fakeRun(100));
-    await runPostLoad({ repeat: true, runOnce, gitInfo: () => ({}), log: () => {} });
-    await runPostLoad({ repeat: 0, runOnce, gitInfo: () => ({}), log: () => {} });
+    const quiet = { warmup: 0, profile: 'cold', runOnce, gitInfo: () => ({}), log: () => {} };
+    await runPostLoad({ repeat: true, ...quiet });
+    await runPostLoad({ repeat: 0, ...quiet });
     expect(runOnce).toHaveBeenCalledTimes(2);
   });
 });
@@ -750,19 +780,32 @@ describe('summarizeResult and formatPostLoadResult mapping', () => {
       fps2to5: 150,
       fps5to10: 170,
       longTaskCount: 9,
+      revealFrameMs: 12.5,
     },
-    busy: [{ totalMs: 10 }, { totalMs: 20 }, { totalMs: 30 }],
+    busy: [
+      { totalMs: 10, perSecondMs: 5, perFrameMs: 0.1 },
+      { totalMs: 20, perSecondMs: 6.67, perFrameMs: 0.2 },
+      { totalMs: 30, perSecondMs: 6, perFrameMs: 0.3 },
+    ],
     curtain: { curtainUpMs: 640 },
+    coverToSettledMs: 751,
+    fadeEndMs: 400,
+    samplerWindowsMs: [1.5, 2.5, 3.5],
+    introPlayed: true,
+    cacheState: 'warm',
     anchor: { gameOffsetMs: 350 },
   };
 
   it('maps every metric field to its own summary field', () => {
     expect(summarizeResult([distinctRun])).toEqual({
       runs: 1,
+      validRuns: 1,
       noRevealRuns: 0,
       invalidRuns: 0,
+      errorRuns: 0,
       settledRuns: 1,
       settleMs: 111,
+      settleCensored: false,
       over50: 7,
       over100: 3,
       maxFrameMs: 222.5,
@@ -772,8 +815,17 @@ describe('summarizeResult and formatPostLoadResult mapping', () => {
       fps2to5: 150,
       fps5to10: 170,
       longTasks: 9,
+      revealFrameMs: 12.5,
       curtainUpMs: 640,
+      coverToSettledMs: 751,
+      coverToSettledCensored: false,
+      fadeEndMs: 400,
       busyMs: [10, 20, 30],
+      busyPerSecondMs: [5, 6.67, 6],
+      busyPerFrameMs: [0.1, 0.2, 0.3],
+      samplerMs: [1.5, 2.5, 3.5],
+      introPlayedRuns: 1,
+      cacheStates: { warm: 1 },
       gameOffsetMs: 350,
     });
   });
@@ -854,12 +906,20 @@ describe('post-load metadata passthrough', () => {
       input: { phoneTouch: inputs.shift(), pointerCoarse: false, hoverNone: false },
     }));
     const log = vi.fn();
-    await runPostLoad({ repeat: 2, runOnce, gitInfo: () => ({}), log });
+    await runPostLoad({ repeat: 2, warmup: 0, profile: 'cold', runOnce, gitInfo: () => ({}), log });
     expect(log.mock.calls.map((c) => c[0]).some((m) => /phone-touch/.test(m))).toBe(true);
   });
 });
 
-function makeFakeProfilerClass({ log, enterError, raw, input, environment }) {
+function makeFakeProfilerClass({
+  log,
+  enterError,
+  waitError,
+  raw,
+  input,
+  environment,
+  loadProfile = null,
+}) {
   return class FakeProfiler {
     constructor(opts) {
       log.push(['construct', opts]);
@@ -876,12 +936,14 @@ function makeFakeProfilerClass({ log, enterError, raw, input, environment }) {
         },
         waitForFunction: async (expression, options) => {
           log.push(['wait', expression, options]);
+          if (waitError) throw waitError;
         },
         evaluate: async (fn, arg) => {
           if (fn === readPageEnvironment) {
             if (environment instanceof Error) throw environment;
             return environment;
           }
+          if (fn === readLoadProfileSummary) return loadProfile;
           return arg === undefined ? raw : input;
         },
       };
@@ -913,6 +975,8 @@ describe('runPostLoadOnce', () => {
       input: desktopInput,
       environment: { scriptSrcs: ['/@vite/client'], gpu: 'ANGLE (NVIDIA X)' },
     });
+    const seed = () => {};
+    const seedFactory = vi.fn(() => seed);
     const run = await runPostLoadOnce({
       ProfilerClass,
       mode: 'offline',
@@ -920,15 +984,25 @@ describe('runPostLoadOnce', () => {
       gameUrl: 'http://127.0.0.1:5199',
       server: 'http://127.0.0.1:8799',
       collectorOptions: { maxFrames: 5 },
+      intro: 'play',
+      allowDev: true,
+      seedFactory,
     });
     expect(log.map((e) => e[0])).toEqual([
       'construct',
       'launch',
       'evaluateOnNewDocument',
+      'evaluateOnNewDocument',
       'enter',
       'wait',
       'close',
     ]);
+    // the intro seed is registered FIRST, then the collector, both before navigation
+    const registered = log.filter((e) => e[0] === 'evaluateOnNewDocument');
+    expect(seedFactory).toHaveBeenCalledWith({ intro: 'play' });
+    expect(registered[0][1]).toBe(seed);
+    expect(registered[1][1]).toBe(installPostLoadCollector);
+    expect(registered[1][2]).toEqual({ maxFrames: 5 });
     const byName = (name) => log.find((e) => e[0] === name);
     expect(byName('construct')[1]).toMatchObject({
       gameUrl: 'http://127.0.0.1:5199',
@@ -938,12 +1012,11 @@ describe('runPostLoadOnce', () => {
     expect(byName('construct')[1].extraArgs).toEqual(
       expect.arrayContaining([...POST_LOAD_ANTI_THROTTLE_ARGS, ...POST_LOAD_DESKTOP_POINTER_ARGS]),
     );
-    expect(byName('evaluateOnNewDocument')[1]).toBe(installPostLoadCollector);
-    expect(byName('evaluateOnNewDocument')[2]).toEqual({ maxFrames: 5 });
     expect(byName('enter')[1]).toEqual({
       mode: 'offline',
       tier: 'high',
       extraQuery: POST_LOAD_EXTRA_QUERY,
+      postEntry: false,
     });
     expect(byName('wait')[1]).toContain('anchorState()');
     expect(byName('wait')[2]).toMatchObject({ polling: 500 });
@@ -958,6 +1031,9 @@ describe('runPostLoadOnce', () => {
       headless: false,
       url: 'http://127.0.0.1:5199/?perf&gfx=high&fpscap=display&governor=0',
       viewport: { width: 1920, height: 1080 },
+      policy: { intro: 'play', allowDev: true },
+      tier: 'high',
+      loadProfile: null,
     });
     expect(run.chromiumFlags).toContain('--disable-gpu-vsync');
   });
@@ -1003,6 +1079,7 @@ describe('runPostLoadOnce', () => {
       'construct',
       'launch',
       'evaluateOnNewDocument',
+      'evaluateOnNewDocument',
       'enter',
       'close',
     ]);
@@ -1040,5 +1117,772 @@ describe('profile.mjs post-load wiring', () => {
     for (const name of ['fps', 'tour', 'combat', 'freeze', 'tiers', 'crowd', 'walk', 'play']) {
       expect(isSelfLaunching(name)).toBe(false);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Phase 1 QA: protocol, guards, censoring and comparability
+// ---------------------------------------------------------------------------------------
+
+const shortMetrics = (seriesEndMs) => ({
+  ...fakeRun(1000).metrics,
+  horizonMs: 10000,
+  seriesEndMs,
+});
+const unsettledRun = (overrides = {}) =>
+  validRun(0, {
+    metrics: { timeToSettleMs: null, settled: false, over50: 9, fpsOverall: 90 },
+    coverToSettledMs: null,
+    ...overrides,
+  });
+const quietDriver = {
+  gitInfo: () => ({}),
+  log: () => {},
+  makeProfileDir: () => 'PROFILE',
+  removeProfileDir: () => {},
+};
+
+describe('run validity reasons (one reason per row)', () => {
+  it.each([
+    ['error', { error: 'boom', metrics: null }],
+    ['long-tasks-dropped', { counts: { framesDropped: 0, longTasksDropped: 2 } }],
+    ['fps-cap-unknown', { fpsCap: fpsCapProof(null) }],
+    ['short-series', { metrics: shortMetrics(12999) }],
+    ['vite-dev-build', { buildKind: 'vite-dev' }],
+    ['intro-mismatch', { introPlayed: true, policy: { intro: 'seen', allowDev: false } }],
+    [
+      'possibly-vsynced',
+      { metrics: { ...fakeRun(1000).metrics, medianFrameMs: 16.67, iqrFrameMs: 0.2 } },
+    ],
+    ['not-comparable', { browserVersion: 'Chrome/2' }],
+  ])('%s invalidates a run and keeps it out of every median (S8)', (reason, overrides) => {
+    const bad = validRun(1000, overrides);
+    const runs = [validRun(100), bad, validRun(300)];
+    expect(applyComparability(runs)[1]).toMatchObject({ valid: false, invalidReasons: [reason] });
+    const result = buildModeResult({ mode: 'offline', metadata: {}, runs });
+    expect(result.median.timeToSettleMs).toBe(200); // 1000 would make it 300
+    expect(result.summary).toMatchObject({
+      runs: 3,
+      validRuns: 2,
+      noRevealRuns: 0,
+      invalidRuns: 1,
+      errorRuns: reason === 'error' ? 1 : 0,
+      settleMs: 200,
+      // the bad run's busy (1000) and curtain (2000) would move both medians
+      busyMs: [200, 1, 2],
+      curtainUpMs: 400,
+    });
+    expect(result.runs[1].invalidReasons).toEqual([reason]);
+  });
+
+  it('fps-capped is a proven pace, fps-cap-unknown is a missing snapshot', () => {
+    expect(runValidity(validRun(1, { fpsCap: fpsCapProof(null) })).invalidReasons).toEqual([
+      'fps-cap-unknown',
+    ]);
+    expect(
+      runValidity(validRun(1, { fpsCap: fpsCapProof({ intent: 60, targetIntervalMs: 16.7 }) }))
+        .invalidReasons,
+    ).toEqual(['fps-capped']);
+    expect(runValidity(validRun(1, { fpsCap: undefined })).valid).toBe(true); // not carried
+  });
+
+  it('short-series: exactly horizon + quiet is long enough, one ms less is not', () => {
+    expect(runValidity(validRun(1, { metrics: shortMetrics(13000) })).valid).toBe(true);
+    expect(runValidity(validRun(1, { metrics: shortMetrics(12999) })).invalidReasons).toEqual([
+      'short-series',
+    ]);
+    // a real metrics object with no series end measured nothing
+    expect(runValidity(validRun(1, { metrics: shortMetrics(null) })).invalidReasons).toEqual([
+      'short-series',
+    ]);
+  });
+
+  it('vite-dev-build is waived by --allow-dev', () => {
+    const dev = { buildKind: 'vite-dev' };
+    expect(runValidity(validRun(1, { ...dev, policy: { allowDev: true } })).valid).toBe(true);
+    expect(
+      runValidity(validRun(1, { ...dev, policy: { allowDev: false } })).invalidReasons,
+    ).toEqual(['vite-dev-build']);
+    expect(runValidity(validRun(1, { buildKind: 'bundle' })).valid).toBe(true);
+  });
+
+  it('intro-mismatch compares introPlayed to the requested policy in both directions', () => {
+    const v = (introPlayed, intro) => runValidity(validRun(1, { introPlayed, policy: { intro } }));
+    expect(v(true, 'seen').invalidReasons).toEqual(['intro-mismatch']);
+    expect(v(false, 'play').invalidReasons).toEqual(['intro-mismatch']);
+    expect(v(false, 'seen').valid).toBe(true);
+    expect(v(true, 'play').valid).toBe(true);
+    expect(v(null, 'seen').valid).toBe(true); // unknown is never a mismatch
+    expect(v(true, undefined).valid).toBe(true); // no policy recorded
+  });
+
+  it('N6: a run failing several checks lists every reason in the fixed order', () => {
+    const bad = validRun(1, {
+      counts: { framesDropped: 2, longTasksDropped: 1 },
+      input: { phoneTouch: true },
+      fpsCap: fpsCapProof(null),
+      curtain: { curtainUpMs: 5, laterCoverUps: 1 },
+      metrics: { ...shortMetrics(500), medianFrameMs: 8.33, iqrFrameMs: 0.1 },
+      buildKind: 'vite-dev',
+      introPlayed: false,
+      policy: { intro: 'play' },
+    });
+    expect(runValidity(bad).invalidReasons).toEqual([
+      'frames-dropped',
+      'long-tasks-dropped',
+      'phone-touch',
+      'fps-cap-unknown',
+      'later-cover-up',
+      'short-series',
+      'vite-dev-build',
+      'intro-mismatch',
+      'possibly-vsynced',
+    ]);
+    expect(runValidity({ ...bad, comparability: { differs: ['gpu'] } }).invalidReasons).toContain(
+      'not-comparable',
+    );
+  });
+
+  it('error and no-reveal are exclusive, error first', () => {
+    expect(runValidity({ error: 'x', noReveal: true, metrics: null }).invalidReasons).toEqual([
+      'error',
+    ]);
+    expect(runValidity(errorRun(new Error('gone')))).toEqual({
+      valid: false,
+      invalidReasons: ['error'],
+    });
+    expect(errorRun(new Error('gone')).error).toBe('gone');
+    expect(errorRun('plain').error).toBe('plain');
+  });
+});
+
+describe('per-run comparability', () => {
+  it('pins the compared fields', () => {
+    expect(POST_LOAD_COMPARABLE_KEYS).toEqual([
+      'chromiumFlags',
+      'browserVersion',
+      'gpu',
+      'buildKind',
+      'fpsCap',
+      'input',
+      'tier',
+    ]);
+  });
+
+  it.each([
+    ['chromiumFlags', ['--other-flag']],
+    ['browserVersion', 'Chrome/2'],
+    ['gpu', 'GPU B'],
+    ['buildKind', 'bundle'],
+    ['fpsCap', { uncapped: true, intent: 0, targetIntervalMs: 0.5 }],
+    ['input', { phoneTouch: false, pointerCoarse: true }],
+    ['tier', 'low'],
+  ])('a different %s makes a valid run not-comparable to the first valid run', (key, value) => {
+    const runs = applyComparability([
+      validRun(100, { runIndex: 4 }),
+      validRun(200, { runIndex: 5, [key]: value }),
+      validRun(300, { runIndex: 6 }),
+    ]);
+    expect(runs[0].comparability).toEqual({ referenceRunIndex: 4, differs: [] });
+    expect(runs[1].comparability).toEqual({ referenceRunIndex: 4, differs: [key] });
+    expect(runs[1].invalidReasons).toEqual(['not-comparable']);
+    expect(runs[2]).toMatchObject({ valid: true, comparability: { differs: [] } });
+  });
+
+  it('the reference is the first VALID candidate, and invalid runs are not compared', () => {
+    const runs = applyComparability([
+      validRun(100, { runIndex: 0, counts: { framesDropped: 1 }, gpu: 'GPU A' }),
+      validRun(200, { runIndex: 1, gpu: 'GPU B' }),
+      validRun(300, { runIndex: 2, gpu: 'GPU B' }),
+    ]);
+    expect(runs[0]).toMatchObject({ comparability: null, invalidReasons: ['frames-dropped'] });
+    expect(runs.slice(1).map((r) => r.valid)).toEqual([true, true]);
+    expect(runs[2].comparability.referenceRunIndex).toBe(1);
+  });
+
+  it('is idempotent', () => {
+    const once = applyComparability([validRun(1), validRun(2, { gpu: 'other' })]);
+    expect(applyComparability(once)).toEqual(once);
+  });
+});
+
+describe('summary censoring and usable busy windows', () => {
+  it('busyMs skips a window with usable === false', () => {
+    const runs = [
+      validRun(100),
+      validRun(200, {
+        busy: [{ totalMs: 9999, usable: false }, { totalMs: 1 }, { totalMs: 2 }],
+      }),
+      validRun(300),
+    ];
+    const s = summarizeResult(runs);
+    expect(s.busyMs[0]).toBe(200); // median of 100 and 300; 9999 would make it 300
+    expect(s.busyMs.slice(1)).toEqual([1, 2]);
+    expect(s.validRuns).toBe(3);
+  });
+
+  it('ranks an unsettled valid run as +Infinity for the settle and cover-to-settled medians', () => {
+    const runs = [
+      validRun(100, { coverToSettledMs: 500 }),
+      unsettledRun(),
+      validRun(300, { coverToSettledMs: 900 }),
+    ];
+    const s = summarizeResult(runs);
+    expect(s).toMatchObject({
+      validRuns: 3,
+      settledRuns: 2,
+      settleMs: 300, // dropping the unsettled run would give 200
+      settleCensored: false,
+      coverToSettledMs: 900,
+      coverToSettledCensored: false,
+    });
+    const mostly = summarizeResult([validRun(100), unsettledRun(), unsettledRun()]);
+    expect(mostly).toMatchObject({
+      validRuns: 3,
+      settledRuns: 1,
+      settleMs: null,
+      settleCensored: true,
+      coverToSettledMs: null,
+      coverToSettledCensored: true,
+    });
+    const text = formatPostLoadResult(
+      buildModeResult({ mode: 'offline', metadata: {}, runs: [validRun(100), unsettledRun()] }),
+    );
+    expect(text).toContain('settle unsettled (censored median) (1/2 settled)');
+  });
+
+  it('medians the per-run guard metrics over valid runs only', () => {
+    const extra = (k) => ({
+      metrics: { ...fakeRun(100).metrics, revealFrameMs: 10 * k },
+      fadeEndMs: 100 * k,
+      samplerWindowsMs: [k, 2 * k, 3 * k],
+      introPlayed: k === 1,
+      cacheState: k === 1 ? 'cold' : 'warm',
+    });
+    const s = summarizeResult([
+      validRun(100, extra(1)),
+      validRun(100, extra(3)),
+      validRun(100, { ...extra(50), counts: { framesDropped: 1 } }),
+    ]);
+    expect(s).toMatchObject({
+      revealFrameMs: 20,
+      fadeEndMs: 200,
+      samplerMs: [2, 4, 6],
+      introPlayedRuns: 1,
+      cacheStates: { cold: 1, warm: 1 },
+    });
+  });
+});
+
+describe('summarizeRun guard fields', () => {
+  it('reads the new collector fields: ui, fade ends, per-call sampler cost, hitch list', () => {
+    const run = summarizeRun({
+      ...fakeRaw({ gap: true }),
+      samplerMs: 9.5,
+      samplerCalls: [
+        { atMs: 500, ms: 0.5 }, // before the reveal
+        { atMs: 1100, ms: 2 },
+        { atMs: 3500, ms: 3 },
+        { atMs: 7000, ms: 4 },
+      ],
+      curtain: { fadeEnds: [600, 1450, 2000] },
+      ui: { hiddenAtReveal: true, shownAtMs: 2500 },
+    });
+    expect(run.counts).toMatchObject({ samplerMs: 9.5, samplerCalls: 4 });
+    expect(run.samplerWindowsMs).toEqual([2, 3, 4]);
+    expect(run.fadeEndMs).toBe(450); // first fade end at or after the 1000 anchor
+    expect(run.introPlayed).toBe(true); // HUD back 1500 ms after the reveal
+    expect(run.ui).toEqual({ hiddenAtReveal: true, shownAtMs: 2500 });
+    // curtain 800 (cover-up 200, reveal 1000) plus settle 1200 (the 200 ms gap)
+    expect(run.curtain.curtainUpMs).toBe(800);
+    expect(run.metrics.timeToSettleMs).toBe(1200);
+    expect(run.coverToSettledMs).toBe(2000);
+    expect(run.metrics.hitches).toEqual([{ atMs: 1200, ms: 200 }]);
+    expect(JSON.parse(JSON.stringify(run)).metrics.hitches).toEqual([{ atMs: 1200, ms: 200 }]);
+    expect(run.busy.map((w) => w.frames)).toEqual(run.metrics.windowFrames);
+  });
+
+  it('reports the guard fields as unknown with an older collector shape', () => {
+    const run = summarizeRun(fakeRaw());
+    expect(run).toMatchObject({
+      samplerWindowsMs: null,
+      fadeEndMs: null,
+      introPlayed: null,
+      ui: null,
+    });
+    expect(run.counts).toMatchObject({ samplerMs: null, samplerCalls: null });
+  });
+
+  it('sums samplerMs from the calls when no total was shipped', () => {
+    const run = summarizeRun({ ...fakeRaw(), samplerCalls: [{ atMs: 1, ms: 1.25 }, { ms: 2 }] });
+    expect(run.counts).toMatchObject({ samplerMs: 3.3, samplerCalls: 2 });
+  });
+
+  it('has no cover-to-settled time for an unsettled run', () => {
+    // frames stop 12 s after the reveal with a hitch at 11 s: censored
+    const raw = fakeRaw();
+    raw.frames = raw.frames.filter((ts) => ts <= 13000 && (ts <= 11900 || ts >= 12000));
+    const run = summarizeRun(raw);
+    expect(run.metrics.settled).toBe(false);
+    expect(run.coverToSettledMs).toBeNull();
+  });
+});
+
+describe('guard helpers', () => {
+  it('introPlayedFrom: hidden at the reveal and not back within 1000 ms', () => {
+    expect(introPlayedFrom(null, 1000)).toBeNull();
+    expect(introPlayedFrom({ hiddenAtReveal: null, shownAtMs: null }, 1000)).toBeNull();
+    expect(introPlayedFrom({ hiddenAtReveal: false, shownAtMs: 1000 }, 1000)).toBe(false);
+    expect(introPlayedFrom({ hiddenAtReveal: true, shownAtMs: null }, 1000)).toBe(true);
+    expect(introPlayedFrom({ hiddenAtReveal: true, shownAtMs: 2000 }, 1000)).toBe(false);
+    expect(introPlayedFrom({ hiddenAtReveal: true, shownAtMs: 2001 }, 1000)).toBe(true);
+  });
+
+  it('fadeEndAfter: the first fade end at or after the anchor', () => {
+    expect(fadeEndAfter(undefined, 1000)).toBeNull();
+    expect(fadeEndAfter([], 1000)).toBeNull();
+    expect(fadeEndAfter([500], 1000)).toBeNull();
+    expect(fadeEndAfter([1000, 1600], 1000)).toBe(0);
+    expect(fadeEndAfter([1700, 1250.04], 1000)).toBe(250);
+  });
+
+  it('compactLoadProfile keeps names and durations only', () => {
+    const summary = {
+      totalMs: 3210.456,
+      unattributedMs: 12.34,
+      phases: [
+        {
+          name: 'boot',
+          ms: 1000.06,
+          count: 1,
+          startMs: 0,
+          selfMs: 10,
+          children: [{ name: 'shaders', ms: 400, count: 3, startMs: 5, selfMs: 400, children: [] }],
+        },
+        { name: 'zone', ms: 2000, count: 2, startMs: 1000, selfMs: 2000, children: [] },
+      ],
+    };
+    expect(compactLoadProfile(summary)).toEqual({
+      totalMs: 3210.5,
+      unattributedMs: 12.3,
+      phases: [
+        { name: 'boot', ms: 1000.1, children: [{ name: 'shaders', ms: 400 }] },
+        { name: 'zone', ms: 2000 },
+      ],
+    });
+    expect(compactLoadProfile(null)).toBeNull();
+    expect(compactLoadProfile({})).toEqual({ totalMs: null, unattributedMs: null, phases: [] });
+  });
+
+  it('readLoadProfileSummary reads window.__loadProfile.summary as plain data', () => {
+    const prior = globalThis.window;
+    try {
+      globalThis.window = { __loadProfile: { summary: { totalMs: 5, phases: [] }, context: {} } };
+      expect(readLoadProfileSummary()).toEqual({ totalMs: 5, phases: [] });
+      globalThis.window = {};
+      expect(readLoadProfileSummary()).toBeNull();
+    } finally {
+      globalThis.window = prior;
+    }
+  });
+
+  it('governorFromUrl reads the governor the URL asked for', () => {
+    expect(governorFromUrl('http://localhost:5173/?perf&fpscap=display&governor=0')).toBe(0);
+    expect(governorFromUrl('http://localhost:5173/?perf&governor=2')).toBe(2);
+    expect(governorFromUrl('http://localhost:5173/?perf&governor=auto')).toBe('auto');
+    expect(governorFromUrl('http://localhost:5173/?perf')).toBeNull();
+    expect(governorFromUrl(undefined)).toBeNull();
+    expect(buildPostLoadMetadata({ url: 'http://h/?governor=3' }).governor).toBe(3);
+    expect(buildPostLoadMetadata({}).governor).toBeNull();
+  });
+
+  it('pins the anti-throttle flags to the literal list (S7)', () => {
+    expect(POST_LOAD_ANTI_THROTTLE_ARGS).toEqual([
+      '--disable-backgrounding-occluded-windows',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+    ]);
+  });
+});
+
+describe('normalizePostLoadOptions', () => {
+  it('defaults: one measured run, one warm-up, warm profile, intro seen, no dev build', () => {
+    expect(normalizePostLoadOptions({})).toEqual({
+      repeat: 1,
+      warmup: 1,
+      profile: 'warm',
+      intro: 'seen',
+      allowDev: false,
+      tier: undefined,
+      tierExplicit: false,
+    });
+  });
+
+  it('normalizes counts and flags and refuses unknown policies', () => {
+    expect(
+      normalizePostLoadOptions({
+        repeat: '5',
+        warmup: '0',
+        profile: 'cold',
+        intro: 'play',
+        allowDev: true,
+        tier: 'high',
+      }),
+    ).toEqual({
+      repeat: 5,
+      warmup: 0,
+      profile: 'cold',
+      intro: 'play',
+      allowDev: true,
+      tier: 'high',
+      tierExplicit: true,
+    });
+    expect(normalizePostLoadOptions({ repeat: true, warmup: -1 })).toMatchObject({
+      repeat: 1,
+      warmup: 1,
+    });
+    expect(normalizePostLoadOptions({ allowDev: 'true' }).allowDev).toBe(true);
+    expect(normalizePostLoadOptions({ allowDev: 'no' }).allowDev).toBe(false);
+    expect(() => normalizePostLoadOptions({ profile: 'hot' })).toThrow(/--profile/);
+    expect(() => normalizePostLoadOptions({ intro: 'skip' })).toThrow(/--intro/);
+    expect(() => normalizePostLoadOptions({ profile: 'warm', warmup: 0 })).toThrow(
+      /--profile warm needs --warmup 1/,
+    );
+    expect(normalizePostLoadOptions({ profile: 'warm', warmup: 1 }).warmup).toBe(1);
+  });
+});
+
+describe('runPostLoad protocol: warm-up, profile, errors, capability', () => {
+  it('runs the warm-ups first, keeps them out of every median and records runIndex', async () => {
+    const settles = [9000, 100, 200, 300];
+    const runOnce = vi.fn(async () => fakeRun(settles.shift()));
+    const removed = [];
+    const { results } = await runPostLoad({
+      ...quietDriver,
+      repeat: 3,
+      warmup: 1,
+      tier: 'high',
+      runOnce,
+      removeProfileDir: (dir) => removed.push(dir),
+    });
+    expect(runOnce).toHaveBeenCalledTimes(4);
+    const [result] = results;
+    expect(result.warmupRuns.map((r) => [r.runIndex, r.warmup, r.cacheState])).toEqual([
+      [0, true, 'cold'],
+    ]);
+    expect(result.runs.map((r) => [r.runIndex, r.warmup, r.cacheState])).toEqual([
+      [1, false, 'warm'],
+      [2, false, 'warm'],
+      [3, false, 'warm'],
+    ]);
+    expect(result.summary).toMatchObject({ runs: 3, validRuns: 3, settleMs: 200 });
+    expect(result.median.timeToSettleMs).toBe(200); // the 9000 warm-up would give 250
+    // warm: ONE persistent profile for every launch, removed once at the end
+    for (const [call] of runOnce.mock.calls) expect(call.launchOpts.userDataDir).toBe('PROFILE');
+    expect(removed).toEqual(['PROFILE']);
+    expect(result.metadata).toMatchObject({
+      profile: 'warm',
+      warmup: 1,
+      repeat: 3,
+      intro: 'seen',
+      tier: 'high',
+      tierExplicit: true,
+      cache: 'warm (one persistent profile, 1 warm-up run(s) discarded first)',
+    });
+    expect(result.metadata.metadataSource).toMatch(/^first measured run/);
+  });
+
+  it('defaults to one warm-up and the warm profile', async () => {
+    const runOnce = vi.fn(async () => fakeRun(100));
+    const makeProfileDir = vi.fn(() => 'PROFILE');
+    const { results } = await runPostLoad({ ...quietDriver, runOnce, makeProfileDir });
+    expect(runOnce).toHaveBeenCalledTimes(2);
+    expect(makeProfileDir).toHaveBeenCalledTimes(1);
+    expect(results[0].runs).toHaveLength(1);
+    expect(results[0].warmupRuns).toHaveLength(1);
+  });
+
+  it('cold gives every run its own fresh profile (no userDataDir) and records it', async () => {
+    const runOnce = vi.fn(async () => fakeRun(100));
+    const makeProfileDir = vi.fn(() => 'PROFILE');
+    const { results } = await runPostLoad({
+      ...quietDriver,
+      repeat: 2,
+      warmup: 1,
+      profile: 'cold',
+      runOnce,
+      makeProfileDir,
+    });
+    expect(makeProfileDir).not.toHaveBeenCalled();
+    for (const [call] of runOnce.mock.calls) expect(call.launchOpts.userDataDir).toBeUndefined();
+    expect(results[0].runs.map((r) => r.cacheState)).toEqual(['cold', 'cold']);
+    expect(results[0].metadata.cache).toBe('cold (fresh temp profile)');
+  });
+
+  it('hands runOnce the intro and allow-dev policy and records it on every run', async () => {
+    const runOnce = vi.fn(async () => fakeRun(100));
+    const { results } = await runPostLoad({
+      ...quietDriver,
+      warmup: 0,
+      profile: 'cold',
+      intro: 'play',
+      allowDev: true,
+      runOnce,
+    });
+    expect(runOnce.mock.calls[0][0]).toMatchObject({ intro: 'play', allowDev: true });
+    expect(results[0].runs[0].policy).toEqual({ intro: 'play', allowDev: true });
+    expect(results[0].metadata).toMatchObject({ intro: 'play', allowDev: true });
+  });
+
+  it('keeps a run that threw as an error run and still removes the profile', async () => {
+    let n = 0;
+    const runOnce = vi.fn(async () => {
+      n += 1;
+      if (n === 3) throw new Error('browser crashed');
+      return fakeRun((n - 1) * 100);
+    });
+    const removed = [];
+    const log = vi.fn();
+    const { results } = await runPostLoad({
+      ...quietDriver,
+      log,
+      repeat: 3,
+      warmup: 1,
+      runOnce,
+      removeProfileDir: (dir) => removed.push(dir),
+    });
+    const [result] = results;
+    expect(result.runs).toHaveLength(3);
+    expect(result.runs[1]).toMatchObject({
+      runIndex: 2,
+      error: 'browser crashed',
+      valid: false,
+      invalidReasons: ['error'],
+    });
+    expect(result.summary).toMatchObject({ runs: 3, validRuns: 2, errorRuns: 1, invalidRuns: 1 });
+    expect(result.summary.settleMs).toBe(200); // measured runs 1 and 3 (100, 300)
+    expect(removed).toEqual(['PROFILE']);
+    expect(log.mock.calls.some(([m]) => /kept as an error run: browser crashed/.test(m))).toBe(
+      true,
+    );
+  });
+
+  it('warns when no tier was given and records the tier as not explicit', async () => {
+    const log = vi.fn();
+    const { results } = await runPostLoad({
+      ...quietDriver,
+      log,
+      warmup: 0,
+      profile: 'cold',
+      runOnce: async () => fakeRun(1),
+    });
+    expect(log.mock.calls.some(([m]) => /WARNING no --tier given/.test(m))).toBe(true);
+    expect(results[0].metadata).toMatchObject({ tier: 'auto', tierExplicit: false });
+  });
+
+  it('online fails closed unless the GAME_URL proxy reports the profiler capability', async () => {
+    const runOnce = vi.fn();
+    const checkCapability = vi.fn(async () => {
+      throw new Error('online profiler server does not support profiler invulnerability');
+    });
+    await expect(
+      runPostLoad({
+        ...quietDriver,
+        mode: 'online',
+        gameUrl: 'http://127.0.0.1:5199',
+        server: 'http://127.0.0.1:8799',
+        runOnce,
+        checkCapability,
+      }),
+    ).rejects.toThrow(
+      /post-load online mode refused: online profiler server does not support profiler invulnerability/,
+    );
+    expect(checkCapability).toHaveBeenCalledWith('http://127.0.0.1:5199');
+    expect(runOnce).not.toHaveBeenCalled();
+  });
+
+  it('online runs once the capability is confirmed, and the loopback check comes first', async () => {
+    const runOnce = vi.fn(async () => fakeRun(100));
+    const checkCapability = vi.fn(async () => {});
+    await runPostLoad({
+      ...quietDriver,
+      mode: 'online',
+      warmup: 0,
+      profile: 'cold',
+      gameUrl: 'http://127.0.0.1:5199',
+      server: 'http://127.0.0.1:8799',
+      runOnce,
+      checkCapability,
+    });
+    expect(checkCapability).toHaveBeenCalledTimes(1);
+    expect(runOnce).toHaveBeenCalledTimes(1);
+    const remote = vi.fn(async () => {});
+    await expect(
+      runPostLoad({
+        ...quietDriver,
+        mode: 'online',
+        server: 'https://realm.example.com',
+        runOnce,
+        checkCapability: remote,
+      }),
+    ).rejects.toThrow(/non-loopback SERVER_URL/);
+    expect(remote).not.toHaveBeenCalled();
+  });
+
+  it('offline never probes the capability', async () => {
+    const checkCapability = vi.fn();
+    await runPostLoad({
+      ...quietDriver,
+      warmup: 0,
+      profile: 'cold',
+      runOnce: async () => fakeRun(1),
+      checkCapability,
+    });
+    expect(checkCapability).not.toHaveBeenCalled();
+  });
+
+  it('lands the bundle identity of the first measured run in the metadata', async () => {
+    const runOnce = vi.fn(async () => ({
+      ...fakeRun(100),
+      buildKind: 'bundle',
+      entryScript: 'index-abc123.js',
+      entryHash: 'abc123',
+    }));
+    const { results } = await runPostLoad({ ...quietDriver, warmup: 0, profile: 'cold', runOnce });
+    expect(results[0].metadata).toMatchObject({
+      buildKind: 'bundle',
+      entryScript: 'index-abc123.js',
+      entryHash: 'abc123',
+      governor: 0,
+    });
+  });
+});
+
+describe('runPostLoadOnce failure paths and the wait (S1, S5)', () => {
+  const desktopInput = { phoneTouch: false, pointerCoarse: false, hoverNone: false };
+  const timeout = () => Object.assign(new Error('waiting failed'), { name: 'TimeoutError' });
+
+  it('S5: waits on the exact anchor expression for 13000 ms with a 73000 ms timeout', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({ log, raw: fakeRaw(), input: desktopInput });
+    await runPostLoadOnce({ ProfilerClass, seedFactory: () => () => {} });
+    const wait = log.find((e) => e[0] === 'wait');
+    expect(wait[1]).toBe(buildAnchorWaitExpression(13000));
+    expect(wait[1]).toContain('>= 13000');
+    expect(wait[2]).toEqual({ timeout: 73000, polling: 500 });
+  });
+
+  it('S1: a TimeoutError becomes a noReveal run and the browser still closes', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({
+      log,
+      waitError: timeout(),
+      raw: fakeRaw({ transitions: [] }),
+      input: desktopInput,
+    });
+    const run = await runPostLoadOnce({ ProfilerClass, seedFactory: () => () => {} });
+    expect(run).toMatchObject({ noReveal: true, valid: false, invalidReasons: ['no-reveal'] });
+    expect(log.map((e) => e[0]).at(-1)).toBe('close');
+  });
+
+  it('S1: any other wait error is caught per run as an error run, and close is logged', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({
+      log,
+      waitError: new Error('page crashed'),
+      raw: fakeRaw(),
+      input: desktopInput,
+    });
+    const { results } = await runPostLoad({
+      ...quietDriver,
+      warmup: 0,
+      profile: 'cold',
+      runOnce: (opts) => runPostLoadOnce({ ...opts, ProfilerClass, seedFactory: () => () => {} }),
+    });
+    expect(results[0].runs[0]).toMatchObject({
+      error: 'page crashed',
+      valid: false,
+      invalidReasons: ['error'],
+    });
+    expect(log.map((e) => e[0])).toContain('close');
+    expect(log.map((e) => e[0]).at(-1)).toBe('close');
+  });
+
+  it('reads and compacts window.__loadProfile after stop', async () => {
+    const ProfilerClass = makeFakeProfilerClass({
+      log: [],
+      raw: fakeRaw(),
+      input: desktopInput,
+      environment: { scriptSrcs: ['/assets/index-ff00.js'], gpu: 'G' },
+      loadProfile: { totalMs: 40, unattributedMs: 1, phases: [{ name: 'boot', ms: 39, count: 1 }] },
+    });
+    const run = await runPostLoadOnce({ ProfilerClass, seedFactory: () => () => {} });
+    expect(run.loadProfile).toEqual({
+      totalMs: 40,
+      unattributedMs: 1,
+      phases: [{ name: 'boot', ms: 39 }],
+    });
+    expect(run).toMatchObject({ entryScript: 'index-ff00.js', entryHash: 'ff00', valid: true });
+  });
+
+  it('warns and registers only the collector when the collector has no seed builder', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({ log, raw: fakeRaw(), input: desktopInput });
+    const messages = [];
+    await runPostLoadOnce({ ProfilerClass, seedFactory: null, log: (m) => messages.push(m) });
+    expect(log.filter((e) => e[0] === 'evaluateOnNewDocument')).toHaveLength(1);
+    expect(messages.some((m) => /intro policy not seeded/.test(m))).toBe(true);
+  });
+
+  it('uses the real buildPreNavigationSeed by default when the collector exports it', async () => {
+    const log = [];
+    const ProfilerClass = makeFakeProfilerClass({ log, raw: fakeRaw(), input: desktopInput });
+    const messages = [];
+    await runPostLoadOnce({ ProfilerClass, log: (m) => messages.push(m) });
+    const registered = log.filter((e) => e[0] === 'evaluateOnNewDocument');
+    if (typeof postLoadCollectorModule.buildPreNavigationSeed === 'function') {
+      expect(registered).toHaveLength(2);
+      expect(typeof registered[0][1]).toBe('function');
+      expect(registered[1][1]).toBe(installPostLoadCollector);
+    } else {
+      expect(registered).toHaveLength(1);
+    }
+  });
+});
+
+describe('profile.mjs post-load flags', () => {
+  it('forwards the normalized warm-up, profile, intro, allow-dev and tier flags', async () => {
+    const run = vi.fn(async () => ({ results: [] }));
+    await scenarioPostLoad(null, 'offline', {
+      runPostLoad: run,
+      repeat: '4',
+      warmup: '0',
+      profile: 'cold',
+      intro: 'play',
+      'allow-dev': true,
+      tier: 'ultra',
+    });
+    expect(run.mock.calls[0][0]).toMatchObject({
+      mode: 'offline',
+      repeat: 4,
+      warmup: 0,
+      profile: 'cold',
+      intro: 'play',
+      allowDev: true,
+      tier: 'ultra',
+    });
+  });
+
+  it('records the payload flags normalized, not as raw argv strings', () => {
+    expect(postLoadFlagsFrom({ repeat: 'true', warmup: '2', 'allow-dev': true })).toEqual({
+      repeat: 1,
+      warmup: 2,
+      profile: 'warm',
+      intro: 'seen',
+      allowDev: true,
+      tier: undefined,
+      tierExplicit: false,
+    });
+    expect(() => postLoadFlagsFrom({ profile: 'lukewarm' })).toThrow(/--profile/);
   });
 });
