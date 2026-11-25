@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 1 (foundation + bench): NOT STARTED.
+Phase 1 (foundation + bench): done, Phase 1 QA next (see progress.md).
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -93,7 +93,7 @@ Phase 1 (foundation + bench): NOT STARTED.
 ## Registry (filled in as phases land)
 | Phase | New files | New signals / exports | Wire / commands | i18n keys | Tests |
 |---|---|---|---|---|---|
-| 1 | | | | | |
+| 1 | `scripts/profiler/post_load_metrics.mjs` (pure), `post_load_collector.mjs` (page side, `evaluateOnNewDocument`), `post_load_run.mjs` (one run + `--repeat` median); `tests/post_load_{metrics,collector,run}.test.mjs` | `post-load` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs post-load --mode offline\|online --repeat N --out f.json`); `POST_LOAD_*` constants; JSON carries `metadata` (flags, url, fpscap proof, `desktopUi`), `runs`, `median` | none | none | the three new test files, plus `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` |
 | 2 | | | | | |
 | 3 | | | | | |
 | 4 | | | | | |
@@ -108,8 +108,10 @@ Phase 1 (foundation + bench): NOT STARTED.
 - VERIFY: the WoW worldport-ack detail (the emulator `HandleMoveWorldportAck` adds the player
   to the map after the client ack). This shapes the design only. The optional web check is in
   Phase 8 STEP 1.
-- VERIFY (Phase 1): `?fpscap=display` adds no pacing when vsync is off. If it does, seed
-  `woc_settings.frameRateCap` or find the true uncapped setting.
+- RESOLVED (Phase 1): `?fpscap=display` adds no pacing of its own (intent 0, `targetIntervalMs` 0,
+  every rAF callback renders). With `--disable-gpu-vsync --disable-frame-rate-limit` the loop is
+  uncapped. Each post-load run records the proof from `window.__wocFrameCadence.snapshot()`
+  (`intent 0`, `targetIntervalMs 0`, `skipped 0`). No `woc_settings` seeding is needed.
 - OPEN (Phase 8): does instance entry already require being out of combat? If not, transfer-
   pending must not become a combat escape. It is not one, because the player is inert, but
   mob threat/leash rules on the old map must be checked.
@@ -135,3 +137,8 @@ Phase 1 (foundation + bench): NOT STARTED.
 - `renderer.ts` is at its monolith ceiling, so every renderer addition needs an extraction to
   pay for it.
 - The fork's frame-overhaul program (PR #4805) shares `render_budget.ts` / `compile_arms.ts`.
+- Perf browsers on the user's touchscreen Windows box look like a phone to the game (coarse
+  pointer, no hover): pin `--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2`
+  or the measurement is the touch UI and online entry stalls on the mobile preflight modal.
+- Phase 1 numbers were taken on the Vite dev server (curtain about 36 to 39 s, cold module
+  loading); capture a production build before freezing the Phase 2 baseline.
