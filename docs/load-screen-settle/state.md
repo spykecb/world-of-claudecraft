@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 1 QA: PASS-WITH-FOLLOWUPS (2026-11-25). Next: Phase 2 (instance bench + baseline on a production bundle; see progress.md deferrals).
+Phase 2 (instance bench + baseline): done, Phase 2 QA next (see progress.md).
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -94,7 +94,7 @@ Phase 1 QA: PASS-WITH-FOLLOWUPS (2026-11-25). Next: Phase 2 (instance bench + ba
 | Phase | New files | New signals / exports | Wire / commands | i18n keys | Tests |
 |---|---|---|---|---|---|
 | 1 | `scripts/profiler/post_load_metrics.mjs` (pure), `post_load_collector.mjs` (page side, `evaluateOnNewDocument`), `post_load_run.mjs` (one run + `--repeat` median); `tests/post_load_{metrics,collector,run}.test.mjs` | `post-load` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs post-load --mode offline\|online --repeat N --out f.json`); `POST_LOAD_*` constants; JSON carries `metadata` (flags, url, fpscap proof, `desktopUi`), `runs`, `median` | none | none | the three new test files, plus `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` |
-| 2 | | | | | |
+| 2 | `scripts/profiler/arrival_{core,probe,summary,run,format}.mjs`, `baseline_matrix.mjs`, `scripts/post_load_baseline.mjs`; `tests/arrival_{core,probe,summary,run}.test.mjs`, `tests/baseline_matrix.test.mjs`; `docs/perf/post-load/` (baseline.md + raw JSON) | `arrival` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs arrival --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave [--look-around] --mode offline|online`); matrix driver `node scripts/post_load_baseline.mjs --out-dir docs/perf/post-load [--cells ...] [--runs 7] [--profile warm|cold] [--table]`; JSON carries `metrics` (observed window), `transferMetrics`, `anchors`, `lookAround` segments | none | none | the five new test files (the arrival scripts reach the network only through `runPostLoad`, so its loopback guard and `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` cover them) |
 | 3 | | | | | |
 | 4 | | | | | |
 | 5 | | | | | |
@@ -149,5 +149,11 @@ Phase 1 QA: PASS-WITH-FOLLOWUPS (2026-11-25). Next: Phase 2 (instance bench + ba
 - Perf browsers on the user's touchscreen Windows box look like a phone to the game (coarse
   pointer, no hover): pin `--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2`
   or the measurement is the touch UI and online entry stalls on the mobile preflight modal.
-- Phase 1 numbers were taken on the Vite dev server (curtain about 36 to 39 s, cold module
-  loading); capture a production build before freezing the Phase 2 baseline.
+- Phase 1 numbers were taken on the Vite dev server (smoke only). The Phase 2 BASELINE is on a
+  production bundle: `docs/perf/post-load/baseline.md` + raw JSON (30 cells, 7 runs each, code
+  `2e168a51f4`). A later phase compares against it by capturing the SAME cells at its own commit
+  into another directory, with the frozen statistic (median >50 ms count, censored settle median
+  with settled/N, guards, min / max / IQR; a win must separate beyond BOTH IQRs).
+- Arrival anchors: a delve enter and every leave raise NO curtain today, so the bench anchors on a
+  player position jump (also `delveRun` / `dungeonEntrySeq`); once Phase 7 adds a curtain they
+  anchor on its reveal. Always compare the observed window with the same window.

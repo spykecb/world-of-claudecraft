@@ -5,7 +5,7 @@
 |---|---|---|---|---|
 | 1 | Foundation + post-curtain bench | DONE | cherry-picks `e4dbe61710` `8760c0aa18` `f646386cfc` `d33129a42d`; bench `d8b12259fb`; tests `c85f343ec8` | offline + online runs done, first numbers and deferrals in the notes below |
 | 1 QA | | PASS-WITH-FOLLOWUPS | `e7b6aa4466` `697aba289d` `cee5ce9415` `b5b66a47b0` | settle redefined; protocol hardened; production evidence and deferrals in the notes |
-| 2 | Instance + look-around bench, baseline | NOT STARTED | | |
+| 2 | Instance + look-around bench, baseline | DONE, QA pending | bench `30a7717722` `2e168a51f4` `c39d47b4f9`; baseline docs commit below | 6 paths x look-around, High + Low warm and High cold, 7 runs each, production bundle; `docs/perf/post-load/baseline.md` |
 | 2 QA | | NOT STARTED | | |
 | 3 | Readiness signals | NOT STARTED | | |
 | 3 QA | | NOT STARTED | | |
@@ -35,9 +35,9 @@
 - [x] the `post-load` scenario runs offline and online (local server) and writes JSON with the vsync-off flags in its metadata
 
 ### Phase 2
-- [ ] delve (`drowned_litany`) and static dungeon enter + leave primitives work offline and online, anchored on the arrival
-- [ ] the look-around sub-scenario (360 orbit + 60 yd walk inside the first 10 s) runs
-- [ ] baseline captured (desktop High + Low; phone or tablet if available) in `docs/perf/post-load/baseline.md` + JSON
+- [x] delve (`drowned_litany`) and static dungeon enter + leave primitives work offline and online, anchored on the arrival (offline: all six paths smoke-run on the Vite dev server; online: all six, smoke on dev, then the baseline on a production bundle)
+- [x] the look-around sub-scenario (360 orbit + 60 yd walk inside the first 10 s) runs (per-segment metrics and live-program events; a login look-around waits for the reveal and is invalid outside 0 to 10 s)
+- [x] baseline captured (desktop High + Low warm, High cold) in `docs/perf/post-load/baseline.md` + JSON. Phone or tablet: NOT captured (no device available to the harness; recorded in baseline.md)
 
 ### Phase 3
 - [ ] per-lane pending counts on the GPU queue; load-queue active/waiting counts exported
@@ -233,3 +233,57 @@ the bench's 10 s window is measured from that camera.
 
 **Still red at the base:** `tests/monolith_budget.test.ts` (`renderer.ts` 12181 > 12176). It needs
 an extraction or a maintainer decision before the merge gate.
+
+### Phase 2 (instance and look-around bench, baseline, 2026-11-26)
+Command: `node scripts/profile.mjs arrival --path <login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave>
+--mode offline|online [--look-around] [post-load flags]`; the matrix driver is
+`node scripts/post_load_baseline.mjs --out-dir docs/perf/post-load ...` (resumable). Code under test
+`2e168a51f4`; production bundle `main-BsIFgQC2.js`; Edge 158, RTX 3070, vsync and frame limit off.
+The full method, flags, machine and the 30-cell table are in `docs/perf/post-load/baseline.md`.
+
+**The 3 worst cells** (median frames over 50 ms in (0, 10 s] after the observed anchor):
+1. `online-login-look-high`: 36 (26 to 43), never settled (0 of 7).
+2. `online-login-high`: 28 (18 to 35), settle 5.6 s (7 of 7), cover-to-settled 31.3 s, reveal frame 311 ms.
+3. `online-login-high-cold`: 19 (13 to 36), settled 1 of 7, curtain up 35 s, reveal frame 756 ms.
+
+Other findings that shape Phases 4 to 7:
+- Every delve or dungeon LEAVE at High has a single arrival frame of about 210 ms plus 3 to 4 frames
+  over 50 ms, with no curtain at all. Enter paths have about 1. Phase 7 owns this.
+- A blocking teleport has few post-reveal hitches (median 3 High, 1 Low) but a 12 s curtain; its
+  settle is bimodal (IQR 6.2 s), so judge it by counts and guards.
+- Low is far calmer at every path (login 8 against 28). Quote any win per tier.
+- Warm login curtain is 25.5 s against 35.1 s cold, on a production bundle.
+
+Anchoring: delve enter and every leave raise no curtain, so they anchor on a player position jump
+(the page commits after 1500 ms; the `delveRun` change and `dungeonEntrySeq` are also watched). The
+`transfer` window (the command mark) is reported beside the observed window; it includes the curtain.
+
+**Review (test-coverage-auditor, run on `30a7717722`): 2 BLOCKING, 10 SHOULD-FIX, 6 NIT, all fixed
+in `2e168a51f4`** except the deferral below. BLOCKING: the curtain arm of cover-to-settled was not
+pinned; a login look-around could start before the reveal. Also fixed: a lost backslash in the
+live-program key normalizer, warm and cold matrix cells sharing one id, per-segment busy ms, the
+ring-truncation flag, the per-frame delveRun watch. No render-performance-reviewer: scripts and
+docs only.
+
+**Harness traps found:**
+- The online capability handshake times out if the server has just restarted; wait for
+  `/api/status` to answer before launching.
+- A stale `dist-server/server.cjs` and a throwaway Postgres container were used for the local server
+  (`DATABASE_URL` on its own port); never point a profiler run at a shared database.
+- `vite preview` needs `--strictPort` and proxies `/api` and `/ws` to the local server, so the
+  capability check goes through the preview URL.
+- `summary.json` used to cover only the latest invocation; it and `--table` now read every cell
+  file in the out dir (`c39d47b4f9`).
+- Long headed capture runs (2 h 20 min per 12 cells) take the machine's focus and crashed a
+  terminal session once; leave the box alone during a capture.
+
+**Deferred (Phase 2 QA or later):**
+- Phone or tablet baseline (no device; the bench is desktop only and would also have to drop the
+  fine-pointer pin).
+- Extract the near-copy of `runPostLoadOnce` inside `arrival_run.mjs` into a shared session helper.
+- Low tier cold, and look-around cells in the cold set, were not captured (secondary cells; time).
+- Attribute the 25 to 35 s login curtain from the per-run `__loadProfile` (still unstudied here).
+- The Phase 1 QA deferrals not covered here still stand: a returning-character cell, a rank-test
+  `post-load-compare`, keeping the raw page state on an error run, a server reset per batch.
+- One cold run threw (`online-dungeon-enter-high-cold`, run 3, kept as an error run): the cause
+  is in that cell's JSON; look at it if the cold dungeon-enter cell is used for a verdict.

@@ -1,0 +1,5862 @@
+{
+  "cell": {
+    "mode": "online",
+    "path": "login",
+    "lookAround": true,
+    "tier": "high",
+    "profile": "warm",
+    "intro": "seen",
+    "id": "online-login-look-high"
+  },
+  "at": "2026-11-25T12:15:32.814Z",
+  "flags": {
+    "repeat": 7,
+    "warmup": 1,
+    "profile": "warm",
+    "intro": "seen",
+    "allowDev": false,
+    "tierExplicit": false
+  },
+  "results": [
+    {
+      "label": "arrival-login-online-look",
+      "scenario": "arrival",
+      "path": "login",
+      "lookAround": true,
+      "mode": "online",
+      "metadata": {
+        "scenario": "arrival",
+        "mode": "online",
+        "repeat": 7,
+        "warmup": 1,
+        "profile": "warm",
+        "intro": "seen",
+        "allowDev": false,
+        "chromiumFlags": [
+          "--window-size=1920,1200",
+          "--ignore-gpu-blocklist",
+          "--enable-gpu",
+          "--disable-gpu-vsync",
+          "--disable-frame-rate-limit",
+          "--autoplay-policy=no-user-gesture-required",
+          "--disable-backgrounding-occluded-windows",
+          "--disable-background-timer-throttling",
+          "--disable-renderer-backgrounding",
+          "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+        ],
+        "vsyncFlagsPresent": true,
+        "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+        "fpscap": {
+          "uncapped": true,
+          "intent": 0,
+          "targetIntervalMs": 0,
+          "skipped": 0,
+          "snapshot": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1277,
+            "skipped": 0
+          }
+        },
+        "input": {
+          "phoneTouch": false,
+          "pointerCoarse": false,
+          "hoverNone": false,
+          "maxTouchPoints": 2
+        },
+        "desktopUi": true,
+        "governor": 0,
+        "headless": false,
+        "vsync": "off",
+        "frameRateLimit": "off",
+        "evidenceClass": "no-vsync attribution, not perceptual",
+        "cache": "warm (one persistent profile, 1 warm-up run(s) discarded first)",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "dpr": 1,
+        "tier": "high",
+        "tierExplicit": true,
+        "browserVersion": "Edg/158.0.4370.33",
+        "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+        "gitBranch": "feature/load-screen-settle",
+        "dirty": true,
+        "buildKind": "bundle",
+        "entryScript": "main-BsIFgQC2.js",
+        "entryHash": "BsIFgQC2",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "metadataSource": "first measured run (every valid run is compared to the first valid run)",
+        "path": "login",
+        "lookAround": true,
+        "lookAroundPlan": {
+          "orbitMs": 3000,
+          "walkYd": 60,
+          "walkMaxMs": 12000,
+          "segments": "orbit = [anchor, anchor + orbitMs] standing still, yaw 360 deg; walk = [orbit end, walk end] forward until walkYd or walkMaxMs; lookAround = both; the primary window stays (0, horizonMs] from the anchor and CONTAINS them",
+          "horizonExtension": "the run lasts until the walk ended plus the settle quiet window, so every segment is covered even when it ends after the primary horizon"
+        },
+        "anchors": {
+          "transfer": "the mark taken in the same evaluate that issues the command (null for login)",
+          "observed": "first curtain reveal after the mark when a curtain rose, else the first detected change (delveRun identity, dungeonEntrySeq, position jump over 30 yd); login: the load reveal",
+          "windows": "metrics are reported for the observed-anchored AND the transfer-anchored window",
+          "curtainGraceMs": 1500
+        },
+        "horizonMs": 10000,
+        "marginMs": 3000,
+        "loginQuietMs": null,
+        "setupQuietMs": 13000,
+        "playerLevel": null
+      },
+      "runs": [
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5955,
+            "framesDropped": 0,
+            "longTasks": 22,
+            "longTasksDropped": 0,
+            "samples": 39,
+            "transitions": 2,
+            "samplerMs": 91.7,
+            "samplerCalls": 39
+          },
+          "curtain": {
+            "coverUps": [
+              2000.9
+            ],
+            "reveals": [
+              {
+                "atMs": 28118.3,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 26117.4,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1277,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1277,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 28118.29999999702
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 28118.3,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 793.4,
+                "endOffsetMs": 3793.6,
+                "durationMs": 3000.2,
+                "frames": 76,
+                "over50": 14,
+                "over100": 1,
+                "maxFrameMs": 469.6,
+                "p99FrameMs": 469.6,
+                "fps": 25.35,
+                "longTaskCount": 4,
+                "longTaskTotalMs": 625,
+                "busyMs": 1617.91,
+                "busySamples": 6,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 3793.6,
+                "endOffsetMs": 15802.5,
+                "durationMs": 12008.9,
+                "frames": 934,
+                "over50": 7,
+                "over100": 0,
+                "maxFrameMs": 82.1,
+                "p99FrameMs": 47.8,
+                "fps": 77.86,
+                "longTaskCount": 0,
+                "longTaskTotalMs": 0,
+                "busyMs": 9054.6,
+                "busySamples": 24,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 793.4,
+                "endOffsetMs": 15802.5,
+                "durationMs": 15009.1,
+                "frames": 1010,
+                "over50": 21,
+                "over100": 1,
+                "maxFrameMs": 469.6,
+                "p99FrameMs": 56.7,
+                "fps": 67.35,
+                "longTaskCount": 4,
+                "longTaskTotalMs": 625,
+                "busyMs": 10672.51,
+                "busySamples": 30,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 793.4,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 28911.8,
+              "ok": true,
+              "liveProgram": 1,
+              "arrival": 0,
+              "costMs": 0.4,
+              "total": 4,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 31912,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.3,
+              "total": 52,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 43920.8,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 1.1,
+              "total": 53,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 47073.6,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.7,
+              "total": 53,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 3,
+            "transferWindow": null,
+            "total": 3
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 28118.3,
+            "gameAtMs": 28578.3,
+            "gameOffsetMs": 460
+          },
+          "metrics": {
+            "frames": 434,
+            "horizonMs": 10000,
+            "seriesEndMs": 18912.8,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 27,
+            "over100": 4,
+            "maxFrameMs": 469.6,
+            "p99FrameMs": 88.8,
+            "fpsOverall": 43.41,
+            "fps0to2": 16.14,
+            "fps2to5": 37.46,
+            "fps5to10": 57.83,
+            "longTaskCount": 9,
+            "longTaskTotalMs": 951,
+            "revealFrameMs": 323.8,
+            "medianFrameMs": 18.2,
+            "iqrFrameMs": 19.2,
+            "windowFrames": [
+              32,
+              113,
+              289
+            ],
+            "hitches": [
+              {
+                "atMs": 125.9,
+                "ms": 123.3
+              },
+              {
+                "atMs": 214.7,
+                "ms": 88.8
+              },
+              {
+                "atMs": 286.9,
+                "ms": 72.2
+              },
+              {
+                "atMs": 521.2,
+                "ms": 105.8
+              },
+              {
+                "atMs": 624.8,
+                "ms": 103.6
+              },
+              {
+                "atMs": 749.5,
+                "ms": 54.8
+              },
+              {
+                "atMs": 872.4,
+                "ms": 54.3
+              },
+              {
+                "atMs": 968.8,
+                "ms": 79.4
+              },
+              {
+                "atMs": 1438.4,
+                "ms": 469.6
+              },
+              {
+                "atMs": 1489,
+                "ms": 50.6
+              },
+              {
+                "atMs": 1543.4,
+                "ms": 54.4
+              },
+              {
+                "atMs": 1719.2,
+                "ms": 60.1
+              },
+              {
+                "atMs": 1774.9,
+                "ms": 55.7
+              },
+              {
+                "atMs": 2037.7,
+                "ms": 54.5
+              },
+              {
+                "atMs": 2103,
+                "ms": 65.3
+              },
+              {
+                "atMs": 2521.5,
+                "ms": 82.3
+              },
+              {
+                "atMs": 2573.2,
+                "ms": 51.7
+              },
+              {
+                "atMs": 2758.7,
+                "ms": 58
+              },
+              {
+                "atMs": 3033.8,
+                "ms": 73.4
+              },
+              {
+                "atMs": 3385.2,
+                "ms": 55.2
+              },
+              {
+                "atMs": 4454.4,
+                "ms": 50.1
+              },
+              {
+                "atMs": 4580,
+                "ms": 56.7
+              },
+              {
+                "atMs": 6005.2,
+                "ms": 59.7
+              },
+              {
+                "atMs": 6366.6,
+                "ms": 51.6
+              },
+              {
+                "atMs": 6662,
+                "ms": 62.9
+              },
+              {
+                "atMs": 7134.5,
+                "ms": 82.1
+              },
+              {
+                "atMs": 7407.9,
+                "ms": 53
+              },
+              {
+                "atMs": 18022.9,
+                "ms": 50.5
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 928.4,
+              "hudMs": 24.42,
+              "eventsMs": 0.22,
+              "simMs": 0,
+              "totalMs": 953.04,
+              "samples": 4,
+              "spanMs": 1917.1,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 497.13,
+              "frames": 32,
+              "perFrameMs": 29.783
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1642.96,
+              "hudMs": 90.42,
+              "eventsMs": 2.83,
+              "simMs": 0,
+              "totalMs": 1736.21,
+              "samples": 6,
+              "spanMs": 2993,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 580.09,
+              "frames": 113,
+              "perFrameMs": 15.365
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3147.99,
+              "hudMs": 199.41,
+              "eventsMs": 2.63,
+              "simMs": 0,
+              "totalMs": 3350.03,
+              "samples": 10,
+              "spanMs": 4998.3,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 670.23,
+              "frames": 289,
+              "perFrameMs": 11.592
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 439.6,
+          "samplerWindowsMs": [
+            6.9,
+            9.8,
+            19.1
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 26605.7,
+            "unattributedMs": 1734.1,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 350.7
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5882.1,
+                "children": [
+                  {
+                    "name": "locale-fetch",
+                    "ms": 0
+                  }
+                ]
+              },
+              {
+                "name": "mount-ui",
+                "ms": 4.6
+              },
+              {
+                "name": "sky-assets",
+                "ms": 99.4
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7129.5,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 340.1
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 25.4
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 189.5
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 700.3
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3089.1
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1310.1
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 403.1
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 7.8
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 40.8
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 597.7
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.5
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 112.8
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 300.9
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 36.8
+              },
+              {
+                "name": "icon-plan",
+                "ms": 47.5
+              },
+              {
+                "name": "wiring",
+                "ms": 69
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4126.2,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4125.8,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.5
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3100
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1025
+                      },
+                      {
+                        "name": "zone-prepare/features",
+                        "ms": 0.1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.3
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 5674.1
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 33.9
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 756
+              },
+              {
+                "name": "settle-cover",
+                "ms": 204.1
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 457.4
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 1,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        },
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5722,
+            "framesDropped": 0,
+            "longTasks": 23,
+            "longTasksDropped": 0,
+            "samples": 38,
+            "transitions": 2,
+            "samplerMs": 83.8,
+            "samplerCalls": 38
+          },
+          "curtain": {
+            "coverUps": [
+              1671.8
+            ],
+            "reveals": [
+              {
+                "atMs": 29290.4,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 27618.6,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1331,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1331,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 29290.39999999106
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 29290.4,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 824.3,
+                "endOffsetMs": 3832.4,
+                "durationMs": 3008.1,
+                "frames": 82,
+                "over50": 13,
+                "over100": 3,
+                "maxFrameMs": 191.5,
+                "p99FrameMs": 191.5,
+                "fps": 27.29,
+                "longTaskCount": 5,
+                "longTaskTotalMs": 463,
+                "busyMs": 1669.08,
+                "busySamples": 7,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 3832.4,
+                "endOffsetMs": 15834.2,
+                "durationMs": 12001.8,
+                "frames": 936,
+                "over50": 5,
+                "over100": 1,
+                "maxFrameMs": 146.9,
+                "p99FrameMs": 46.2,
+                "fps": 78.06,
+                "longTaskCount": 1,
+                "longTaskTotalMs": 145,
+                "busyMs": 9061.61,
+                "busySamples": 24,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 824.3,
+                "endOffsetMs": 15834.2,
+                "durationMs": 15009.9,
+                "frames": 1018,
+                "over50": 18,
+                "over100": 4,
+                "maxFrameMs": 191.5,
+                "p99FrameMs": 63,
+                "fps": 67.87,
+                "longTaskCount": 6,
+                "longTaskTotalMs": 608,
+                "busyMs": 10730.69,
+                "busySamples": 31,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 824.3,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 30115,
+              "ok": true,
+              "liveProgram": 0,
+              "arrival": 0,
+              "costMs": 0.8,
+              "total": 2,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 33122.9,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.4,
+              "total": 44,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 45124.7,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 1,
+              "total": 45,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 48386.2,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.6,
+              "total": 46,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 2,
+            "transferWindow": null,
+            "total": 2
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 29290.4,
+            "gameAtMs": 29744.3,
+            "gameOffsetMs": 453.9
+          },
+          "metrics": {
+            "frames": 432,
+            "horizonMs": 10000,
+            "seriesEndMs": 19039,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 26,
+            "over100": 6,
+            "maxFrameMs": 191.5,
+            "p99FrameMs": 107,
+            "fpsOverall": 43.23,
+            "fps0to2": 13.31,
+            "fps2to5": 38.03,
+            "fps5to10": 58.02,
+            "longTaskCount": 7,
+            "longTaskTotalMs": 661,
+            "revealFrameMs": 100.1,
+            "medianFrameMs": 18.25,
+            "iqrFrameMs": 19.1,
+            "windowFrames": [
+              26,
+              115,
+              291
+            ],
+            "hitches": [
+              {
+                "atMs": 86.5,
+                "ms": 86.5
+              },
+              {
+                "atMs": 193.5,
+                "ms": 107
+              },
+              {
+                "atMs": 249.3,
+                "ms": 55.8
+              },
+              {
+                "atMs": 409.4,
+                "ms": 65.8
+              },
+              {
+                "atMs": 502.7,
+                "ms": 93.3
+              },
+              {
+                "atMs": 558,
+                "ms": 55.3
+              },
+              {
+                "atMs": 617.6,
+                "ms": 59.6
+              },
+              {
+                "atMs": 675.1,
+                "ms": 57.5
+              },
+              {
+                "atMs": 912.9,
+                "ms": 160.3
+              },
+              {
+                "atMs": 983.6,
+                "ms": 70.7
+              },
+              {
+                "atMs": 1146.5,
+                "ms": 162.9
+              },
+              {
+                "atMs": 1202,
+                "ms": 55.5
+              },
+              {
+                "atMs": 1274.1,
+                "ms": 72.1
+              },
+              {
+                "atMs": 1379.3,
+                "ms": 105.2
+              },
+              {
+                "atMs": 1570.8,
+                "ms": 191.5
+              },
+              {
+                "atMs": 1633.1,
+                "ms": 62.3
+              },
+              {
+                "atMs": 1707.9,
+                "ms": 74.8
+              },
+              {
+                "atMs": 1770.9,
+                "ms": 63
+              },
+              {
+                "atMs": 2518.9,
+                "ms": 93.5
+              },
+              {
+                "atMs": 2947.4,
+                "ms": 83.9
+              },
+              {
+                "atMs": 3391,
+                "ms": 58.9
+              },
+              {
+                "atMs": 4649.2,
+                "ms": 146.9
+              },
+              {
+                "atMs": 4736.7,
+                "ms": 58.6
+              },
+              {
+                "atMs": 4797,
+                "ms": 60.3
+              },
+              {
+                "atMs": 7102.3,
+                "ms": 58.2
+              },
+              {
+                "atMs": 9436,
+                "ms": 59.7
+              },
+              {
+                "atMs": 18887.4,
+                "ms": 56.8
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 615.04,
+              "hudMs": 18.56,
+              "eventsMs": 0.48,
+              "simMs": 0,
+              "totalMs": 634.08,
+              "samples": 3,
+              "spanMs": 1803,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 351.68,
+              "frames": 26,
+              "perFrameMs": 24.388
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1663.71,
+              "hudMs": 91.44,
+              "eventsMs": 2.02,
+              "simMs": 0,
+              "totalMs": 1757.17,
+              "samples": 6,
+              "spanMs": 3010,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 583.78,
+              "frames": 115,
+              "perFrameMs": 15.28
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3084.72,
+              "hudMs": 195.69,
+              "eventsMs": 3.2,
+              "simMs": 0,
+              "totalMs": 3283.61,
+              "samples": 10,
+              "spanMs": 4921.1,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 667.25,
+              "frames": 291,
+              "perFrameMs": 11.284
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 431.2,
+          "samplerWindowsMs": [
+            5.9,
+            9.4,
+            18.7
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 28058.1,
+            "unattributedMs": 1800.2,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 308.9
+              },
+              {
+                "name": "locale-fetch",
+                "ms": 0
+              },
+              {
+                "name": "assets-ready",
+                "ms": 6209.9
+              },
+              {
+                "name": "mount-ui",
+                "ms": 4.4
+              },
+              {
+                "name": "sky-assets",
+                "ms": 110.4
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7096,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 345.6
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 26
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 192.8
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 691
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3089.9
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1287.8
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 400.5
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 7.8
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 40.9
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 595.7
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.7
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 113.7
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 292.5
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 36.8
+              },
+              {
+                "name": "icon-plan",
+                "ms": 54.1
+              },
+              {
+                "name": "wiring",
+                "ms": 72.1
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4091.7,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4091.4,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.4
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3071.2
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1019.6
+                      },
+                      {
+                        "name": "zone-prepare/features",
+                        "ms": 0.1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.3
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 5609.5
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 35.9
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 1969.5
+              },
+              {
+                "name": "settle-cover",
+                "ms": 204.5
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 453.9
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 2,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        },
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5491,
+            "framesDropped": 0,
+            "longTasks": 24,
+            "longTasksDropped": 0,
+            "samples": 39,
+            "transitions": 2,
+            "samplerMs": 86.8,
+            "samplerCalls": 39
+          },
+          "curtain": {
+            "coverUps": [
+              1651.9
+            ],
+            "reveals": [
+              {
+                "atMs": 27456.6,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 25804.7,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1342,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1342,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 27456.59999999404
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 27456.6,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 1118.5,
+                "endOffsetMs": 4144.1,
+                "durationMs": 3025.6,
+                "frames": 67,
+                "over50": 22,
+                "over100": 4,
+                "maxFrameMs": 143.3,
+                "p99FrameMs": 143.3,
+                "fps": 22.23,
+                "longTaskCount": 2,
+                "longTaskTotalMs": 184,
+                "busyMs": 1433.1,
+                "busySamples": 7,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 4144.1,
+                "endOffsetMs": 16151.3,
+                "durationMs": 12007.2,
+                "frames": 989,
+                "over50": 6,
+                "over100": 0,
+                "maxFrameMs": 92.8,
+                "p99FrameMs": 45.9,
+                "fps": 82.42,
+                "longTaskCount": 1,
+                "longTaskTotalMs": 56,
+                "busyMs": 9023,
+                "busySamples": 24,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 1118.5,
+                "endOffsetMs": 16151.3,
+                "durationMs": 15032.8,
+                "frames": 1056,
+                "over50": 28,
+                "over100": 4,
+                "maxFrameMs": 143.3,
+                "p99FrameMs": 64.9,
+                "fps": 70.28,
+                "longTaskCount": 3,
+                "longTaskTotalMs": 240,
+                "busyMs": 10456.1,
+                "busySamples": 31,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 1118.5,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 28575.2,
+              "ok": true,
+              "liveProgram": 0,
+              "arrival": 0,
+              "costMs": 0.9,
+              "total": 46,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 31601,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.4,
+              "total": 48,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 43608,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.6,
+              "total": 49,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 46850,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 1,
+              "total": 50,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 2,
+            "transferWindow": null,
+            "total": 2
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 27456.6,
+            "gameAtMs": 27914,
+            "gameOffsetMs": 457.4
+          },
+          "metrics": {
+            "frames": 420,
+            "horizonMs": 10000,
+            "seriesEndMs": 19345.1,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 37,
+            "over100": 6,
+            "maxFrameMs": 292.8,
+            "p99FrameMs": 114.2,
+            "fpsOverall": 42.02,
+            "fps0to2": 11.26,
+            "fps2to5": 32.23,
+            "fps5to10": 60,
+            "longTaskCount": 8,
+            "longTaskTotalMs": 716,
+            "revealFrameMs": 294.6,
+            "medianFrameMs": 16.7,
+            "iqrFrameMs": 20.5,
+            "windowFrames": [
+              22,
+              98,
+              300
+            ],
+            "hitches": [
+              {
+                "atMs": 292.8,
+                "ms": 292.8
+              },
+              {
+                "atMs": 431.4,
+                "ms": 138.6
+              },
+              {
+                "atMs": 515.3,
+                "ms": 83.9
+              },
+              {
+                "atMs": 587.8,
+                "ms": 72.5
+              },
+              {
+                "atMs": 674.9,
+                "ms": 87.1
+              },
+              {
+                "atMs": 750.7,
+                "ms": 75.8
+              },
+              {
+                "atMs": 841.1,
+                "ms": 90.4
+              },
+              {
+                "atMs": 970.7,
+                "ms": 82.1
+              },
+              {
+                "atMs": 1099.2,
+                "ms": 52.7
+              },
+              {
+                "atMs": 1182.6,
+                "ms": 83.4
+              },
+              {
+                "atMs": 1288.4,
+                "ms": 105.8
+              },
+              {
+                "atMs": 1431.7,
+                "ms": 143.3
+              },
+              {
+                "atMs": 1554.3,
+                "ms": 122.6
+              },
+              {
+                "atMs": 1668.5,
+                "ms": 114.2
+              },
+              {
+                "atMs": 1722.3,
+                "ms": 53.8
+              },
+              {
+                "atMs": 1866.1,
+                "ms": 63.9
+              },
+              {
+                "atMs": 1954.5,
+                "ms": 88.4
+              },
+              {
+                "atMs": 2018.6,
+                "ms": 64.1
+              },
+              {
+                "atMs": 2071.9,
+                "ms": 53.3
+              },
+              {
+                "atMs": 2124.3,
+                "ms": 52.4
+              },
+              {
+                "atMs": 2180.4,
+                "ms": 56.1
+              },
+              {
+                "atMs": 2261.6,
+                "ms": 81.2
+              },
+              {
+                "atMs": 2315.7,
+                "ms": 54.1
+              },
+              {
+                "atMs": 2462.6,
+                "ms": 82.3
+              },
+              {
+                "atMs": 2530.8,
+                "ms": 68.2
+              },
+              {
+                "atMs": 2789.3,
+                "ms": 59.3
+              },
+              {
+                "atMs": 2844.4,
+                "ms": 55.1
+              },
+              {
+                "atMs": 2982.5,
+                "ms": 50.6
+              },
+              {
+                "atMs": 3329.3,
+                "ms": 62.1
+              },
+              {
+                "atMs": 3651.5,
+                "ms": 61.3
+              },
+              {
+                "atMs": 3764.6,
+                "ms": 64.6
+              },
+              {
+                "atMs": 4665.6,
+                "ms": 73.2
+              },
+              {
+                "atMs": 4844.5,
+                "ms": 56.5
+              },
+              {
+                "atMs": 5247.5,
+                "ms": 56.8
+              },
+              {
+                "atMs": 5374.5,
+                "ms": 64.9
+              },
+              {
+                "atMs": 7105.7,
+                "ms": 92.8
+              },
+              {
+                "atMs": 7435.6,
+                "ms": 63.1
+              },
+              {
+                "atMs": 18260.2,
+                "ms": 64.3
+              },
+              {
+                "atMs": 18877.7,
+                "ms": 58
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 497.55,
+              "hudMs": 21.6,
+              "eventsMs": 0.45,
+              "simMs": 0,
+              "totalMs": 519.6,
+              "samples": 3,
+              "spanMs": 1688.1,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 307.8,
+              "frames": 22,
+              "perFrameMs": 23.618
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1269.6,
+              "hudMs": 67.5,
+              "eventsMs": 1.65,
+              "simMs": 0,
+              "totalMs": 1338.75,
+              "samples": 6,
+              "spanMs": 2953.7,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 453.25,
+              "frames": 98,
+              "perFrameMs": 13.661
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3016.31,
+              "hudMs": 187.66,
+              "eventsMs": 4.64,
+              "simMs": 0,
+              "totalMs": 3208.61,
+              "samples": 10,
+              "spanMs": 4928.1,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 651.08,
+              "frames": 300,
+              "perFrameMs": 10.695
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 446.4,
+          "samplerWindowsMs": [
+            6.1,
+            9.9,
+            17.2
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 26259.2,
+            "unattributedMs": 1724.5,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 360.2
+              },
+              {
+                "name": "locale-fetch",
+                "ms": 0.1
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5870.2
+              },
+              {
+                "name": "mount-ui",
+                "ms": 5.1
+              },
+              {
+                "name": "sky-assets",
+                "ms": 116.3
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7192.8,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 341.2
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 24.3
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 198.5
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 714.3
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3152.7
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1302.5
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 392.4
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 7.9
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 42.8
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 596.2
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.4
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 110.9
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 296.2
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 36
+              },
+              {
+                "name": "icon-plan",
+                "ms": 47.1
+              },
+              {
+                "name": "wiring",
+                "ms": 71.6
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4252,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4251.5,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.4
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3221.2
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1029.8,
+                        "children": [
+                          {
+                            "name": "zone-prepare/features",
+                            "ms": 0
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.3
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 5148.4
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 35.6
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 671.1
+              },
+              {
+                "name": "settle-cover",
+                "ms": 246.8
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 481.1
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 3,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        },
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5708,
+            "framesDropped": 0,
+            "longTasks": 23,
+            "longTasksDropped": 0,
+            "samples": 39,
+            "transitions": 2,
+            "samplerMs": 86.8,
+            "samplerCalls": 39
+          },
+          "curtain": {
+            "coverUps": [
+              1587
+            ],
+            "reveals": [
+              {
+                "atMs": 26980.9,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 25393.9,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1278,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1278,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 26980.90000000596
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 26980.9,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 1014.3,
+                "endOffsetMs": 4075.3,
+                "durationMs": 3061,
+                "frames": 65,
+                "over50": 23,
+                "over100": 1,
+                "maxFrameMs": 187.3,
+                "p99FrameMs": 187.3,
+                "fps": 21.34,
+                "longTaskCount": 3,
+                "longTaskTotalMs": 272,
+                "busyMs": 1235.64,
+                "busySamples": 6,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 4075.3,
+                "endOffsetMs": 16083.8,
+                "durationMs": 12008.5,
+                "frames": 995,
+                "over50": 3,
+                "over100": 0,
+                "maxFrameMs": 97.1,
+                "p99FrameMs": 42.2,
+                "fps": 82.91,
+                "longTaskCount": 1,
+                "longTaskTotalMs": 98,
+                "busyMs": 9346.56,
+                "busySamples": 25,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 1014.3,
+                "endOffsetMs": 16083.8,
+                "durationMs": 15069.5,
+                "frames": 1060,
+                "over50": 26,
+                "over100": 1,
+                "maxFrameMs": 187.3,
+                "p99FrameMs": 63.1,
+                "fps": 70.38,
+                "longTaskCount": 4,
+                "longTaskTotalMs": 370,
+                "busyMs": 10582.2,
+                "busySamples": 31,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 1014.3,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 27995.3,
+              "ok": true,
+              "liveProgram": 0,
+              "arrival": 0,
+              "costMs": 0.6,
+              "total": 39,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 31056.3,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.3,
+              "total": 48,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 43064.7,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.6,
+              "total": 50,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 46215.6,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.9,
+              "total": 50,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 2,
+            "transferWindow": null,
+            "total": 2
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 26980.9,
+            "gameAtMs": 27457.9,
+            "gameOffsetMs": 477
+          },
+          "metrics": {
+            "frames": 441,
+            "horizonMs": 10000,
+            "seriesEndMs": 19196.3,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 36,
+            "over100": 4,
+            "maxFrameMs": 187.3,
+            "p99FrameMs": 97.9,
+            "fpsOverall": 44.12,
+            "fps0to2": 14.34,
+            "fps2to5": 30.56,
+            "fps5to10": 63.8,
+            "longTaskCount": 6,
+            "longTaskTotalMs": 495,
+            "revealFrameMs": 78.9,
+            "medianFrameMs": 15.2,
+            "iqrFrameMs": 21.6,
+            "windowFrames": [
+              28,
+              92,
+              321
+            ],
+            "hitches": [
+              {
+                "atMs": 72.6,
+                "ms": 72.6
+              },
+              {
+                "atMs": 203.1,
+                "ms": 130.5
+              },
+              {
+                "atMs": 271.8,
+                "ms": 68.7
+              },
+              {
+                "atMs": 430.9,
+                "ms": 64.1
+              },
+              {
+                "atMs": 538.1,
+                "ms": 107.2
+              },
+              {
+                "atMs": 601.5,
+                "ms": 63.4
+              },
+              {
+                "atMs": 711.2,
+                "ms": 65.1
+              },
+              {
+                "atMs": 822.2,
+                "ms": 50.7
+              },
+              {
+                "atMs": 882.9,
+                "ms": 60.7
+              },
+              {
+                "atMs": 963.5,
+                "ms": 80.6
+              },
+              {
+                "atMs": 1074.2,
+                "ms": 110.7
+              },
+              {
+                "atMs": 1166,
+                "ms": 91.8
+              },
+              {
+                "atMs": 1253.5,
+                "ms": 87.5
+              },
+              {
+                "atMs": 1323,
+                "ms": 69.5
+              },
+              {
+                "atMs": 1510.3,
+                "ms": 187.3
+              },
+              {
+                "atMs": 1583.5,
+                "ms": 73.2
+              },
+              {
+                "atMs": 1681.4,
+                "ms": 97.9
+              },
+              {
+                "atMs": 1837.4,
+                "ms": 61.5
+              },
+              {
+                "atMs": 1909.2,
+                "ms": 71.8
+              },
+              {
+                "atMs": 2013.8,
+                "ms": 60.6
+              },
+              {
+                "atMs": 2072.9,
+                "ms": 59.1
+              },
+              {
+                "atMs": 2183.6,
+                "ms": 67.8
+              },
+              {
+                "atMs": 2294.4,
+                "ms": 63.1
+              },
+              {
+                "atMs": 2739.9,
+                "ms": 52.2
+              },
+              {
+                "atMs": 2804.7,
+                "ms": 64.8
+              },
+              {
+                "atMs": 3003.7,
+                "ms": 56.6
+              },
+              {
+                "atMs": 3106.5,
+                "ms": 61.7
+              },
+              {
+                "atMs": 3158.4,
+                "ms": 51.9
+              },
+              {
+                "atMs": 3219.1,
+                "ms": 60.7
+              },
+              {
+                "atMs": 3376.7,
+                "ms": 52.3
+              },
+              {
+                "atMs": 3435.3,
+                "ms": 58.6
+              },
+              {
+                "atMs": 3561,
+                "ms": 56.4
+              },
+              {
+                "atMs": 4059.6,
+                "ms": 52.3
+              },
+              {
+                "atMs": 4381.1,
+                "ms": 50.7
+              },
+              {
+                "atMs": 5554.5,
+                "ms": 52.2
+              },
+              {
+                "atMs": 6597.4,
+                "ms": 97.1
+              },
+              {
+                "atMs": 16710.4,
+                "ms": 65.2
+              },
+              {
+                "atMs": 17288.2,
+                "ms": 57.5
+              },
+              {
+                "atMs": 18334.9,
+                "ms": 128.5
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 538.05,
+              "hudMs": 17.7,
+              "eventsMs": 0.45,
+              "simMs": 0,
+              "totalMs": 556.2,
+              "samples": 3,
+              "spanMs": 1635.7,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 340.04,
+              "frames": 28,
+              "perFrameMs": 19.864
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1119.13,
+              "hudMs": 62.4,
+              "eventsMs": 1.37,
+              "simMs": 0,
+              "totalMs": 1182.9,
+              "samples": 6,
+              "spanMs": 2926.1,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 404.26,
+              "frames": 92,
+              "perFrameMs": 12.858
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3196.58,
+              "hudMs": 204.06,
+              "eventsMs": 2.67,
+              "simMs": 0,
+              "totalMs": 3403.31,
+              "samples": 10,
+              "spanMs": 4988.3,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 682.26,
+              "frames": 321,
+              "perFrameMs": 10.602
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 455.6,
+          "samplerWindowsMs": [
+            4.8,
+            9.1,
+            17.4
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 25858.1,
+            "unattributedMs": 1728.9,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 358.6
+              },
+              {
+                "name": "locale-fetch",
+                "ms": 0
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5850.3
+              },
+              {
+                "name": "mount-ui",
+                "ms": 4.9
+              },
+              {
+                "name": "sky-assets",
+                "ms": 100.7
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7101.7,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 341.2
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 25.7
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 209
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 683.1
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3086.9
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1238.2
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 391.1
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 7.7
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 40.7
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 643.7
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.5
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 114.1
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 307
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 38.8
+              },
+              {
+                "name": "icon-plan",
+                "ms": 50.2
+              },
+              {
+                "name": "wiring",
+                "ms": 67.2
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4341.9,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4341.3,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.5
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3197.8
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1142.6
+                      },
+                      {
+                        "name": "zone-prepare/features",
+                        "ms": 0.2
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.2
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 4657
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 35.5
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 802.7
+              },
+              {
+                "name": "settle-cover",
+                "ms": 242.4
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 477.1
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 4,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        },
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5770,
+            "framesDropped": 0,
+            "longTasks": 25,
+            "longTasksDropped": 0,
+            "samples": 40,
+            "transitions": 2,
+            "samplerMs": 82.9,
+            "samplerCalls": 40
+          },
+          "curtain": {
+            "coverUps": [
+              1628.2
+            ],
+            "reveals": [
+              {
+                "atMs": 26657.2,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 25029,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1217,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1217,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 26657.19999998808
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 26657.2,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 1293.4,
+                "endOffsetMs": 4298.6,
+                "durationMs": 3005.2,
+                "frames": 57,
+                "over50": 22,
+                "over100": 1,
+                "maxFrameMs": 392.1,
+                "p99FrameMs": 392.1,
+                "fps": 18.99,
+                "longTaskCount": 4,
+                "longTaskTotalMs": 539,
+                "busyMs": 1276.35,
+                "busySamples": 6,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 4298.6,
+                "endOffsetMs": 16304.8,
+                "durationMs": 12006.2,
+                "frames": 889,
+                "over50": 7,
+                "over100": 0,
+                "maxFrameMs": 80.8,
+                "p99FrameMs": 47.7,
+                "fps": 74.05,
+                "longTaskCount": 3,
+                "longTaskTotalMs": 171,
+                "busyMs": 8551.8,
+                "busySamples": 24,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 1293.4,
+                "endOffsetMs": 16304.8,
+                "durationMs": 15011.4,
+                "frames": 946,
+                "over50": 29,
+                "over100": 1,
+                "maxFrameMs": 392.1,
+                "p99FrameMs": 67.5,
+                "fps": 63.02,
+                "longTaskCount": 7,
+                "longTaskTotalMs": 710,
+                "busyMs": 9828.15,
+                "busySamples": 30,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 1293.4,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 27950.9,
+              "ok": true,
+              "liveProgram": 0,
+              "arrival": 0,
+              "costMs": 0.6,
+              "total": 42,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 30955.9,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.3,
+              "total": 44,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 42962,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 1,
+              "total": 46,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 46184.1,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.7,
+              "total": 46,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 2,
+            "transferWindow": null,
+            "total": 2
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 26657.2,
+            "gameAtMs": 27081.4,
+            "gameOffsetMs": 424.2
+          },
+          "metrics": {
+            "frames": 407,
+            "horizonMs": 10000,
+            "seriesEndMs": 19493.1,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 36,
+            "over100": 4,
+            "maxFrameMs": 449.4,
+            "p99FrameMs": 97.9,
+            "fpsOverall": 40.72,
+            "fps0to2": 9.33,
+            "fps2to5": 23.2,
+            "fps5to10": 63.53,
+            "longTaskCount": 8,
+            "longTaskTotalMs": 1114,
+            "revealFrameMs": 100.4,
+            "medianFrameMs": 17.7,
+            "iqrFrameMs": 21.3,
+            "windowFrames": [
+              18,
+              71,
+              318
+            ],
+            "hitches": [
+              {
+                "atMs": 87.4,
+                "ms": 87.4
+              },
+              {
+                "atMs": 150.8,
+                "ms": 63.4
+              },
+              {
+                "atMs": 226.4,
+                "ms": 75.6
+              },
+              {
+                "atMs": 378.7,
+                "ms": 76.9
+              },
+              {
+                "atMs": 489.2,
+                "ms": 110.5
+              },
+              {
+                "atMs": 938.6,
+                "ms": 449.4
+              },
+              {
+                "atMs": 1062.9,
+                "ms": 124.3
+              },
+              {
+                "atMs": 1235.1,
+                "ms": 64.2
+              },
+              {
+                "atMs": 1325.9,
+                "ms": 90.8
+              },
+              {
+                "atMs": 1406.4,
+                "ms": 80.5
+              },
+              {
+                "atMs": 1496.8,
+                "ms": 90.4
+              },
+              {
+                "atMs": 1888.9,
+                "ms": 392.1
+              },
+              {
+                "atMs": 2027,
+                "ms": 97.9
+              },
+              {
+                "atMs": 2086.9,
+                "ms": 59.9
+              },
+              {
+                "atMs": 2141.7,
+                "ms": 54.8
+              },
+              {
+                "atMs": 2203.2,
+                "ms": 61.5
+              },
+              {
+                "atMs": 2266.9,
+                "ms": 63.7
+              },
+              {
+                "atMs": 2339.4,
+                "ms": 72.5
+              },
+              {
+                "atMs": 2553.6,
+                "ms": 61.4
+              },
+              {
+                "atMs": 2630.3,
+                "ms": 76.7
+              },
+              {
+                "atMs": 2844.8,
+                "ms": 50.1
+              },
+              {
+                "atMs": 2904.9,
+                "ms": 60.1
+              },
+              {
+                "atMs": 3060.9,
+                "ms": 59.1
+              },
+              {
+                "atMs": 3130.3,
+                "ms": 69.4
+              },
+              {
+                "atMs": 3195.8,
+                "ms": 65.5
+              },
+              {
+                "atMs": 3354.2,
+                "ms": 64.8
+              },
+              {
+                "atMs": 3412.1,
+                "ms": 57.9
+              },
+              {
+                "atMs": 3687.9,
+                "ms": 60.7
+              },
+              {
+                "atMs": 3929,
+                "ms": 67
+              },
+              {
+                "atMs": 4068.9,
+                "ms": 67.5
+              },
+              {
+                "atMs": 4239.7,
+                "ms": 65.2
+              },
+              {
+                "atMs": 4636.3,
+                "ms": 53.3
+              },
+              {
+                "atMs": 4859.7,
+                "ms": 69.1
+              },
+              {
+                "atMs": 5109.6,
+                "ms": 52.8
+              },
+              {
+                "atMs": 5386.8,
+                "ms": 80.8
+              },
+              {
+                "atMs": 6414.5,
+                "ms": 56
+              },
+              {
+                "atMs": 14906.8,
+                "ms": 65.7
+              },
+              {
+                "atMs": 16225.3,
+                "ms": 63.9
+              },
+              {
+                "atMs": 16513.7,
+                "ms": 117.9
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 600.36,
+              "hudMs": 17.16,
+              "eventsMs": 0.12,
+              "simMs": 0,
+              "totalMs": 617.64,
+              "samples": 4,
+              "spanMs": 1986.9,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 310.86,
+              "frames": 18,
+              "perFrameMs": 34.313
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1027.04,
+              "hudMs": 61.05,
+              "eventsMs": 1.89,
+              "simMs": 0,
+              "totalMs": 1089.98,
+              "samples": 6,
+              "spanMs": 2909.7,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 374.6,
+              "frames": 71,
+              "perFrameMs": 15.352
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3109.48,
+              "hudMs": 200.43,
+              "eventsMs": 3.87,
+              "simMs": 0,
+              "totalMs": 3313.78,
+              "samples": 10,
+              "spanMs": 4980.4,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 665.36,
+              "frames": 318,
+              "perFrameMs": 10.421
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 413.8,
+          "samplerWindowsMs": [
+            6.1,
+            9.8,
+            16.2
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 25451.4,
+            "unattributedMs": 1738.7,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 358.6
+              },
+              {
+                "name": "locale-fetch",
+                "ms": 0.1
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5862.7
+              },
+              {
+                "name": "mount-ui",
+                "ms": 4.9
+              },
+              {
+                "name": "sky-assets",
+                "ms": 92.2
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7148.2,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 355.8
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 25.6
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 196.5
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 704.7
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3110.4
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1267.7
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 393.8
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 7.7
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 41.5
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 621.6
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.6
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 115.4
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 295.3
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 37.8
+              },
+              {
+                "name": "icon-plan",
+                "ms": 50.8
+              },
+              {
+                "name": "wiring",
+                "ms": 70.6
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4117.4,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4116.9,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.6
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3159.3
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 956.8
+                      },
+                      {
+                        "name": "zone-prepare/features",
+                        "ms": 0.1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.4
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 4655.5
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 36.8
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 631.7
+              },
+              {
+                "name": "settle-cover",
+                "ms": 203.9
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 441.1
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 5,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        },
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5155,
+            "framesDropped": 0,
+            "longTasks": 23,
+            "longTasksDropped": 0,
+            "samples": 39,
+            "transitions": 2,
+            "samplerMs": 82.1,
+            "samplerCalls": 39
+          },
+          "curtain": {
+            "coverUps": [
+              1621.5
+            ],
+            "reveals": [
+              {
+                "atMs": 26567.4,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 24945.9,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1250,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1250,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 26567.40000000596
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 26567.4,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 1006.9,
+                "endOffsetMs": 4012.7,
+                "durationMs": 3005.8,
+                "frames": 60,
+                "over50": 22,
+                "over100": 2,
+                "maxFrameMs": 312.9,
+                "p99FrameMs": 312.9,
+                "fps": 20.05,
+                "longTaskCount": 3,
+                "longTaskTotalMs": 388,
+                "busyMs": 1244.18,
+                "busySamples": 6,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 4012.7,
+                "endOffsetMs": 16020.1,
+                "durationMs": 12007.4,
+                "frames": 913,
+                "over50": 9,
+                "over100": 0,
+                "maxFrameMs": 66.7,
+                "p99FrameMs": 48.8,
+                "fps": 76.1,
+                "longTaskCount": 2,
+                "longTaskTotalMs": 106,
+                "busyMs": 8860.83,
+                "busySamples": 25,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 1006.9,
+                "endOffsetMs": 16020.1,
+                "durationMs": 15013.2,
+                "frames": 973,
+                "over50": 31,
+                "over100": 2,
+                "maxFrameMs": 312.9,
+                "p99FrameMs": 66.2,
+                "fps": 64.85,
+                "longTaskCount": 5,
+                "longTaskTotalMs": 494,
+                "busyMs": 10105.01,
+                "busySamples": 31,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 1006.9,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 27574.4,
+              "ok": true,
+              "liveProgram": 1,
+              "arrival": 0,
+              "costMs": 0.6,
+              "total": 38,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 30580.3,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.2,
+              "total": 47,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 42587.7,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 1,
+              "total": 50,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 45766.2,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.8,
+              "total": 50,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 3,
+            "transferWindow": null,
+            "total": 3
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 26567.4,
+            "gameAtMs": 26992.6,
+            "gameOffsetMs": 425.2
+          },
+          "metrics": {
+            "frames": 438,
+            "horizonMs": 10000,
+            "seriesEndMs": 19164.4,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 43,
+            "over100": 3,
+            "maxFrameMs": 312.9,
+            "p99FrameMs": 93.9,
+            "fpsOverall": 43.8,
+            "fps0to2": 12.34,
+            "fps2to5": 26.88,
+            "fps5to10": 66.35,
+            "longTaskCount": 7,
+            "longTaskTotalMs": 609,
+            "revealFrameMs": 294,
+            "medianFrameMs": 14.65,
+            "iqrFrameMs": 18.7,
+            "windowFrames": [
+              24,
+              82,
+              332
+            ],
+            "hitches": [
+              {
+                "atMs": 74.1,
+                "ms": 68.9
+              },
+              {
+                "atMs": 205.9,
+                "ms": 131.8
+              },
+              {
+                "atMs": 275.8,
+                "ms": 69.9
+              },
+              {
+                "atMs": 332.5,
+                "ms": 56.7
+              },
+              {
+                "atMs": 384.8,
+                "ms": 52.3
+              },
+              {
+                "atMs": 473.2,
+                "ms": 88.4
+              },
+              {
+                "atMs": 563.9,
+                "ms": 90.7
+              },
+              {
+                "atMs": 663.5,
+                "ms": 99.6
+              },
+              {
+                "atMs": 718,
+                "ms": 54.5
+              },
+              {
+                "atMs": 777.5,
+                "ms": 59.5
+              },
+              {
+                "atMs": 896.3,
+                "ms": 93.9
+              },
+              {
+                "atMs": 947.6,
+                "ms": 51.3
+              },
+              {
+                "atMs": 1028.5,
+                "ms": 80.9
+              },
+              {
+                "atMs": 1112,
+                "ms": 83.5
+              },
+              {
+                "atMs": 1176.5,
+                "ms": 64.5
+              },
+              {
+                "atMs": 1269,
+                "ms": 92.5
+              },
+              {
+                "atMs": 1615.8,
+                "ms": 312.9
+              },
+              {
+                "atMs": 1703.6,
+                "ms": 87.8
+              },
+              {
+                "atMs": 1817.4,
+                "ms": 113.8
+              },
+              {
+                "atMs": 1906.2,
+                "ms": 88.8
+              },
+              {
+                "atMs": 2007.6,
+                "ms": 62.8
+              },
+              {
+                "atMs": 2073.8,
+                "ms": 66.2
+              },
+              {
+                "atMs": 2136.7,
+                "ms": 62.9
+              },
+              {
+                "atMs": 2318,
+                "ms": 58.2
+              },
+              {
+                "atMs": 2376.6,
+                "ms": 58.6
+              },
+              {
+                "atMs": 2458.9,
+                "ms": 64.5
+              },
+              {
+                "atMs": 2583.2,
+                "ms": 57.9
+              },
+              {
+                "atMs": 2640.1,
+                "ms": 56.9
+              },
+              {
+                "atMs": 2863.5,
+                "ms": 61.1
+              },
+              {
+                "atMs": 3149.3,
+                "ms": 77.1
+              },
+              {
+                "atMs": 3330.5,
+                "ms": 65.5
+              },
+              {
+                "atMs": 3454.3,
+                "ms": 50.8
+              },
+              {
+                "atMs": 3813.1,
+                "ms": 52.9
+              },
+              {
+                "atMs": 3942.3,
+                "ms": 52.1
+              },
+              {
+                "atMs": 3999.9,
+                "ms": 57.6
+              },
+              {
+                "atMs": 4099.9,
+                "ms": 52.7
+              },
+              {
+                "atMs": 4157.1,
+                "ms": 57.2
+              },
+              {
+                "atMs": 4264.9,
+                "ms": 59
+              },
+              {
+                "atMs": 4606.1,
+                "ms": 56.7
+              },
+              {
+                "atMs": 4672.8,
+                "ms": 66.7
+              },
+              {
+                "atMs": 5116.9,
+                "ms": 64.4
+              },
+              {
+                "atMs": 5353.4,
+                "ms": 66.4
+              },
+              {
+                "atMs": 5616.8,
+                "ms": 65.2
+              },
+              {
+                "atMs": 15969.8,
+                "ms": 63.8
+              },
+              {
+                "atMs": 16254.9,
+                "ms": 101.2
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 653.25,
+              "hudMs": 21,
+              "eventsMs": 0.18,
+              "simMs": 0,
+              "totalMs": 674.43,
+              "samples": 3,
+              "spanMs": 1719.9,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 392.13,
+              "frames": 24,
+              "perFrameMs": 28.101
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1126.7,
+              "hudMs": 69.21,
+              "eventsMs": 1.24,
+              "simMs": 0,
+              "totalMs": 1197.15,
+              "samples": 7,
+              "spanMs": 3246.5,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 368.75,
+              "frames": 82,
+              "perFrameMs": 14.599
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3224.49,
+              "hudMs": 204.42,
+              "eventsMs": 5.26,
+              "simMs": 0,
+              "totalMs": 3434.17,
+              "samples": 10,
+              "spanMs": 4995.3,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 687.48,
+              "frames": 332,
+              "perFrameMs": 10.344
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 414.9,
+          "samplerWindowsMs": [
+            5.6,
+            9.8,
+            16
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 25369.2,
+            "unattributedMs": 1756.9,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 308.9
+              },
+              {
+                "name": "locale-fetch",
+                "ms": 0.1
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5818.1
+              },
+              {
+                "name": "mount-ui",
+                "ms": 5.1
+              },
+              {
+                "name": "sky-assets",
+                "ms": 102.3
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7121.5,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 343.8
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 26.2
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 191.7
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 699.7
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3113.3
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1284.6
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 398
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 8.8
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 39.9
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 589.8
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.6
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 110.1
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 301.2
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 36
+              },
+              {
+                "name": "icon-plan",
+                "ms": 51.3
+              },
+              {
+                "name": "wiring",
+                "ms": 75.5
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4240.1,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4239.6,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.4
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3228.4
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1010.7,
+                        "children": [
+                          {
+                            "name": "zone-prepare/features",
+                            "ms": 0
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.2
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 4571.1
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 33.9
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 613.5
+              },
+              {
+                "name": "settle-cover",
+                "ms": 197.3
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 437.4
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 6,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        },
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 5170,
+            "framesDropped": 0,
+            "longTasks": 22,
+            "longTasksDropped": 0,
+            "samples": 39,
+            "transitions": 2,
+            "samplerMs": 80.4,
+            "samplerCalls": 39
+          },
+          "curtain": {
+            "coverUps": [
+              1561.5
+            ],
+            "reveals": [
+              {
+                "atMs": 26811.2,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 25249.7,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1300,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1300,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 26811.19999998808
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 26811.2,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 1154.6,
+                "endOffsetMs": 4185.1,
+                "durationMs": 3030.5,
+                "frames": 72,
+                "over50": 16,
+                "over100": 1,
+                "maxFrameMs": 107.2,
+                "p99FrameMs": 107.2,
+                "fps": 23.85,
+                "longTaskCount": 1,
+                "longTaskTotalMs": 56,
+                "busyMs": 1091.56,
+                "busySamples": 6,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 4185.1,
+                "endOffsetMs": 16203.6,
+                "durationMs": 12018.5,
+                "frames": 952,
+                "over50": 6,
+                "over100": 0,
+                "maxFrameMs": 64.1,
+                "p99FrameMs": 43.6,
+                "fps": 79.23,
+                "longTaskCount": 1,
+                "longTaskTotalMs": 63,
+                "busyMs": 8734.04,
+                "busySamples": 24,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 1154.6,
+                "endOffsetMs": 16203.6,
+                "durationMs": 15049,
+                "frames": 1024,
+                "over50": 22,
+                "over100": 1,
+                "maxFrameMs": 107.2,
+                "p99FrameMs": 63.9,
+                "fps": 68.06,
+                "longTaskCount": 2,
+                "longTaskTotalMs": 119,
+                "busyMs": 9825.6,
+                "busySamples": 30,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 1154.6,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 27966.1,
+              "ok": true,
+              "liveProgram": 0,
+              "arrival": 0,
+              "costMs": 0.8,
+              "total": 49,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 30996.5,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.4,
+              "total": 51,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 43014.8,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.7,
+              "total": 53,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 46208.9,
+              "ok": true,
+              "liveProgram": 2,
+              "arrival": 0,
+              "costMs": 0.8,
+              "total": 53,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 2,
+            "transferWindow": null,
+            "total": 2
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 26811.2,
+            "gameAtMs": 27293.5,
+            "gameOffsetMs": 482.3
+          },
+          "metrics": {
+            "frames": 448,
+            "horizonMs": 10000,
+            "seriesEndMs": 19355,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 32,
+            "over100": 3,
+            "maxFrameMs": 318.1,
+            "p99FrameMs": 82.3,
+            "fpsOverall": 44.9,
+            "fps0to2": 14.11,
+            "fps2to5": 32.29,
+            "fps5to10": 64.72,
+            "longTaskCount": 4,
+            "longTaskTotalMs": 451,
+            "revealFrameMs": 385,
+            "medianFrameMs": 16.2,
+            "iqrFrameMs": 20.8,
+            "windowFrames": [
+              28,
+              97,
+              323
+            ],
+            "hitches": [
+              {
+                "atMs": 321.2,
+                "ms": 318.1
+              },
+              {
+                "atMs": 449.3,
+                "ms": 128.1
+              },
+              {
+                "atMs": 526.1,
+                "ms": 76.8
+              },
+              {
+                "atMs": 590.2,
+                "ms": 64.1
+              },
+              {
+                "atMs": 668.3,
+                "ms": 78.1
+              },
+              {
+                "atMs": 731.4,
+                "ms": 63.1
+              },
+              {
+                "atMs": 825.9,
+                "ms": 54.7
+              },
+              {
+                "atMs": 882.2,
+                "ms": 56.3
+              },
+              {
+                "atMs": 968.9,
+                "ms": 86.7
+              },
+              {
+                "atMs": 1117.9,
+                "ms": 67.2
+              },
+              {
+                "atMs": 1196.2,
+                "ms": 78.3
+              },
+              {
+                "atMs": 1267.6,
+                "ms": 71.4
+              },
+              {
+                "atMs": 1349.9,
+                "ms": 82.3
+              },
+              {
+                "atMs": 1400.8,
+                "ms": 50.9
+              },
+              {
+                "atMs": 1524.7,
+                "ms": 81.7
+              },
+              {
+                "atMs": 1631.9,
+                "ms": 107.2
+              },
+              {
+                "atMs": 1750.4,
+                "ms": 74
+              },
+              {
+                "atMs": 1865.7,
+                "ms": 71.1
+              },
+              {
+                "atMs": 2145.9,
+                "ms": 61.8
+              },
+              {
+                "atMs": 2366.2,
+                "ms": 61.3
+              },
+              {
+                "atMs": 2444.9,
+                "ms": 78.7
+              },
+              {
+                "atMs": 2694,
+                "ms": 51.4
+              },
+              {
+                "atMs": 2791.5,
+                "ms": 61.1
+              },
+              {
+                "atMs": 2993.2,
+                "ms": 64.1
+              },
+              {
+                "atMs": 3152.2,
+                "ms": 71
+              },
+              {
+                "atMs": 3784.4,
+                "ms": 56.5
+              },
+              {
+                "atMs": 3973.5,
+                "ms": 54.6
+              },
+              {
+                "atMs": 4302.2,
+                "ms": 62.2
+              },
+              {
+                "atMs": 4513.8,
+                "ms": 54.4
+              },
+              {
+                "atMs": 5733,
+                "ms": 64.1
+              },
+              {
+                "atMs": 5973.1,
+                "ms": 55.3
+              },
+              {
+                "atMs": 6231.3,
+                "ms": 63.9
+              },
+              {
+                "atMs": 15184.8,
+                "ms": 53.2
+              },
+              {
+                "atMs": 16519.3,
+                "ms": 63.6
+              },
+              {
+                "atMs": 16770.6,
+                "ms": 83.9
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 515.97,
+              "hudMs": 24.57,
+              "eventsMs": 0.52,
+              "simMs": 0,
+              "totalMs": 541.06,
+              "samples": 3,
+              "spanMs": 1831,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 295.5,
+              "frames": 28,
+              "perFrameMs": 19.324
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1083.18,
+              "hudMs": 67.83,
+              "eventsMs": 1.28,
+              "simMs": 0,
+              "totalMs": 1152.29,
+              "samples": 6,
+              "spanMs": 2884.5,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 399.48,
+              "frames": 97,
+              "perFrameMs": 11.879
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3173.35,
+              "hudMs": 202.25,
+              "eventsMs": 6.13,
+              "simMs": 0,
+              "totalMs": 3381.73,
+              "samples": 10,
+              "spanMs": 5006.9,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 675.41,
+              "frames": 323,
+              "perFrameMs": 10.47
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 466.9,
+          "samplerWindowsMs": [
+            5.3,
+            10.8,
+            16.7
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 25725.6,
+            "unattributedMs": 1737,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 310.9
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5783.8,
+                "children": [
+                  {
+                    "name": "locale-fetch",
+                    "ms": 0
+                  }
+                ]
+              },
+              {
+                "name": "mount-ui",
+                "ms": 7.8
+              },
+              {
+                "name": "sky-assets",
+                "ms": 108.2
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7200.8,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 345
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 25.4
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 189.4
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 695.8
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3118.1
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1334.9
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 424.1
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 8
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 41.7
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 594.7
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.5
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 111.7
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 298.2
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 36
+              },
+              {
+                "name": "icon-plan",
+                "ms": 48.9
+              },
+              {
+                "name": "wiring",
+                "ms": 71.2
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4221.2,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4220.7,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.4
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3164
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1056.1,
+                        "children": [
+                          {
+                            "name": "zone-prepare/features",
+                            "ms": 0
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.3
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 4618.9
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 33.5
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 805.8
+              },
+              {
+                "name": "settle-cover",
+                "ms": 243.9
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 497.4
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 7,
+          "warmup": false,
+          "cacheState": "warm",
+          "comparability": {
+            "referenceRunIndex": 1,
+            "differs": []
+          }
+        }
+      ],
+      "warmupRuns": [
+        {
+          "path": "login",
+          "lookAround": true,
+          "tier": "high",
+          "policy": {
+            "intro": "seen",
+            "allowDev": false
+          },
+          "counts": {
+            "frames": 9846,
+            "framesDropped": 0,
+            "longTasks": 28,
+            "longTasksDropped": 0,
+            "samples": 38,
+            "transitions": 2,
+            "samplerMs": 88.6,
+            "samplerCalls": 38
+          },
+          "curtain": {
+            "coverUps": [
+              5763.5
+            ],
+            "reveals": [
+              {
+                "atMs": 40218.5,
+                "offsetMs": 0
+              }
+            ],
+            "curtainUpMs": 34455,
+            "curtainUpFromDocStart": false,
+            "laterCoverUps": 0
+          },
+          "cadence": {
+            "auto": false,
+            "displayRead": true,
+            "autoHoldsQuality": false,
+            "autoPhase": "off",
+            "autoConfirmed": false,
+            "autoFailStreak": 0,
+            "autoLateShare": 0,
+            "autoDescents": 0,
+            "autoProbes": 0,
+            "autoProbesFailed": 0,
+            "autoProbesInconclusive": 0,
+            "autoFirstCeilingS": -1,
+            "intent": 0,
+            "verdict": "unknown",
+            "refreshHz": 0,
+            "divisor": 1,
+            "targetIntervalMs": 0,
+            "missShare": 0,
+            "rendered": 1349,
+            "skipped": 0
+          },
+          "fpsCap": {
+            "uncapped": true,
+            "intent": 0,
+            "targetIntervalMs": 0,
+            "skipped": 0,
+            "snapshot": {
+              "auto": false,
+              "displayRead": true,
+              "autoHoldsQuality": false,
+              "autoPhase": "off",
+              "autoConfirmed": false,
+              "autoFailStreak": 0,
+              "autoLateShare": 0,
+              "autoDescents": 0,
+              "autoProbes": 0,
+              "autoProbesFailed": 0,
+              "autoProbesInconclusive": 0,
+              "autoFirstCeilingS": -1,
+              "intent": 0,
+              "verdict": "unknown",
+              "refreshHz": 0,
+              "divisor": 1,
+              "targetIntervalMs": 0,
+              "missShare": 0,
+              "rendered": 1349,
+              "skipped": 0
+            }
+          },
+          "ui": {
+            "hiddenAtReveal": false,
+            "shownAtMs": 40218.5
+          },
+          "arrival": {
+            "transferAtMs": null,
+            "observedAtMs": 40218.5,
+            "observedKind": "reveal",
+            "coverUpAtMs": null,
+            "observedAfterTransferMs": null,
+            "command": null,
+            "before": null,
+            "after": null,
+            "proof": null,
+            "invalidReasons": []
+          },
+          "look": {
+            "enabled": true,
+            "started": true,
+            "segments": {
+              "orbit": {
+                "startOffsetMs": 1054.4,
+                "endOffsetMs": 4075.3,
+                "durationMs": 3020.9,
+                "frames": 81,
+                "over50": 12,
+                "over100": 4,
+                "maxFrameMs": 202.3,
+                "p99FrameMs": 202.3,
+                "fps": 26.86,
+                "longTaskCount": 5,
+                "longTaskTotalMs": 637,
+                "busyMs": 1525.58,
+                "busySamples": 6,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              },
+              "walk": {
+                "startOffsetMs": 4075.3,
+                "endOffsetMs": 16079.4,
+                "durationMs": 12004.1,
+                "frames": 928,
+                "over50": 9,
+                "over100": 0,
+                "maxFrameMs": 91.6,
+                "p99FrameMs": 49.6,
+                "fps": 77.36,
+                "longTaskCount": 1,
+                "longTaskTotalMs": 76,
+                "busyMs": 9019.43,
+                "busySamples": 24,
+                "liveProgramEvents": 0,
+                "liveProgramKeys": [],
+                "arrivalEvents": 0
+              },
+              "lookAround": {
+                "startOffsetMs": 1054.4,
+                "endOffsetMs": 16079.4,
+                "durationMs": 15025,
+                "frames": 1009,
+                "over50": 21,
+                "over100": 4,
+                "maxFrameMs": 202.3,
+                "p99FrameMs": 73.1,
+                "fps": 67.19,
+                "longTaskCount": 6,
+                "longTaskTotalMs": 713,
+                "busyMs": 10545.01,
+                "busySamples": 30,
+                "liveProgramEvents": 2,
+                "liveProgramKeys": [
+                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39",
+                  "65,66,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+                ],
+                "arrivalEvents": 0
+              }
+            },
+            "startOffsetMs": 1054.4,
+            "orbit": {
+              "yawStart": -1.57,
+              "startPos": {
+                "x": -281,
+                "z": -18
+              }
+            },
+            "walk": {
+              "startPos": {
+                "x": -281,
+                "z": -18
+              },
+              "endPos": {
+                "x": -311.14,
+                "z": -18
+              },
+              "distanceYd": 30.1,
+              "finished": true,
+              "short": true
+            },
+            "blockers": {
+              "suspended": false,
+              "modal": false
+            },
+            "moveError": null
+          },
+          "gpuPrep": [
+            {
+              "label": "look-start",
+              "atMs": 41273,
+              "ok": true,
+              "liveProgram": 1,
+              "arrival": 0,
+              "costMs": 0.5,
+              "total": 58,
+              "dropped": 0
+            },
+            {
+              "label": "orbit-end",
+              "atMs": 44294,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.2,
+              "total": 62,
+              "dropped": 0
+            },
+            {
+              "label": "walk-end",
+              "atMs": 56298,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.8,
+              "total": 70,
+              "dropped": 0
+            },
+            {
+              "label": "end",
+              "atMs": 59412.4,
+              "ok": true,
+              "liveProgram": 3,
+              "arrival": 0,
+              "costMs": 0.7,
+              "total": 70,
+              "dropped": 0
+            }
+          ],
+          "gpuPrepTruncation": {
+            "truncated": false,
+            "missedLiveProgramEvents": 0,
+            "ringDropped": 0,
+            "reads": 4
+          },
+          "liveProgram": {
+            "observedWindow": 3,
+            "transferWindow": null,
+            "total": 3
+          },
+          "noReveal": false,
+          "anchor": {
+            "kind": "reveal",
+            "revealAtMs": 40218.5,
+            "gameAtMs": 40828.6,
+            "gameOffsetMs": 610.1
+          },
+          "metrics": {
+            "frames": 452,
+            "horizonMs": 10000,
+            "seriesEndMs": 19161.6,
+            "timeToSettleMs": null,
+            "settled": false,
+            "over50": 25,
+            "over100": 6,
+            "maxFrameMs": 410.3,
+            "p99FrameMs": 169.1,
+            "fpsOverall": 45.23,
+            "fps0to2": 13.51,
+            "fps2to5": 35.45,
+            "fps5to10": 63.73,
+            "longTaskCount": 9,
+            "longTaskTotalMs": 1228,
+            "revealFrameMs": null,
+            "medianFrameMs": 15.4,
+            "iqrFrameMs": 14.4,
+            "windowFrames": [
+              27,
+              106,
+              319
+            ],
+            "hitches": [
+              {
+                "atMs": 410.3,
+                "ms": 410.3
+              },
+              {
+                "atMs": 488.5,
+                "ms": 78.2
+              },
+              {
+                "atMs": 670.9,
+                "ms": 182.4
+              },
+              {
+                "atMs": 738.3,
+                "ms": 67.4
+              },
+              {
+                "atMs": 797.6,
+                "ms": 59.3
+              },
+              {
+                "atMs": 867.5,
+                "ms": 69.9
+              },
+              {
+                "atMs": 971,
+                "ms": 64.6
+              },
+              {
+                "atMs": 1027.9,
+                "ms": 56.9
+              },
+              {
+                "atMs": 1392.4,
+                "ms": 176.7
+              },
+              {
+                "atMs": 1465.5,
+                "ms": 73.1
+              },
+              {
+                "atMs": 1634.6,
+                "ms": 169.1
+              },
+              {
+                "atMs": 1784.3,
+                "ms": 77.2
+              },
+              {
+                "atMs": 1847,
+                "ms": 62.7
+              },
+              {
+                "atMs": 2354.7,
+                "ms": 50.2
+              },
+              {
+                "atMs": 2483.3,
+                "ms": 52.5
+              },
+              {
+                "atMs": 2631.7,
+                "ms": 60.6
+              },
+              {
+                "atMs": 2955.3,
+                "ms": 129
+              },
+              {
+                "atMs": 3019.7,
+                "ms": 64.4
+              },
+              {
+                "atMs": 3222,
+                "ms": 202.3
+              },
+              {
+                "atMs": 3613.3,
+                "ms": 89.1
+              },
+              {
+                "atMs": 5540,
+                "ms": 82.1
+              },
+              {
+                "atMs": 5685.4,
+                "ms": 57.2
+              },
+              {
+                "atMs": 6405.9,
+                "ms": 55.9
+              },
+              {
+                "atMs": 7456.5,
+                "ms": 62
+              },
+              {
+                "atMs": 9286.4,
+                "ms": 62.8
+              },
+              {
+                "atMs": 10103.1,
+                "ms": 91.6
+              },
+              {
+                "atMs": 10633.1,
+                "ms": 78.9
+              },
+              {
+                "atMs": 10919.5,
+                "ms": 61.3
+              },
+              {
+                "atMs": 12919.6,
+                "ms": 90.9
+              },
+              {
+                "atMs": 17458,
+                "ms": 107.9
+              }
+            ]
+          },
+          "transferMetrics": null,
+          "busy": [
+            {
+              "window": "0-2s",
+              "rendererMs": 687.61,
+              "hudMs": 23.18,
+              "eventsMs": 0.19,
+              "simMs": 0,
+              "totalMs": 710.98,
+              "samples": 3,
+              "spanMs": 1851.4,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 384.02,
+              "frames": 27,
+              "perFrameMs": 26.333
+            },
+            {
+              "window": "2-5s",
+              "rendererMs": 1595.27,
+              "hudMs": 87.52,
+              "eventsMs": 1.04,
+              "simMs": 0,
+              "totalMs": 1683.83,
+              "samples": 6,
+              "spanMs": 2974.7,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 566.05,
+              "frames": 106,
+              "perFrameMs": 15.885
+            },
+            {
+              "window": "5-10s",
+              "rendererMs": 3523.65,
+              "hudMs": 222.71,
+              "eventsMs": 5.92,
+              "simMs": 0,
+              "totalMs": 3752.28,
+              "samples": 10,
+              "spanMs": 5007.9,
+              "truncated": false,
+              "usable": true,
+              "perSecondMs": 749.27,
+              "frames": 319,
+              "perFrameMs": 11.763
+            }
+          ],
+          "transferBusy": null,
+          "coverToSettledMs": null,
+          "transferToSettledMs": null,
+          "fadeEndMs": 512.1,
+          "samplerWindowsMs": [
+            5.1,
+            9.5,
+            23.1
+          ],
+          "introPlayed": false,
+          "valid": true,
+          "invalidReasons": [],
+          "input": {
+            "phoneTouch": false,
+            "pointerCoarse": false,
+            "hoverNone": false,
+            "maxTouchPoints": 2
+          },
+          "browserVersion": "Edg/158.0.4370.33",
+          "chromiumFlags": [
+            "--window-size=1920,1200",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--disable-gpu-vsync",
+            "--disable-frame-rate-limit",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+          ],
+          "headless": false,
+          "buildKind": "bundle",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "entryScript": "main-BsIFgQC2.js",
+          "entryHash": "BsIFgQC2",
+          "loadProfile": {
+            "totalMs": 34976.5,
+            "unattributedMs": 2668.5,
+            "phases": [
+              {
+                "name": "realm-connect",
+                "ms": 309.7
+              },
+              {
+                "name": "locale-fetch",
+                "ms": 0.1
+              },
+              {
+                "name": "assets-ready",
+                "ms": 5792.1
+              },
+              {
+                "name": "mount-ui",
+                "ms": 5.4
+              },
+              {
+                "name": "sky-assets",
+                "ms": 92.1
+              },
+              {
+                "name": "renderer-ctor",
+                "ms": 7803.9,
+                "children": [
+                  {
+                    "name": "renderer-ctor/gl-init",
+                    "ms": 387.4
+                  },
+                  {
+                    "name": "renderer-ctor/sky-lights",
+                    "ms": 354.6
+                  },
+                  {
+                    "name": "renderer-ctor/terrain",
+                    "ms": 218
+                  },
+                  {
+                    "name": "renderer-ctor/water",
+                    "ms": 721.6
+                  },
+                  {
+                    "name": "renderer-ctor/foliage",
+                    "ms": 3465.5
+                  },
+                  {
+                    "name": "renderer-ctor/props",
+                    "ms": 1235.1
+                  },
+                  {
+                    "name": "renderer-ctor/towns",
+                    "ms": 378.6
+                  },
+                  {
+                    "name": "renderer-ctor/jail-gather",
+                    "ms": 8
+                  },
+                  {
+                    "name": "renderer-ctor/stations",
+                    "ms": 43.5
+                  },
+                  {
+                    "name": "renderer-ctor/night-accents",
+                    "ms": 570
+                  },
+                  {
+                    "name": "renderer-ctor/scene-misc",
+                    "ms": 5.7
+                  },
+                  {
+                    "name": "renderer-ctor/vfx",
+                    "ms": 109.8
+                  },
+                  {
+                    "name": "renderer-ctor/weather-post",
+                    "ms": 299.9
+                  }
+                ]
+              },
+              {
+                "name": "hud-ctor",
+                "ms": 37.7
+              },
+              {
+                "name": "icon-plan",
+                "ms": 46.4
+              },
+              {
+                "name": "wiring",
+                "ms": 66.2
+              },
+              {
+                "name": "prepare-zone",
+                "ms": 4292.2,
+                "children": [
+                  {
+                    "name": "zone:proving_shore",
+                    "ms": 4291.6,
+                    "children": [
+                      {
+                        "name": "zone-prepare/sky",
+                        "ms": 0.4
+                      },
+                      {
+                        "name": "zone-prepare/terrain",
+                        "ms": 3194.9
+                      },
+                      {
+                        "name": "zone-prepare/water",
+                        "ms": 1096.1,
+                        "children": [
+                          {
+                            "name": "zone-prepare/features",
+                            "ms": 0
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "prepare-neighbors",
+                "ms": 0.1
+              },
+              {
+                "name": "prewarm-initial",
+                "ms": 7526.9
+              },
+              {
+                "name": "char-preview-shell",
+                "ms": 35.7
+              },
+              {
+                "name": "first-frame-wait",
+                "ms": 5571.3
+              },
+              {
+                "name": "settle-cover",
+                "ms": 198.3
+              },
+              {
+                "name": "curtain-fade",
+                "ms": 529.9
+              }
+            ]
+          },
+          "url": "http://localhost:5181/?perf&gfx=high&fpscap=display&governor=0",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "runIndex": 0,
+          "warmup": true,
+          "cacheState": "cold"
+        }
+      ],
+      "median": {
+        "frames": 434,
+        "horizonMs": 10000,
+        "seriesEndMs": 19196.3,
+        "timeToSettleMs": null,
+        "over50": 36,
+        "over100": 4,
+        "maxFrameMs": 312.9,
+        "p99FrameMs": 97.9,
+        "fpsOverall": 43.41,
+        "fps0to2": 13.31,
+        "fps2to5": 32.23,
+        "fps5to10": 63.53,
+        "longTaskCount": 7,
+        "longTaskTotalMs": 661,
+        "revealFrameMs": 294,
+        "medianFrameMs": 16.7,
+        "iqrFrameMs": 20.5
+      },
+      "summary": {
+        "runs": 7,
+        "validRuns": 7,
+        "noRevealRuns": 0,
+        "invalidRuns": 0,
+        "errorRuns": 0,
+        "settledRuns": 0,
+        "settleMs": null,
+        "settleCensored": true,
+        "over50": 36,
+        "over100": 4,
+        "maxFrameMs": 312.9,
+        "p99FrameMs": 97.9,
+        "fpsOverall": 43.41,
+        "fps0to2": 13.31,
+        "fps2to5": 32.23,
+        "fps5to10": 63.53,
+        "longTasks": 7,
+        "revealFrameMs": 294,
+        "curtainUpMs": 25393.9,
+        "coverToSettledMs": null,
+        "coverToSettledCensored": true,
+        "fadeEndMs": 439.6,
+        "busyMs": [
+          617.64,
+          1197.15,
+          3350.03
+        ],
+        "busyPerSecondMs": [
+          340.04,
+          404.26,
+          670.23
+        ],
+        "busyPerFrameMs": [
+          24.388,
+          14.599,
+          10.602
+        ],
+        "samplerMs": [
+          5.9,
+          9.8,
+          17.2
+        ],
+        "introPlayedRuns": 0,
+        "cacheStates": {
+          "warm": 7
+        },
+        "gameOffsetMs": 457.4,
+        "path": "login",
+        "spread": {
+          "over50": {
+            "n": 7,
+            "min": 26,
+            "q1": 29.5,
+            "median": 36,
+            "q3": 36.5,
+            "max": 43,
+            "iqr": 7
+          },
+          "over100": {
+            "n": 7,
+            "min": 3,
+            "q1": 3.5,
+            "median": 4,
+            "q3": 5,
+            "max": 6,
+            "iqr": 1.5
+          },
+          "maxFrameMs": {
+            "n": 7,
+            "min": 187.3,
+            "q1": 242.15,
+            "median": 312.9,
+            "q3": 383.75,
+            "max": 469.6,
+            "iqr": 141.6
+          },
+          "settleMs": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
+          },
+          "unsettledRuns": 7,
+          "coverToSettledMs": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
+          },
+          "curtainUpMs": {
+            "n": 7,
+            "min": 24945.9,
+            "q1": 25139.35,
+            "median": 25393.9,
+            "q3": 25961.050000000003,
+            "max": 27618.6,
+            "iqr": 821.7000000000044
+          },
+          "revealFrameMs": {
+            "n": 7,
+            "min": 78.9,
+            "q1": 100.25,
+            "median": 294,
+            "q3": 309.20000000000005,
+            "max": 385,
+            "iqr": 208.95000000000005
+          },
+          "observedAfterTransferMs": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
+          },
+          "transferToSettledMs": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
+          }
+        },
+        "transfer": null,
+        "segments": {
+          "orbit": {
+            "runs": 7,
+            "over50": 22,
+            "over50Spread": {
+              "n": 7,
+              "min": 13,
+              "q1": 15,
+              "median": 22,
+              "q3": 22,
+              "max": 23,
+              "iqr": 7
+            },
+            "over100": 1,
+            "over100Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1,
+              "median": 1,
+              "q3": 2.5,
+              "max": 4,
+              "iqr": 1.5
+            },
+            "maxFrameMs": 191.5,
+            "maxFrameMsSpread": {
+              "n": 7,
+              "min": 107.2,
+              "q1": 165.3,
+              "median": 191.5,
+              "q3": 352.5,
+              "max": 469.6,
+              "iqr": 187.2
+            },
+            "p99FrameMs": 191.5,
+            "p99FrameMsSpread": {
+              "n": 7,
+              "min": 107.2,
+              "q1": 165.3,
+              "median": 191.5,
+              "q3": 352.5,
+              "max": 469.6,
+              "iqr": 187.2
+            },
+            "fps": 22.23,
+            "fpsSpread": {
+              "n": 7,
+              "min": 18.99,
+              "q1": 20.695,
+              "median": 22.23,
+              "q3": 24.6,
+              "max": 27.29,
+              "iqr": 3.905000000000001
+            },
+            "longTaskCount": 3,
+            "longTaskCountSpread": {
+              "n": 7,
+              "min": 1,
+              "q1": 2.5,
+              "median": 3,
+              "q3": 4,
+              "max": 5,
+              "iqr": 1.5
+            },
+            "busyMs": 1276.35,
+            "busyMsSpread": {
+              "n": 7,
+              "min": 1091.56,
+              "q1": 1239.91,
+              "median": 1276.35,
+              "q3": 1525.505,
+              "max": 1669.08,
+              "iqr": 285.595
+            },
+            "liveProgramEvents": 2,
+            "liveProgramEventsSpread": {
+              "n": 7,
+              "min": 2,
+              "q1": 2,
+              "median": 2,
+              "q3": 2,
+              "max": 2,
+              "iqr": 0
+            }
+          },
+          "walk": {
+            "runs": 7,
+            "over50": 6,
+            "over50Spread": {
+              "n": 7,
+              "min": 3,
+              "q1": 5.5,
+              "median": 6,
+              "q3": 7,
+              "max": 9,
+              "iqr": 1.5
+            },
+            "over100": 0,
+            "over100Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 1,
+              "iqr": 0
+            },
+            "maxFrameMs": 82.1,
+            "maxFrameMsSpread": {
+              "n": 7,
+              "min": 64.1,
+              "q1": 73.75,
+              "median": 82.1,
+              "q3": 94.94999999999999,
+              "max": 146.9,
+              "iqr": 21.19999999999999
+            },
+            "p99FrameMs": 46.2,
+            "p99FrameMsSpread": {
+              "n": 7,
+              "min": 42.2,
+              "q1": 44.75,
+              "median": 46.2,
+              "q3": 47.75,
+              "max": 48.8,
+              "iqr": 3
+            },
+            "fps": 78.06,
+            "fpsSpread": {
+              "n": 7,
+              "min": 74.05,
+              "q1": 76.97999999999999,
+              "median": 78.06,
+              "q3": 80.825,
+              "max": 82.91,
+              "iqr": 3.845000000000013
+            },
+            "longTaskCount": 1,
+            "longTaskCountSpread": {
+              "n": 7,
+              "min": 0,
+              "q1": 1,
+              "median": 1,
+              "q3": 1.5,
+              "max": 3,
+              "iqr": 0.5
+            },
+            "busyMs": 9023,
+            "busyMsSpread": {
+              "n": 7,
+              "min": 8551.8,
+              "q1": 8797.435000000001,
+              "median": 9023,
+              "q3": 9058.105,
+              "max": 9346.56,
+              "iqr": 260.66999999999825
+            },
+            "liveProgramEvents": 0,
+            "liveProgramEventsSpread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "distanceYd": 30.1
+          },
+          "lookAround": {
+            "runs": 7,
+            "over50": 26,
+            "over50Spread": {
+              "n": 7,
+              "min": 18,
+              "q1": 21.5,
+              "median": 26,
+              "q3": 28.5,
+              "max": 31,
+              "iqr": 7
+            },
+            "over100": 1,
+            "over100Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1,
+              "median": 1,
+              "q3": 3,
+              "max": 4,
+              "iqr": 2
+            },
+            "maxFrameMs": 191.5,
+            "maxFrameMsSpread": {
+              "n": 7,
+              "min": 107.2,
+              "q1": 165.3,
+              "median": 191.5,
+              "q3": 352.5,
+              "max": 469.6,
+              "iqr": 187.2
+            },
+            "p99FrameMs": 63.9,
+            "p99FrameMsSpread": {
+              "n": 7,
+              "min": 56.7,
+              "q1": 63.05,
+              "median": 63.9,
+              "q3": 65.55000000000001,
+              "max": 67.5,
+              "iqr": 2.500000000000014
+            },
+            "fps": 67.87,
+            "fpsSpread": {
+              "n": 7,
+              "min": 63.02,
+              "q1": 66.1,
+              "median": 67.87,
+              "q3": 69.17,
+              "max": 70.38,
+              "iqr": 3.0700000000000074
+            },
+            "longTaskCount": 4,
+            "longTaskCountSpread": {
+              "n": 7,
+              "min": 2,
+              "q1": 3.5,
+              "median": 4,
+              "q3": 5.5,
+              "max": 7,
+              "iqr": 2
+            },
+            "busyMs": 10456.1,
+            "busyMsSpread": {
+              "n": 7,
+              "min": 9825.6,
+              "q1": 9966.58,
+              "median": 10456.1,
+              "q3": 10627.355,
+              "max": 10730.69,
+              "iqr": 660.7749999999996
+            },
+            "liveProgramEvents": 2,
+            "liveProgramEventsSpread": {
+              "n": 7,
+              "min": 2,
+              "q1": 2,
+              "median": 2,
+              "q3": 2,
+              "max": 2,
+              "iqr": 0
+            }
+          }
+        },
+        "liveProgram": {
+          "observedWindow": 2,
+          "transferWindow": null,
+          "total": 2
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "observedKinds": [
+          "reveal"
+        ],
+        "gpuPrepTruncatedRuns": 0
+      }
+    }
+  ]
+}
