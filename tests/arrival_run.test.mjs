@@ -4,10 +4,13 @@ import { ARRIVAL_SPECS, lookAroundPlan } from '../scripts/profiler/arrival_core.
 import {
   ARRIVAL_STEP_GRACE_MS,
   arrivalMetadataExtras,
+  arrivalNearDungeonExit,
   arrivalProbeOptions,
   arrivalWaitTimeoutMs,
+  LOGIN_LOOK_DELAY_MS,
   runArrival,
   runArrivalOnce,
+  walkRecordFrom,
 } from '../scripts/profiler/arrival_run.mjs';
 import { summarizeArrivalRun } from '../scripts/profiler/arrival_summary.mjs';
 
@@ -188,6 +191,61 @@ describe('runArrivalOnce plumbing', () => {
       'anchor-wait:13000',
     ]);
     expect(record.path).toBe('login');
+    // the record says the look-around did not run: never started, named, the run invalid
+    expect(record.look).toMatchObject({ enabled: true, started: false });
+    expect(record.invalidReasons).toContain('look-around-not-run');
+    expect(record.valid).toBe(false);
+    expect(record.walk).toBeNull();
+  });
+
+  it('records the walk (requested, covered, heading) and nearDungeonExit on the run', async () => {
+    const log = [];
+    const Fake = makeFakeProfiler(log);
+    class Walked extends Fake {
+      constructor(opts) {
+        super(opts);
+        const evaluate = this.page.evaluate;
+        this.page.evaluate = async (fn, ...args) => {
+          const text = typeof fn === 'string' ? fn : fn.toString();
+          if (text.includes('__wocArrival.stop')) {
+            return {
+              ...probeFor(),
+              nearDungeonExit: true,
+              look: {
+                startAtMs: 5100,
+                walkedYd: 42.26,
+                heading: 1.23456,
+                headingSource: 'away-from:dungeon_exit',
+                faced: true,
+                turns: [{ atMs: 9000, heading: 2.8, walkedYd: 1 }],
+              },
+            };
+          }
+          return evaluate(fn, ...args);
+        };
+      }
+    }
+    const record = await runArrivalOnce({
+      path: 'dungeon-enter',
+      lookAround: true,
+      ProfilerClass: Walked,
+      seedFactory: () => () => {},
+      log: () => {},
+      sleep: async () => {},
+    });
+    expect(record.walk).toEqual({
+      requestedYd: 60,
+      coveredYd: 42.3,
+      heading: 1.235,
+      headingSource: 'away-from:dungeon_exit',
+      faced: true,
+      turns: 1,
+    });
+    expect(record.nearDungeonExit).toBe(true);
+    // without a look-around there is no walk record; a non dungeon-enter path has no exit proof
+    const plain = await run('teleport');
+    expect(plain.record.walk).toBeNull();
+    expect(plain.record.nearDungeonExit).toBeNull();
   });
 
   it('login without a look-around never starts one and waits only for the horizon', async () => {
@@ -391,11 +449,39 @@ describe('runArrival (the multi-run driver)', () => {
 });
 
 describe('arrival helpers', () => {
+  it('walkRecordFrom: null without a look, null coveredYd before the walk began', () => {
+    expect(walkRecordFrom(null, 60)).toBeNull();
+    expect(walkRecordFrom({ walkedYd: null, heading: null, turns: [] }, 60)).toEqual({
+      requestedYd: 60,
+      coveredYd: null,
+      heading: null,
+      headingSource: null,
+      faced: false,
+      turns: 0,
+    });
+    expect(walkRecordFrom({ walkedYd: 0.7, heading: -1.5707963, faced: true }, 60)).toMatchObject({
+      coveredYd: 0.7,
+      heading: -1.571,
+      faced: true,
+      turns: 0,
+    });
+  });
+
+  it('arrivalNearDungeonExit: the probe boolean on dungeon-enter only, else null', () => {
+    expect(arrivalNearDungeonExit({ nearDungeonExit: true }, 'dungeon-enter')).toBe(true);
+    expect(arrivalNearDungeonExit({ nearDungeonExit: false }, 'dungeon-enter')).toBe(false);
+    expect(arrivalNearDungeonExit({ nearDungeonExit: null }, 'dungeon-enter')).toBeNull();
+    expect(arrivalNearDungeonExit({}, 'dungeon-enter')).toBeNull();
+    expect(arrivalNearDungeonExit({ nearDungeonExit: true }, 'dungeon-leave')).toBeNull();
+  });
+
   it('sizes the page-side wait for the look-around worst case plus the load allowance', () => {
     const plan = lookAroundPlan();
     const off = arrivalWaitTimeoutMs({ horizonMs: 10000, marginMs: 3000, lookAround: false, plan });
     const on = arrivalWaitTimeoutMs({ horizonMs: 10000, marginMs: 3000, lookAround: true, plan });
-    expect(on - off).toBe(2000 + 15000 + 3000 - 13000);
+    // the login look-around can start up to 5.5 s after the reveal (Phase 2 Low tier): sized 6 s
+    expect(LOGIN_LOOK_DELAY_MS).toBe(6000);
+    expect(on - off).toBe(6000 + 15000 + 3000 - 13000);
     expect(off).toBe(13000 + 60000);
   });
 

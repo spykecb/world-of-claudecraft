@@ -30,27 +30,18 @@ import {
   buildStepTookExpression,
 } from './arrival_probe.mjs';
 import { summarizeArrivalResult, summarizeArrivalRun } from './arrival_summary.mjs';
+import { POST_LOAD_EXTRA_QUERY, withBenchSession } from './bench_session.mjs';
 import { Profiler } from './harness.mjs';
 import * as postLoadCollector from './post_load_collector.mjs';
 import { aggregateRuns, POST_LOAD_HORIZON_MS } from './post_load_metrics.mjs';
 import {
   applyComparability,
   buildAnchorWaitExpression,
-  compactLoadProfile,
-  effectiveChromiumArgs,
-  POST_LOAD_ANTI_THROTTLE_ARGS,
-  POST_LOAD_DESKTOP_POINTER_ARGS,
-  POST_LOAD_EXTRA_QUERY,
   POST_LOAD_LOAD_ALLOWANCE_MS,
-  POST_LOAD_PHONE_TOUCH_QUERY,
   POST_LOAD_RUN_MARGIN_MS,
   POST_LOAD_WAIT_POLL_MS,
-  postLoadUrl,
-  readLoadProfileSummary,
-  readPageEnvironment,
   resolvePostLoadTargets,
   runPostLoad,
-  shapePageEnvironment,
   withValidity,
 } from './post_load_run.mjs';
 
@@ -77,9 +68,14 @@ export function arrivalProbeOptions(plan = lookAroundPlan()) {
 /**
  * How long the page-side wait may take: the series need (horizon, look-around worst case,
  * margin) plus the load allowance for a slow curtain, plus the settle allowance a setup step may
- * have spent. Login look-around starts about LOGIN_LOOK_DELAY_MS after the reveal at the latest.
+ * have spent. This is a TIMEOUT size only, never a timing: a login look-around starts when the
+ * harness sees the observed load reveal (the age-0 anchor wait after enter() returns), and an
+ * arrival look-around starts at the observed anchor, page side. LOGIN_LOOK_DELAY_MS is the
+ * latest that start was observed after the reveal: enter() returns 0.8 to 5.5 s after it on the
+ * Low tier (Phase 2 baseline), arrivals start within 1.9 s of their anchor. The real offset is
+ * recorded per run (look.startOffsetMs); a later start only spends the load allowance.
  */
-export const LOGIN_LOOK_DELAY_MS = 2000;
+export const LOGIN_LOOK_DELAY_MS = 6000;
 export function arrivalWaitTimeoutMs({ horizonMs, marginMs, lookAround, plan }) {
   const need = arrivalSeriesNeedMs({
     horizonMs,
@@ -87,6 +83,36 @@ export function arrivalWaitTimeoutMs({ horizonMs, marginMs, lookAround, plan }) 
     lookAround: lookAround ? { ...plan, startOffsetMs: LOGIN_LOOK_DELAY_MS } : null,
   });
   return need + POST_LOAD_LOAD_ALLOWANCE_MS;
+}
+
+const round1 = (x) => Math.round(x * 10) / 10;
+
+/**
+ * The per-run walk record: requestedYd, coveredYd (the path the walk covered, per-frame steps;
+ * null when the walk never began), heading (the first heading in radians, sim convention 0 = +z)
+ * with headingSource (away-from:<templateId> | facing | camera | none), faced (the controller took
+ * the heading) and turns (how often a stall turned it). null without a started look-around.
+ */
+export function walkRecordFrom(look, requestedYd) {
+  if (!look || typeof look !== 'object') return null;
+  return {
+    requestedYd,
+    coveredYd: Number.isFinite(look.walkedYd) ? round1(look.walkedYd) : null,
+    heading: Number.isFinite(look.heading) ? Math.round(look.heading * 1000) / 1000 : null,
+    headingSource: look.headingSource ?? null,
+    faced: look.faced === true,
+    turns: Array.isArray(look.turns) ? look.turns.length : 0,
+  };
+}
+
+/**
+ * nearDungeonExit of a run: the probe's reading after a dungeon-enter arrival (true / false, null
+ * when the entity table was unreadable); null on every other path.
+ */
+export function arrivalNearDungeonExit(probe, path) {
+  if (path !== 'dungeon-enter') return null;
+  const v = probe?.nearDungeonExit;
+  return typeof v === 'boolean' ? v : null;
 }
 
 /** The metadata block every arrival result carries on top of the post-load metadata. */
@@ -102,6 +128,8 @@ export function arrivalMetadataExtras({ path, lookAround, plan, horizonMs, margi
           walkMaxMs: plan.walkMaxMs,
           segments:
             'orbit = [anchor, anchor + orbitMs] standing still, yaw 360 deg; walk = [orbit end, walk end] forward until walkYd or walkMaxMs; lookAround = both; the primary window stays (0, horizonMs] from the anchor and CONTAINS them',
+          walkHeading:
+            'away from the nearest door/exit entity within 40 yd, else the arrival facing; a walk that covers under 2 yd in 750 ms turns (+90, -90, 180 deg, at most 3 times); coveredYd is the path walked',
           horizonExtension:
             'the run lasts until the walk ended plus the settle quiet window, so every segment is covered even when it ends after the primary horizon',
         }
@@ -109,7 +137,7 @@ export function arrivalMetadataExtras({ path, lookAround, plan, horizonMs, margi
     anchors: {
       transfer: 'the mark taken in the same evaluate that issues the command (null for login)',
       observed:
-        'first curtain reveal after the mark when a curtain rose, else the first detected change (delveRun identity, dungeonEntrySeq, position jump over 30 yd); login: the load reveal',
+        'first curtain reveal after the mark when a curtain rose, else the first detected change (delveRun identity, dungeonEntrySeq (offline only: the online mirror does not carry it), position jump over 30 yd); login: the load reveal',
       windows: 'metrics are reported for the observed-anchored AND the transfer-anchored window',
       curtainGraceMs: ARRIVAL_CURTAIN_GRACE_MS,
     },
@@ -166,32 +194,22 @@ export async function runArrivalOnce({
 }) {
   const spec = arrivalSpec(path);
   const targets = resolvePostLoadTargets({ mode, gameUrl, server });
-  const p = new ProfilerClass({
-    ...launchOpts,
-    dpr,
-    gameUrl: targets.gameUrl,
-    server: targets.server,
-    headless: false,
-    extraArgs: [
-      ...POST_LOAD_ANTI_THROTTLE_ARGS,
-      ...POST_LOAD_DESKTOP_POINTER_ARGS,
-      ...(launchOpts.extraArgs ?? []),
-    ],
-  });
-  const chromiumFlags = effectiveChromiumArgs(p);
-  const policy = { intro, allowDev: allowDev === true };
   const login = path === 'login';
   const timeoutMs = arrivalWaitTimeoutMs({ horizonMs, marginMs, lookAround, plan });
-  try {
-    await p.launch();
-    if (typeof seedFactory === 'function') {
-      await p.page.evaluateOnNewDocument(seedFactory({ intro }));
-    }
-    await p.page.evaluateOnNewDocument(
-      postLoadCollector.installPostLoadCollector,
-      collectorOptions,
-    );
-    await p.enter({ mode, tier, extraQuery, postEntry: false });
+  const session = {
+    ProfilerClass,
+    targets,
+    mode,
+    tier,
+    dpr,
+    extraQuery,
+    launchOpts,
+    collectorOptions,
+    intro,
+    allowDev,
+    seedFactory,
+  };
+  return withBenchSession(session, async ({ p, runFields }) => {
     await p.page.evaluate(
       buildArrivalProbeExpression(arrivalProbeOptions(plan), chooseArrivalAnchor),
     );
@@ -267,44 +285,14 @@ export async function runArrivalOnce({
     // the collector stops first: the probe's final gpuPrep read must not land in a recorded frame
     const raw = await p.page.evaluate(() => window.__wocPostLoad.stop());
     const probe = await p.page.evaluate(() => window.__wocArrival.stop());
-    const browserVersion = await p.browser.version();
-    const input = await p.page.evaluate((query) => {
-      const mq = (q) => matchMedia(q).matches;
-      return {
-        phoneTouch: mq(query),
-        pointerCoarse: mq('(pointer: coarse)'),
-        hoverNone: mq('(hover: none)'),
-        maxTouchPoints: navigator.maxTouchPoints,
-      };
-    }, POST_LOAD_PHONE_TOUCH_QUERY);
-    let environment = shapePageEnvironment(null);
-    try {
-      environment = shapePageEnvironment(await p.page.evaluate(readPageEnvironment));
-    } catch {
-      // best effort metadata
-    }
-    let loadProfile = null;
-    try {
-      loadProfile = compactLoadProfile(await p.page.evaluate(readLoadProfileSummary));
-    } catch {
-      // best effort
-    }
+    const fields = await runFields();
     return withValidity({
       ...summarizeArrivalRun(raw, probe, { path, lookAround, horizonMs, marginMs }),
-      input,
-      browserVersion,
-      chromiumFlags,
-      headless: p.headless === true,
-      ...environment,
-      loadProfile,
-      policy,
-      tier: tier ?? null,
-      url: postLoadUrl(targets.gameUrl, tier, extraQuery),
-      viewport: { width: p.width, height: p.height },
+      walk: lookAround ? walkRecordFrom(probe?.look, plan.walkYd) : null,
+      nearDungeonExit: arrivalNearDungeonExit(probe, path),
+      ...fields,
     });
-  } finally {
-    await p.close();
-  }
+  });
 }
 
 /**

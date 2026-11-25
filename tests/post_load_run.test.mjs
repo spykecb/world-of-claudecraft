@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { isSelfLaunching, postLoadFlagsFrom, scenarioPostLoad } from '../scripts/profile.mjs';
 import { Profiler } from '../scripts/profiler/harness.mjs';
@@ -9,6 +10,7 @@ import {
   buildModeResult,
   buildPostLoadMetadata,
   compactLoadProfile,
+  dirtyPathsFrom,
   effectiveChromiumArgs,
   errorRun,
   fadeEndAfter,
@@ -20,6 +22,7 @@ import {
   POST_LOAD_ANTI_THROTTLE_ARGS,
   POST_LOAD_COMPARABLE_KEYS,
   POST_LOAD_DESKTOP_POINTER_ARGS,
+  POST_LOAD_DIRTY_PATHS_CAP,
   POST_LOAD_EXTRA_QUERY,
   POST_LOAD_PHONE_TOUCH_QUERY,
   pickAnchorReveal,
@@ -254,13 +257,21 @@ describe('post-load metadata and launch flags', () => {
       gitHead: 'deadbeef',
       gitBranch: 'feature/x',
       dirty: true,
+      dirtyPaths: ['src/a.ts'],
+      dirtyPathCount: 1,
     });
     expect(readGitInfo(execWith('')).dirty).toBe(false);
     expect(
       readGitInfo(() => {
         throw new Error('no git');
       }),
-    ).toEqual({ gitHead: null, gitBranch: null, dirty: null });
+    ).toEqual({
+      gitHead: null,
+      gitBranch: null,
+      dirty: null,
+      dirtyPaths: null,
+      dirtyPathCount: null,
+    });
   });
 
   it('a failing git status leaves dirty null while head and branch still read', () => {
@@ -268,7 +279,118 @@ describe('post-load metadata and launch flags', () => {
       if (gitArgs[0] === 'status') throw new Error('status failed');
       return 'abc\n';
     };
-    expect(readGitInfo(exec)).toEqual({ gitHead: 'abc', gitBranch: 'abc', dirty: null });
+    expect(readGitInfo(exec)).toEqual({
+      gitHead: 'abc',
+      gitBranch: 'abc',
+      dirty: null,
+      dirtyPaths: null,
+      dirtyPathCount: null,
+    });
+  });
+});
+
+describe('git dirty check excludes the capture out dir', () => {
+  const repo = path.resolve('/woc-repo');
+  const outDir = path.join(repo, 'docs', 'perf', 'post-load');
+  const execWith = (porcelain, seen = []) =>
+    vi.fn((_cmd, gitArgs) => {
+      if (gitArgs[0] === 'status') {
+        seen.push(gitArgs);
+        return porcelain;
+      }
+      return 'abc\n';
+    });
+
+  it('out-dir files alone are not dirty', () => {
+    const seen = [];
+    const porcelain = [
+      '?? docs/perf/post-load/online-login-high.json',
+      ' M docs/perf/post-load/summary.json',
+      '',
+    ].join('\n');
+    const info = readGitInfo(execWith(porcelain, seen), repo, { ignoreDirs: [outDir] });
+    expect(info).toMatchObject({ dirty: false, dirtyPaths: [], dirtyPathCount: 0 });
+    // untracked files are listed one by one, so a collapsed parent dir cannot hide a file
+    expect(seen[0]).toEqual(['status', '--porcelain', '--untracked-files=all']);
+    // the same listing without the exclusion IS dirty, with both paths listed
+    expect(readGitInfo(execWith(porcelain), repo)).toMatchObject({
+      dirty: true,
+      dirtyPaths: [
+        'docs/perf/post-load/online-login-high.json',
+        'docs/perf/post-load/summary.json',
+      ],
+    });
+  });
+
+  it('another file is dirty and listed by its path; a sibling with the out-dir prefix is not under it', () => {
+    const porcelain = [
+      '?? docs/perf/post-load/a.json',
+      ' M scripts/profiler/arrival_probe.mjs',
+      '?? docs/perf/post-load-old/b.json',
+      'R  old/name.mjs -> new/name.mjs',
+      '?? "docs/with space.md"',
+    ].join('\n');
+    const info = readGitInfo(execWith(porcelain), repo, { ignoreDirs: [outDir] });
+    expect(info.dirty).toBe(true);
+    expect(info.dirtyPaths).toEqual([
+      'scripts/profiler/arrival_probe.mjs',
+      'docs/perf/post-load-old/b.json',
+      'old/name.mjs',
+      'new/name.mjs',
+      'docs/with space.md',
+    ]);
+    expect(info.dirtyPathCount).toBe(5);
+  });
+
+  it('caps the recorded paths and counts them all', () => {
+    const porcelain = Array.from({ length: 60 }, (_, i) => `?? f${i}.txt`).join('\n');
+    const info = readGitInfo(execWith(porcelain), repo, { ignoreDirs: [outDir] });
+    expect(info.dirtyPaths).toHaveLength(POST_LOAD_DIRTY_PATHS_CAP);
+    expect(POST_LOAD_DIRTY_PATHS_CAP).toBe(50);
+    expect(info.dirtyPaths[0]).toBe('f0.txt');
+    expect(info.dirtyPathCount).toBe(60);
+  });
+
+  it('dirtyPathsFrom: a collapsed untracked out dir is the out dir itself', () => {
+    expect(dirtyPathsFrom('?? docs/perf/post-load/\n', ['docs/perf/post-load'])).toEqual([]);
+    expect(dirtyPathsFrom('?? docs/perf/\n', ['docs/perf/post-load'])).toEqual(['docs/perf']);
+  });
+
+  it('runPostLoad passes the out dir to the git read and records dirtyPaths in the metadata', async () => {
+    const gitInfo = vi.fn(() => ({
+      gitHead: 'abc',
+      gitBranch: 'b',
+      dirty: true,
+      dirtyPaths: ['src/x.ts'],
+      dirtyPathCount: 1,
+    }));
+    const { results } = await runPostLoad({
+      mode: 'offline',
+      repeat: 1,
+      warmup: 0,
+      profile: 'cold',
+      outDir: 'docs/perf/post-load',
+      gitInfo,
+      runOnce: async () => ({ noReveal: true, metrics: null, busy: [], curtain: null }),
+      log: () => {},
+    });
+    expect(gitInfo).toHaveBeenCalledWith({ ignoreDirs: ['docs/perf/post-load'] });
+    expect(results[0].metadata).toMatchObject({
+      dirty: true,
+      dirtyPaths: ['src/x.ts'],
+      dirtyPathCount: 1,
+    });
+    // no out dir: nothing is excluded
+    await runPostLoad({
+      mode: 'offline',
+      repeat: 1,
+      warmup: 0,
+      profile: 'cold',
+      gitInfo,
+      runOnce: async () => ({ noReveal: true, metrics: null, busy: [], curtain: null }),
+      log: () => {},
+    });
+    expect(gitInfo).toHaveBeenLastCalledWith({ ignoreDirs: [] });
   });
 });
 

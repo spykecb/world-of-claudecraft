@@ -11,7 +11,12 @@
 //     and decides the observed anchor with the pure rule the summary uses afterwards;
 //   - the look-around (optional) starts at that anchor: a camera orbit while standing still, then
 //     a forward walk, with the gpuPrep live-program events read only at the segment boundaries.
-// Read-only apart from the movement intent, the camera yaw and the dev commands the step names.
+//     The walk heading (see ARRIVAL_WALK_DEFAULTS) faces away from the nearest door or exit
+//     entity, else keeps the arrival facing, and turns when the walk stalls against geometry;
+//   - after a dungeon enter: whether a mirrored dungeon_exit stands near the arrival point
+//     (nearDungeonExit), the online-capable proof that the player is inside the instance.
+// Read-only apart from the movement intent and facing, the camera yaw and the dev commands the
+// step names.
 
 import {
   ARRIVAL_CURTAIN_GRACE_MS,
@@ -20,9 +25,32 @@ import {
 } from './arrival_core.mjs';
 
 /**
- * The page's thresholds, assembled from the ONE source (arrival_core). The page function itself
- * carries no literal defaults (it must stay self-contained); buildArrivalProbeExpression merges
- * these under whatever options the caller passes and the page refuses an invalid value.
+ * The walk heading and the dungeon-exit proof. No collision or ground query is reachable from
+ * the page (the colliders are module scope in the bundle), so the heading is chosen from the
+ * mirrored entities and then probed by walking:
+ *   - doorAvoidYd: a door, exit, portal or entrance entity this close to the walk start sets
+ *     the heading to point straight away from it (an arrival spawns facing or beside one);
+ *     otherwise the arrival facing is kept;
+ *   - walkStallMs / walkStallYd: a walk that covered under walkStallYd in the last walkStallMs is
+ *     blocked by geometry and turns (+90, -90, then 180 deg from the first heading), at most
+ *     walkTurns times. The heading is applied through __game.controller.face, the input seam
+ *     that steers the character offline and online alike;
+ *   - exitNearYd: nearDungeonExit is true when a dungeon_exit entity stands this close to the
+ *     arrival point (the instance entrance is beside the spawn).
+ */
+export const ARRIVAL_WALK_DEFAULTS = Object.freeze({
+  doorAvoidYd: 40,
+  walkStallMs: 750,
+  walkStallYd: 2,
+  walkTurns: 3,
+  exitNearYd: 40,
+});
+
+/**
+ * The page's thresholds, assembled from the ONE source (arrival_core, plus the walk heading
+ * rules above). The page function itself carries no literal defaults (it must stay
+ * self-contained); buildArrivalProbeExpression merges these under whatever options the caller
+ * passes and the page refuses an invalid value.
  */
 export const ARRIVAL_PROBE_DEFAULTS = Object.freeze({
   jumpYd: ARRIVAL_JUMP_YD,
@@ -30,6 +58,7 @@ export const ARRIVAL_PROBE_DEFAULTS = Object.freeze({
   orbitMs: LOOK_AROUND_DEFAULTS.orbitMs,
   walkYd: LOOK_AROUND_DEFAULTS.walkYd,
   walkMaxMs: LOOK_AROUND_DEFAULTS.walkMaxMs,
+  ...ARRIVAL_WALK_DEFAULTS,
 });
 
 export function installArrivalProbe(options, chooseAnchor) {
@@ -56,6 +85,14 @@ export function installArrivalProbe(options, chooseAnchor) {
   const orbitMs = positive('orbitMs');
   const walkYd = positive('walkYd');
   const walkMaxMs = positive('walkMaxMs');
+  const doorAvoidYd = positive('doorAvoidYd');
+  const walkStallMs = positive('walkStallMs');
+  const walkStallYd = positive('walkStallYd');
+  const walkTurns = finite('walkTurns');
+  if (!(walkTurns >= 0 && Math.floor(walkTurns) === walkTurns)) {
+    throw new Error(`arrival probe: option walkTurns must be an integer >= 0, got ${walkTurns}`);
+  }
+  const exitNearYd = positive('exitNearYd');
   const now = () => g.performance.now();
 
   const world = () => g.__game?.world ?? g.__game?.sim ?? null;
@@ -83,6 +120,9 @@ export function installArrivalProbe(options, chooseAnchor) {
       atMs: now(),
       pos: p ? { x: p.pos.x, z: p.pos.z } : null,
       delveRunKey: delveKey(),
+      // OFFLINE ONLY in practice: the online player mirror does not carry dungeonEntrySeq (it
+      // stays private in src/net/online.ts), so online it reads null before and after and the
+      // seq watch never fires; nearDungeonExit is the online-capable dungeon-enter proof
       dungeonEntrySeq: p && Number.isFinite(p.dungeonEntrySeq) ? p.dungeonEntrySeq : null,
       suspended: Boolean(input?.suspendMovement),
       modal,
@@ -211,13 +251,64 @@ export function installArrivalProbe(options, chooseAnchor) {
     return count;
   };
 
+  // The nearest mirrored entity whose templateId passes `match`, from `from` ({ x, z }):
+  // { entity, yd }, null when none, undefined when the entity table cannot be read.
+  const nearestEntity = (match, from) => {
+    try {
+      const entities = world()?.entities;
+      if (!from || !entities || typeof entities.values !== 'function') return undefined;
+      let best = null;
+      for (const e of entities.values()) {
+        if (!e?.pos || typeof e.templateId !== 'string' || !match(e.templateId)) continue;
+        const yd = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+        if (best === null || yd < best.yd) best = { entity: e, yd };
+      }
+      return best;
+    } catch {
+      return undefined;
+    }
+  };
+  const isDoorLike = (id) => /exit|door|portal|entrance/.test(id);
+  const isDungeonExit = (id) => id === 'dungeon_exit';
+
+  // The first walk heading (sim convention: 0 = +z, direction (sin, cos)): straight away from a
+  // door or exit entity within doorAvoidYd, else the player's facing, else the camera yaw.
+  const chooseWalkHeading = (p) => {
+    const door = nearestEntity(isDoorLike, p.pos);
+    if (door && door.yd <= doorAvoidYd && door.yd > 0.01) {
+      return {
+        heading: Math.atan2(p.pos.x - door.entity.pos.x, p.pos.z - door.entity.pos.z),
+        source: `away-from:${door.entity.templateId}`,
+      };
+    }
+    if (Number.isFinite(p.facing)) return { heading: p.facing, source: 'facing' };
+    const yaw = input()?.camYaw;
+    if (Number.isFinite(yaw)) return { heading: yaw, source: 'camera' };
+    return { heading: null, source: 'none' };
+  };
+  // Steer the character through the controller seam; false when it is missing or throws.
+  const face = (heading) => {
+    try {
+      const ctl = g.__game?.controller;
+      if (!ctl || typeof ctl.face !== 'function') return false;
+      ctl.face(heading);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const st = {
     transferAtMs: null,
     before: null,
     commandResult: null,
+    stepType: null,
     detections: [],
     anchor: null,
     afterAnchor: null,
+    nearDungeonExit: null,
+    dungeonExitYd: null,
+    exitCheckAtMs: null,
     look: null,
     lookEnabled: false,
     frames: 0,
@@ -225,6 +316,19 @@ export function installArrivalProbe(options, chooseAnchor) {
     lastKey: null,
     lastSeq: null,
     running: false,
+  };
+
+  // nearDungeonExit, measured from the ARRIVAL point (afterAnchor.pos), so a look-around walk
+  // away from the door never turns it false. Re-read at most every 500 ms until it is true:
+  // online the exit entity can mirror a snapshot after the self position.
+  const checkDungeonExit = (t) => {
+    if (st.stepType !== 'enterDungeon' || st.nearDungeonExit === true) return;
+    if (st.exitCheckAtMs !== null && t - st.exitCheckAtMs < 500) return;
+    st.exitCheckAtMs = t;
+    const exit = nearestEntity(isDungeonExit, st.afterAnchor?.pos ?? null);
+    if (exit === undefined) return; // not readable: stays null (or the last known false)
+    st.dungeonExitYd = exit === null ? null : exit.yd;
+    st.nearDungeonExit = exit !== null && exit.yd <= exitNearYd;
   };
   let rafId = 0;
   let stopped = false;
@@ -251,6 +355,16 @@ export function installArrivalProbe(options, chooseAnchor) {
       walkStartPos: null,
       walkEndAtMs: null,
       walkEndPos: null,
+      // the walk: requested distance, first heading and why, whether the controller took it,
+      // the path length covered (per-frame steps, a teleport-sized step excluded) and the turns
+      walkYd,
+      heading: null,
+      headingSource: null,
+      faced: false,
+      walkedYd: null,
+      turns: [],
+      lastWalkPos: null,
+      stallCheck: null,
       blockers: null,
       moveError: null,
     };
@@ -270,9 +384,16 @@ export function installArrivalProbe(options, chooseAnchor) {
         look.orbitEndAtMs = t;
         look.phase = 'walk';
         look.walkStartPos = { x: p.pos.x, z: p.pos.z };
+        look.lastWalkPos = { x: p.pos.x, z: p.pos.z };
+        look.walkedYd = 0;
+        look.stallCheck = { atMs: t, walkedYd: 0 };
         const snap = snapshot();
         look.blockers = { suspended: snap.suspended, modal: snap.modal };
         readGpuPrep('orbit-end');
+        const pick = chooseWalkHeading(p);
+        look.heading = pick.heading;
+        look.headingSource = pick.source;
+        look.faced = pick.heading !== null && face(pick.heading);
         try {
           inp.setTouchMove({ forward: true, back: false, strafeLeft: false, strafeRight: false });
         } catch (error) {
@@ -281,14 +402,26 @@ export function installArrivalProbe(options, chooseAnchor) {
       }
       return;
     }
-    // walk
-    const walked = Math.hypot(p.pos.x - look.walkStartPos.x, p.pos.z - look.walkStartPos.z);
-    if (walked >= walkYd || t - look.orbitEndAtMs >= walkMaxMs) {
+    // walk: the covered path, then the stall probe, then the end test
+    const stepYd = Math.hypot(p.pos.x - look.lastWalkPos.x, p.pos.z - look.lastWalkPos.z);
+    if (stepYd < jumpYd) look.walkedYd += stepYd;
+    look.lastWalkPos = { x: p.pos.x, z: p.pos.z };
+    if (t - look.stallCheck.atMs >= walkStallMs) {
+      const gained = look.walkedYd - look.stallCheck.walkedYd;
+      if (gained < walkStallYd && look.faced && look.turns.length < walkTurns) {
+        const heading = look.heading + [Math.PI / 2, -Math.PI / 2, Math.PI][look.turns.length % 3];
+        face(heading);
+        look.turns.push({ atMs: t, heading, walkedYd: look.walkedYd });
+      }
+      look.stallCheck = { atMs: t, walkedYd: look.walkedYd };
+    }
+    if (look.walkedYd >= walkYd || t - look.orbitEndAtMs >= walkMaxMs) {
       try {
         inp.clearTouchMove();
       } catch {
         // the walk is over either way
       }
+      if (look.faced) face(null); // hand the facing back to the player's own input
       look.walkEndAtMs = t;
       look.walkEndPos = { x: p.pos.x, z: p.pos.z };
       look.phase = 'done';
@@ -329,6 +462,9 @@ export function installArrivalProbe(options, chooseAnchor) {
         if (st.lookEnabled && !st.look) startLook(t);
       }
     }
+    // once ready the anchor is frozen (a later curtain never moves it); the exit proof only
+    // reads after it, from the arrival point
+    if (st.anchor?.state === 'ready') checkDungeonExit(t);
     stepLook(t);
   };
 
@@ -341,6 +477,7 @@ export function installArrivalProbe(options, chooseAnchor) {
     st.lastKey = st.before.delveRunKey;
     st.lastSeq = st.before.dungeonEntrySeq;
     st.lookEnabled = lookEnabled;
+    st.stepType = step?.type ?? null;
     st.running = true;
     // mark, perf reset and the command in one synchronous turn: nothing renders in between
     st.transferAtMs = now();
@@ -371,6 +508,9 @@ export function installArrivalProbe(options, chooseAnchor) {
     detections: st.detections,
     anchor: st.anchor,
     afterAnchor: st.afterAnchor,
+    // dungeon enter only (null otherwise or when the entity table is unreadable)
+    nearDungeonExit: st.nearDungeonExit,
+    dungeonExitYd: st.dungeonExitYd,
     look: st.look,
     gpuPrep: gpuReads,
     frames: st.frames,
@@ -386,6 +526,7 @@ export function installArrivalProbe(options, chooseAnchor) {
       } catch {
         // best effort
       }
+      if (st.look?.faced && st.look.phase !== 'done') face(null);
       if (rafId && typeof g.cancelAnimationFrame === 'function') g.cancelAnimationFrame(rafId);
       readGpuPrep('end');
     }

@@ -16,8 +16,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertLoopbackUrl } from '../lib/loopback_guard.mjs';
+import { POST_LOAD_EXTRA_QUERY, postLoadUrl, withBenchSession } from './bench_session.mjs';
 import { requireOnlineProfilerCapability } from './capability.mjs';
-import { Profiler, profilerBrowserLaunchOptions } from './harness.mjs';
+import { Profiler } from './harness.mjs';
 // A namespace import on purpose: buildPreNavigationSeed may be absent from an older
 // collector, and a named import of a missing export would fail the whole module at link time.
 import * as postLoadCollector from './post_load_collector.mjs';
@@ -33,31 +34,22 @@ import {
   samplerCostWindows,
 } from './post_load_metrics.mjs';
 
+// The browser-session leaves live in bench_session.mjs (shared with the arrival runner); they
+// are re-exported here so every existing import of them keeps working.
+export {
+  compactLoadProfile,
+  effectiveChromiumArgs,
+  POST_LOAD_ANTI_THROTTLE_ARGS,
+  POST_LOAD_DESKTOP_POINTER_ARGS,
+  POST_LOAD_EXTRA_QUERY,
+  POST_LOAD_PHONE_TOUCH_QUERY,
+  postLoadUrl,
+  readLoadProfileSummary,
+  readPageEnvironment,
+  shapePageEnvironment,
+} from './bench_session.mjs';
+
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-/** Appended to the game URL: no frame pacing of its own, and a pinned (non-adaptive) quality. */
-export const POST_LOAD_EXTRA_QUERY = '&fpscap=display&governor=0';
-
-/** Headed Chromium can stall rAF when the window is occluded; these keep the loop running. */
-export const POST_LOAD_ANTI_THROTTLE_ARGS = Object.freeze([
-  '--disable-backgrounding-occluded-windows',
-  '--disable-background-timer-throttling',
-  '--disable-renderer-backgrounding',
-]);
-
-/**
- * A touchscreen Windows box reports `pointer: coarse` and `hover: none` to the game even with a
- * mouse attached, so the client would pick the phone UI (and online entry would stop on the
- * mobile preflight modal). Pin a fine pointer with real hover so every run measures the desktop
- * interface the players compare against. The run records the proof (`input` in each run).
- */
-export const POST_LOAD_DESKTOP_POINTER_ARGS = Object.freeze([
-  '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
-]);
-
-/** Mirror of PHONE_TOUCH_QUERY in src/game/mobile_controls.ts (a test pins the two equal). */
-export const POST_LOAD_PHONE_TOUCH_QUERY =
-  '(pointer: coarse) and (hover: none), (pointer: coarse) and (max-width: 940px), (pointer: coarse) and (max-height: 760px)';
 
 /** Extra wait past the horizon, so the settle test sees a full quiet window after a late hitch. */
 export const POST_LOAD_RUN_MARGIN_MS = POST_LOAD_SETTLE_QUIET_MS;
@@ -255,11 +247,6 @@ export function fadeEndAfter(fadeEnds, anchorAtMs) {
   return after.length > 0 ? round1(Math.min(...after) - anchorAtMs) : null;
 }
 
-/** The exact URL Profiler.enter navigates to (it builds `/?perf${gfx}${extraQuery}`). */
-export function postLoadUrl(gameUrl, tier, extraQuery = POST_LOAD_EXTRA_QUERY) {
-  return `${gameUrl}/?perf${tier ? `&gfx=${tier}` : ''}${extraQuery}`;
-}
-
 /** One query parameter of a URL (string), or null when absent or the URL does not parse. */
 export function queryParam(url, name) {
   try {
@@ -298,23 +285,40 @@ export function resolvePostLoadTargets({ mode, gameUrl, server, env = process.en
   return resolved;
 }
 
-/** The chromium args the Profiler really passes to puppeteer.launch (read off its own fields). */
-export function effectiveChromiumArgs(p) {
-  return profilerBrowserLaunchOptions({
-    browserPath: p.browserPath,
-    userDataDir: p.userDataDir,
-    headless: p.headless,
-    width: p.width,
-    height: p.height,
-    extraArgs: p.extraArgs,
-  }).args;
+/** At most this many dirty paths are recorded in the metadata (dirtyPathCount has them all). */
+export const POST_LOAD_DIRTY_PATHS_CAP = 50;
+
+/**
+ * The changed paths of a `git status --porcelain` (v1) listing, minus every path at or under one
+ * of `ignoreDirs` (repo-relative, forward slashes): the capture's own out dir is written into the
+ * tree, so its files must not make the code under test read as dirty. A rename lists both sides;
+ * a quoted path is unquoted; a collapsed untracked directory (`?? dir/`) is compared without its
+ * trailing slash.
+ */
+export function dirtyPathsFrom(porcelain, ignoreDirs = []) {
+  const ignored = ignoreDirs
+    .map((d) => String(d).replaceAll('\\', '/').replace(/\/+$/, ''))
+    .filter((d) => d && d !== '.');
+  const unquote = (x) => (/^".*"$/.test(x) ? x.slice(1, -1).replace(/\\(.)/g, '$1') : x);
+  const under = (file) => ignored.some((d) => file === d || file.startsWith(`${d}/`));
+  const out = [];
+  for (const line of String(porcelain ?? '').split(/\r?\n/)) {
+    if (line.length < 4) continue;
+    for (const side of line.slice(3).split(' -> ')) {
+      const file = unquote(side.trim()).replace(/\/+$/, '');
+      if (file && !under(file) && !out.includes(file)) out.push(file);
+    }
+  }
+  return out;
 }
 
 /**
  * git HEAD, branch and dirty flag of the repo this script lives in; nulls when git is
- * unavailable. `dirty` is true when `git status --porcelain` prints anything.
+ * unavailable. `dirty` is true when `git status --porcelain --untracked-files=all` lists any
+ * path outside `ignoreDirs` (the capture's out dir; absolute, or relative to the process cwd).
+ * `dirtyPaths` lists them (first POST_LOAD_DIRTY_PATHS_CAP), `dirtyPathCount` counts them all.
  */
-export function readGitInfo(exec = execFileSync, cwd = REPO_ROOT) {
+export function readGitInfo(exec = execFileSync, cwd = REPO_ROOT, { ignoreDirs = [] } = {}) {
   const read = (gitArgs) => {
     try {
       return (
@@ -326,16 +330,28 @@ export function readGitInfo(exec = execFileSync, cwd = REPO_ROOT) {
       return null;
     }
   };
+  // repo-relative; an out dir outside the repo cannot make it dirty, so it is dropped
+  const relDirs = ignoreDirs
+    .filter((d) => typeof d === 'string' && d)
+    .map((d) => path.relative(cwd, path.resolve(d)).replaceAll('\\', '/'))
+    .filter((d) => d && !d.startsWith('..') && !path.isAbsolute(d));
   let dirty = null;
+  let dirtyPaths = null;
+  let dirtyPathCount = null;
   try {
-    dirty =
+    const all = dirtyPathsFrom(
       String(
-        exec('git', ['status', '--porcelain'], {
+        exec('git', ['status', '--porcelain', '--untracked-files=all'], {
           cwd,
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'ignore'],
         }),
-      ).trim().length > 0;
+      ),
+      relDirs,
+    );
+    dirty = all.length > 0;
+    dirtyPaths = all.slice(0, POST_LOAD_DIRTY_PATHS_CAP);
+    dirtyPathCount = all.length;
   } catch {
     dirty = null;
   }
@@ -343,73 +359,8 @@ export function readGitInfo(exec = execFileSync, cwd = REPO_ROOT) {
     gitHead: read(['rev-parse', 'HEAD']),
     gitBranch: read(['rev-parse', '--abbrev-ref', 'HEAD']),
     dirty,
-  };
-}
-
-/** Page function (self-contained, run via page.evaluate): script srcs and the WebGL renderer. */
-export function readPageEnvironment() {
-  const scriptSrcs = Array.from(document.scripts)
-    .map((el) => el.getAttribute('src'))
-    .filter((src) => typeof src === 'string');
-  let gpu = null;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
-    if (gl && ext) gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch {
-    gpu = null;
-  }
-  return { scriptSrcs, gpu };
-}
-
-/**
- * Shape the page environment: a vite dev server serves `/@vite/client`, which makes the run a
- * smoke run (unbundled modules), anything else is a bundle. entryScript is the basename of the
- * hashed `index-<hash>.js` or `main-<hash>.js` entry the page loaded (the production build
- * emits `main-<hash>.js`) and entryHash its hash part (the bundle identity); both null when no
- * such script tag exists (a dev server). Null info (the page read failed) leaves everything
- * unknown.
- */
-export function shapePageEnvironment(info) {
-  if (!info || typeof info !== 'object') {
-    return { buildKind: null, gpu: null, entryScript: null, entryHash: null };
-  }
-  const srcs = Array.isArray(info.scriptSrcs) ? info.scriptSrcs.map(String) : [];
-  const entry = srcs.find((src) => /(^|\/)(index|main)-[^/?#]+\.js([?#]|$)/.test(src));
-  const entryScript = entry ? (entry.split(/[?#]/)[0].split('/').pop() ?? null) : null;
-  return {
-    buildKind: srcs.some((src) => src.includes('/@vite/client')) ? 'vite-dev' : 'bundle',
-    gpu: typeof info.gpu === 'string' && info.gpu ? info.gpu : null,
-    entryScript,
-    entryHash: entryScript ? entryScript.replace(/^(index|main)-/, '').replace(/\.js$/, '') : null,
-  };
-}
-
-/** Page function (self-contained): the `window.__loadProfile` phase summary, or null. */
-export function readLoadProfileSummary() {
-  const summary = window.__loadProfile?.summary;
-  return summary ? JSON.parse(JSON.stringify(summary)) : null;
-}
-
-/**
- * Compact a load-profile summary to names and durations only (the phase tree keeps its nesting;
- * counts, start offsets and self times are dropped). null for anything that is not a summary.
- */
-export function compactLoadProfile(summary) {
-  if (!summary || typeof summary !== 'object') return null;
-  const ms = (v) => (Number.isFinite(v) ? round1(v) : null);
-  const phase = (p) => {
-    const out = { name: String(p?.name ?? ''), ms: ms(p?.ms) };
-    const children = Array.isArray(p?.children) ? p.children.map(phase) : [];
-    if (children.length > 0) out.children = children;
-    return out;
-  };
-  return {
-    totalMs: ms(summary.totalMs),
-    unattributedMs: ms(summary.unattributedMs),
-    phases: Array.isArray(summary.phases) ? summary.phases.map(phase) : [],
+    dirtyPaths,
+    dirtyPathCount,
   };
 }
 
@@ -443,6 +394,8 @@ export function buildPostLoadMetadata({
   gitHead,
   gitBranch,
   dirty,
+  dirtyPaths,
+  dirtyPathCount,
   buildKind,
   entryScript,
   entryHash,
@@ -484,6 +437,8 @@ export function buildPostLoadMetadata({
     gitHead: gitHead ?? null,
     gitBranch: gitBranch ?? null,
     dirty: typeof dirty === 'boolean' ? dirty : null,
+    dirtyPaths: Array.isArray(dirtyPaths) ? dirtyPaths : null,
+    dirtyPathCount: Number.isFinite(dirtyPathCount) ? dirtyPathCount : null,
     buildKind: buildKind ?? null,
     entryScript: entryScript ?? null,
     entryHash: entryHash ?? null,
@@ -813,7 +768,8 @@ export function formatPostLoadResult(result) {
  * collector are registered after launch and BEFORE enter() navigates, so both see document
  * start. enter() runs with postEntry: false so none of the harness's post-entry work (the 1500
  * ms settle sleep, overlay re-dismissal, its own `__prof` collector script, invulnerability)
- * runs inside the measured window. Always closes the browser.
+ * runs inside the measured window. Always closes the browser. The launch, seed, collector,
+ * enter and end-of-run reads are the shared bench session (bench_session.mjs withBenchSession).
  */
 export async function runPostLoadOnce({
   ProfilerClass = Profiler,
@@ -834,32 +790,22 @@ export async function runPostLoadOnce({
   timeoutMs = horizonMs + marginMs + POST_LOAD_LOAD_ALLOWANCE_MS,
 }) {
   const targets = resolvePostLoadTargets({ mode, gameUrl, server });
-  const p = new ProfilerClass({
-    ...launchOpts,
+  const session = {
+    ProfilerClass,
+    targets,
+    mode,
+    tier,
     dpr,
-    gameUrl: targets.gameUrl,
-    server: targets.server,
-    headless: false,
-    extraArgs: [
-      ...POST_LOAD_ANTI_THROTTLE_ARGS,
-      ...POST_LOAD_DESKTOP_POINTER_ARGS,
-      ...(launchOpts.extraArgs ?? []),
-    ],
-  });
-  const chromiumFlags = effectiveChromiumArgs(p);
-  const policy = { intro, allowDev: allowDev === true };
-  try {
-    await p.launch();
-    if (typeof seedFactory === 'function') {
-      await p.page.evaluateOnNewDocument(seedFactory({ intro }));
-    } else {
-      log('post-load: WARNING no buildPreNavigationSeed in the collector; intro policy not seeded');
-    }
-    await p.page.evaluateOnNewDocument(
-      postLoadCollector.installPostLoadCollector,
-      collectorOptions,
-    );
-    await p.enter({ mode, tier, extraQuery, postEntry: false });
+    extraQuery,
+    launchOpts,
+    collectorOptions,
+    intro,
+    allowDev,
+    seedFactory,
+    onMissingSeed: () =>
+      log('post-load: WARNING no buildPreNavigationSeed in the collector; intro policy not seeded'),
+  };
+  return withBenchSession(session, async ({ p, runFields }) => {
     try {
       await p.page.waitForFunction(buildAnchorWaitExpression(horizonMs + marginMs), {
         timeout: timeoutMs,
@@ -871,45 +817,10 @@ export async function runPostLoadOnce({
       if (error?.name !== 'TimeoutError') throw error;
     }
     const raw = await p.page.evaluate(() => window.__wocPostLoad.stop());
-    const browserVersion = await p.browser.version();
-    const input = await p.page.evaluate((query) => {
-      const mq = (q) => matchMedia(q).matches;
-      return {
-        phoneTouch: mq(query),
-        pointerCoarse: mq('(pointer: coarse)'),
-        hoverNone: mq('(hover: none)'),
-        maxTouchPoints: navigator.maxTouchPoints,
-      };
-    }, POST_LOAD_PHONE_TOUCH_QUERY);
-    let environment = shapePageEnvironment(null);
-    try {
-      environment = shapePageEnvironment(await p.page.evaluate(readPageEnvironment));
-    } catch {
-      // the environment read is best effort metadata, never a reason to lose the run
-    }
-    let loadProfile = null;
-    try {
-      loadProfile = compactLoadProfile(await p.page.evaluate(readLoadProfileSummary));
-    } catch {
-      // best effort, like the environment read
-    }
+    const fields = await runFields();
     // validity is recomputed here: `input` and the policy only exist once the page was asked
-    return withValidity({
-      ...summarizeRun(raw, { horizonMs, marginMs }),
-      input,
-      browserVersion,
-      chromiumFlags,
-      headless: p.headless === true,
-      ...environment,
-      loadProfile,
-      policy,
-      tier: tier ?? null,
-      url: postLoadUrl(targets.gameUrl, tier, extraQuery),
-      viewport: { width: p.width, height: p.height },
-    });
-  } finally {
-    await p.close();
-  }
+    return withValidity({ ...summarizeRun(raw, { horizonMs, marginMs }), ...fields });
+  });
 }
 
 const defaultMakeProfileDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'woc-post-load-'));
@@ -954,7 +865,8 @@ export async function runPostLoad({
   extraQuery = POST_LOAD_EXTRA_QUERY,
   launchOpts = {},
   runOnce = runPostLoadOnce,
-  gitInfo = readGitInfo,
+  gitInfo = (opts) => readGitInfo(undefined, undefined, opts),
+  outDir,
   checkCapability = requireOnlineProfilerCapability,
   makeProfileDir = defaultMakeProfileDir,
   removeProfileDir = defaultRemoveProfileDir,
@@ -1021,7 +933,10 @@ export async function runPostLoad({
     if (userDataDir) removeProfileDir(userDataDir);
   }
   const first = runs[0] ?? {};
-  const { gitHead, gitBranch, dirty } = gitInfo();
+  // the capture's own out dir (its JSON lands in the tree) never makes the code read as dirty
+  const { gitHead, gitBranch, dirty, dirtyPaths, dirtyPathCount } = gitInfo({
+    ignoreDirs: typeof outDir === 'string' && outDir ? [outDir] : [],
+  });
   const metadata = buildPostLoadMetadata({
     mode,
     repeat: opts.repeat,
@@ -1039,6 +954,8 @@ export async function runPostLoad({
     gitHead,
     gitBranch,
     dirty,
+    dirtyPaths,
+    dirtyPathCount,
     buildKind: first.buildKind,
     entryScript: first.entryScript,
     entryHash: first.entryHash,

@@ -82,7 +82,24 @@ metrics. Needs `npm run dev` (:5173); every `--mode online` run also needs
   long after the reveal the first busy sample was taken. Online mode refuses a non-loopback
   game/server URL and fails closed unless `/api/status` through GAME_URL reports the profiler
   capability (`capability.mjs`). The scenario launches its own browsers (`SELF_LAUNCHING` in
-  `profile.mjs`), it never receives a `Profiler`.
+  `profile.mjs`), it never receives a `Profiler`. The metadata's `dirty` reads `git status
+  --porcelain --untracked-files=all` minus the capture's own out dir (`runPostLoad({ outDir })`,
+  so a cell JSON written into the tree never marks the code dirty) and lists the changed paths
+  (`dirtyPaths`, the first 50; `dirtyPathCount` counts them all).
+
+- `bench_session.mjs` - THE browser session both bench runners share (`withBenchSession(opts,
+  body)`, used by `runPostLoadOnce` and `runArrivalOnce`): construct the `Profiler` headed with the
+  anti-throttle and desktop-pointer args (`benchProfilerOptions`), launch, the pre-navigation seed
+  then the collector (`evaluateOnNewDocument`), `enter({ postEntry: false })`, the runner's body,
+  close (always). The body ends with `session.runFields()` (browser version, the input proof, page
+  environment, load profile, then the launch facts, in the run record's field order). It also
+  holds the session leaves (`POST_LOAD_*_ARGS`, `POST_LOAD_PHONE_TOUCH_QUERY`,
+  `effectiveChromiumArgs`, `postLoadUrl`, the page environment and load-profile reads), re-exported
+  from `post_load_run.mjs`. A new launch arg, seed or session-level record field goes HERE, so both
+  runners and their comparability keys move together; the caller resolves (and loopback-guards)
+  the targets first, so this module never imports the guard. `tests/bench_session.test.mjs` pins
+  both runners to the same launch options, `evaluateOnNewDocument` sequence, enter and shared
+  record fields.
 
 - `arrival_core.mjs` / `arrival_probe.mjs` / `arrival_summary.mjs` / `arrival_run.mjs` /
   `arrival_format.mjs` + `baseline_matrix.mjs` - the arrival bench behind `node scripts/profile.mjs
@@ -110,7 +127,7 @@ metrics. Needs `npm run dev` (:5173); every `--mode online` run also needs
   NAMED reason (`arrival-not-observed`, `teleport-not-taken`, `delve-not-entered`,
   `delve-not-left`, `dungeon-not-entered`, `dungeon-not-left`, `setup-not-inside`,
   `command-failed`, `short-transfer-series`,
-  `look-around-not-run|blocked|incomplete|outside-window`); `path` and `lookAround` are
+  `look-around-not-run|blocked|incomplete|outside-window`, `walk-blocked`); `path` and `lookAround` are
   comparability keys. A gpuPrep ring that lost live-program events (the counter rose by more than
   the events seen, `gpuPrepTruncation`) is reported and printed, never invalidating: the
   live-program counts are then lower bounds. `--look-around` starts at the anchor (a login one
@@ -120,7 +137,16 @@ metrics. Needs `npm run dev` (:5173); every `--mode online` run also needs
   10 s horizon, while `metrics` stays the frozen (0, 10 s] window and CONTAINS the look-around. Per
   segment (orbit, walk, lookAround): >50/>100 ms, max, p99, fps, long tasks, busy ms (null with no
   sample in the segment) and the `live-program` events from `renderer.perfStats().gpuPrep.events`
-  whose `atMs` falls inside it. Online dungeon-leave needs a `dungeon_exit` entity within 8 yd, so
+  whose `atMs` falls inside it. The walk heading: no collision query is reachable from the page,
+  so the walk faces straight away from the nearest door/exit/portal/entrance entity within 40 yd,
+  else keeps the arrival facing (applied through `__game.controller.face`, offline and online),
+  and a walk that covers under 2 yd in 750 ms turns +90, -90, then 180 deg (at most 3 times); the
+  facing override is released at the walk end. Each run records `walk: { requestedYd, coveredYd
+  (the path walked), heading, headingSource, faced, turns }` (null without a started look-around).
+  `dungeonEntrySeq` is not on the online player mirror, so that watch is offline only; a
+  dungeon-enter run records `nearDungeonExit` (a mirrored `dungeon_exit` within 40 yd of the
+  ARRIVAL point, re-read every 500 ms until true; null when the entity table is unreadable or on
+  any other path), the online-capable inside-the-instance proof. Online dungeon-leave needs a `dungeon_exit` entity within 8 yd, so
   its setup walks beside the mirrored exit. Online dev commands (`dev_level`, `dev_teleport`,
   `dev_profiler_invulnerable`) reach only a LOOPBACK `ALLOW_DEV_COMMANDS=1` server. A vite dev
   server run is smoke only (`--allow-dev`).
@@ -131,7 +157,8 @@ metrics. Needs `npm run dev` (:5173); every `--mode online` run also needs
   is part of the cell id (`-cold`, `-play`) so a cold capture never resumes as a warm one.
   `baselineTable(summary)` is the markdown table (settle, cover-to-settled, curtain-up and
   reveal-frame each with `[min / median / max (IQR)]`); `baseline.md` is written by hand. Tests:
-  `tests/arrival_{core,probe,summary,run}.test.mjs`, `tests/baseline_matrix.test.mjs`.
+  `tests/arrival_{core,probe,summary,run}.test.mjs`, `tests/baseline_matrix.test.mjs`,
+  `tests/bench_session.test.mjs`.
 
 ## Conventions
 - Reads the world only through `window.__game` (sim/world/renderer/input/perf) +
