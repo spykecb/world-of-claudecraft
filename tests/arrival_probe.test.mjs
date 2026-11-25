@@ -2,6 +2,7 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { chooseArrivalAnchor } from '../scripts/profiler/arrival_core.mjs';
 import {
+  ARRIVAL_PROBE_DEFAULTS,
   buildArrivalDoneExpression,
   buildArrivalProbeExpression,
   buildQuietWaitExpression,
@@ -60,6 +61,7 @@ function makeEnv({ online = false, transitions = [] } = {}) {
           events: {
             counts: { 'live-program': env.gpuEvents.length, arrival: 0 },
             events: env.gpuEvents,
+            ...(env.gpuRing ?? {}),
           },
         },
       }),
@@ -229,14 +231,14 @@ describe('installArrivalProbe', () => {
     expect(kinds).toContain('dungeon-entry-seq');
   });
 
-  it('does not count an ordinary walking step as a jump (strict threshold)', () => {
+  it('counts a position change of at least the threshold as a jump, like arrivalProof', () => {
     const env = makeEnv();
     env.install();
     env.probe().begin(null);
-    env.player.pos = { x: 30, z: 0 }; // exactly the threshold: not "over"
+    env.player.pos = { x: 29.9, z: 0 }; // an ordinary step: not a transfer
     env.frame(10);
     expect(env.probe().state().detections).toEqual([]);
-    env.player.pos = { x: 60.1, z: 0 };
+    env.player.pos = { x: 59.9, z: 0 }; // exactly 30 yd from the last check: a jump
     env.frame(10);
     expect(
       env
@@ -244,6 +246,42 @@ describe('installArrivalProbe', () => {
         .state()
         .detections.map((d) => d.kind),
     ).toEqual(['position-jump']);
+  });
+
+  it('reads the delveRun identity and the entry seq on EVERY frame, not every third', () => {
+    const env = makeEnv();
+    env.install();
+    env.probe().begin(null);
+    env.delveRun = { delveId: 'drowned_litany', tierId: 'normal', slot: 0 };
+    env.player.dungeonEntrySeq = 1;
+    env.frame(10); // the very first frame after the mark
+    const d = env.probe().state().detections;
+    expect(d.map((x) => x.kind)).toEqual(['delve-run', 'dungeon-entry-seq']);
+    expect(d.map((x) => x.atMs)).toEqual([1010, 1010]);
+  });
+
+  it('takes its thresholds from the one source: defaults pinned, a bad option refused loudly', () => {
+    expect(ARRIVAL_PROBE_DEFAULTS).toEqual({
+      jumpYd: 30,
+      graceMs: 1500,
+      orbitMs: 3000,
+      walkYd: 60,
+      walkMaxMs: 12000,
+    });
+    // no options: the 1500 ms grace of the shared constant applies (pending at 1490, ready at 1500)
+    const env = makeEnv();
+    env.install();
+    env.probe().begin({ type: 'enterDelve', delveId: 'drowned_litany', tierId: 'normal' });
+    env.frame(10);
+    env.clock = 1000 + 1490;
+    env.frame(0);
+    expect(env.probe().state().anchor.state).toBe('pending');
+    env.clock = 1000 + 10 + 1500 - 10;
+    env.frame(10);
+    expect(env.probe().state().anchor.state).toBe('ready');
+    expect(() => makeEnv().install({ jumpYd: -1 })).toThrow(/jumpYd/);
+    expect(() => makeEnv().install({ graceMs: -1 })).toThrow(/graceMs/);
+    expect(() => makeEnv().install({ walkYd: 'far' })).toThrow(/walkYd/);
   });
 
   it('anchors on the arrival curtain reveal when one rose after the mark', () => {
@@ -346,6 +384,22 @@ describe('installArrivalProbe', () => {
       { kind: 'live-program', key: 'prog-a', atMs: 1100, ageMs: 0 },
     ]);
     expect(reads.every((r) => typeof r.costMs === 'number')).toBe(true);
+    // the ring's own total and dropped counters ride every read (null when it reports none)
+    expect(reads.every((r) => r.total === null && r.dropped === null)).toBe(true);
+  });
+
+  it('records the ring total and dropped at each read so a truncated ring can be told apart', () => {
+    const env = makeEnv();
+    env.install({ graceMs: 0, orbitMs: 50, walkMaxMs: 100 });
+    env.gpuRing = { total: 7, dropped: 0 };
+    env.probe().begin(null, { lookAround: true });
+    env.gpuRing = { total: 201, dropped: 41 };
+    env.player.pos = { x: 100, z: 0 };
+    for (let i = 0; i < 100 && env.probe().state().look?.phase !== 'done'; i++) env.frame(10);
+    env.probe().stop();
+    const reads = env.probe().state().gpuPrep;
+    expect(reads[0]).toMatchObject({ label: 'before', total: 7, dropped: 0 });
+    expect(reads.at(-1)).toMatchObject({ label: 'end', total: 201, dropped: 41 });
   });
 
   it('startLookNow starts the look-around without a mark (the login path)', () => {

@@ -97,6 +97,10 @@ function makeFakeProfiler(log) {
         },
         waitForFunction: async (expression) => {
           log.push(`wait:${String(expression).slice(0, 60).replace(/\s+/g, ' ')}`);
+          // the anchor-age waits carry their needed age, so the ORDER against the look-around
+          // start can be pinned: `anchor-wait:<needMs>`
+          const age = /performance\.now\(\) - at >= (\d+)/.exec(String(expression));
+          if (age) log.push(`anchor-wait:${age[1]}`);
         },
       };
       this.browser = { version: async () => 'Chrome/1' };
@@ -145,9 +149,52 @@ describe('runArrivalOnce plumbing', () => {
     expect(log.at(-1)).toBe('close');
   });
 
-  it('login with look-around starts the look-around right after the entry', async () => {
+  it('login with look-around waits for the reveal BEFORE starting it, never under the curtain', async () => {
     const { log } = await run('login', { lookAround: true });
+    const order = log.filter((l) => l === 'startLookNow' || l.startsWith('anchor-wait:'));
+    // reveal first (age 0), then the look-around, then the horizon plus margin wait
+    expect(order).toEqual(['anchor-wait:0', 'startLookNow', 'anchor-wait:13000']);
     expect(log.indexOf('startLookNow')).toBeGreaterThan(log.indexOf('install-probe'));
+  });
+
+  it('login look-around never starts when the reveal does not come, and does not wait for it', async () => {
+    const log = [];
+    const Fake = makeFakeProfiler(log);
+    class NoReveal extends Fake {
+      constructor(opts) {
+        super(opts);
+        const wait = this.page.waitForFunction;
+        this.page.waitForFunction = async (expression, ...rest) => {
+          await wait(expression, ...rest);
+          if (/performance\.now\(\) - at >= 0/.test(String(expression))) {
+            const error = new Error('timeout');
+            error.name = 'TimeoutError';
+            throw error;
+          }
+        };
+      }
+    }
+    const record = await runArrivalOnce({
+      path: 'login',
+      lookAround: true,
+      ProfilerClass: NoReveal,
+      seedFactory: () => () => {},
+      log: () => {},
+      sleep: async () => {},
+    });
+    expect(log).not.toContain('startLookNow');
+    expect(log.filter((l) => l.startsWith('anchor-wait:'))).toEqual([
+      'anchor-wait:0',
+      'anchor-wait:13000',
+    ]);
+    expect(record.path).toBe('login');
+  });
+
+  it('login without a look-around never starts one and waits only for the horizon', async () => {
+    const { log } = await run('login');
+    expect(log.filter((l) => l === 'startLookNow' || l.startsWith('anchor-wait:'))).toEqual([
+      'anchor-wait:13000',
+    ]);
   });
 
   it('a delve leave: prerequisites, the unmeasured setup in order, THEN the mark with the command', async () => {
@@ -383,7 +430,7 @@ describe('arrival helpers', () => {
         marginMs: 3000,
       }).loginQuietMs,
     ).toBe(13000);
-    expect(ARRIVAL_STEP_GRACE_MS).toBeGreaterThan(0);
+    expect(ARRIVAL_STEP_GRACE_MS).toBe(2500);
   });
 });
 

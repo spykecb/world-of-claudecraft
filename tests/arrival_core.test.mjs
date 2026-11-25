@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ARRIVAL_CURTAIN_GRACE_MS,
   ARRIVAL_JUMP_YD,
+  ARRIVAL_LOGIN_QUIET_MS,
   ARRIVAL_PATHS,
+  ARRIVAL_PLAYER_LEVEL,
+  ARRIVAL_SETUP_QUIET_MS,
   ARRIVAL_SPECS,
   arrivalProof,
   arrivalSeriesNeedMs,
@@ -10,6 +13,7 @@ import {
   CRYPT_DOOR,
   chooseArrivalAnchor,
   gpuPrepEventsInWindow,
+  gpuPrepTruncation,
   LITANY_DOOR,
   LOOK_AROUND_DEFAULTS,
   lookAroundPlan,
@@ -19,6 +23,16 @@ import {
 } from '../scripts/profiler/arrival_core.mjs';
 
 const G = ARRIVAL_CURTAIN_GRACE_MS;
+
+describe('arrival constants', () => {
+  it('pins every tuning constant to its literal', () => {
+    expect(ARRIVAL_JUMP_YD).toBe(30);
+    expect(ARRIVAL_CURTAIN_GRACE_MS).toBe(1500);
+    expect(ARRIVAL_LOGIN_QUIET_MS).toBe(13000);
+    expect(ARRIVAL_SETUP_QUIET_MS).toBe(13000);
+    expect(ARRIVAL_PLAYER_LEVEL).toBe(14);
+  });
+});
 
 describe('arrival path table', () => {
   it('lists the six paths and a spec for each', () => {
@@ -221,7 +235,12 @@ describe('arrivalProof', () => {
 describe('look-around plan and segments', () => {
   it('pins the defaults: 3 s orbit, 60 yd walk, 12 s walk cap', () => {
     expect(LOOK_AROUND_DEFAULTS).toEqual({ orbitMs: 3000, walkYd: 60, walkMaxMs: 12000 });
-    expect(lookAroundPlan()).toMatchObject({ orbitWindow: [0, 3000], maxEndMs: 15000 });
+    expect(lookAroundPlan()).toMatchObject({
+      orbitMs: 3000,
+      walkYd: 60,
+      walkMaxMs: 12000,
+      maxEndMs: 15000,
+    });
     expect(lookAroundPlan({ orbitMs: 2000 }).maxEndMs).toBe(14000);
   });
 
@@ -311,11 +330,12 @@ describe('windowMetrics boundaries', () => {
 describe('gpuPrep event windows', () => {
   const ev = (kind, key, atMs) => ({ kind, key, atMs });
 
-  it('keeps live-program and arrival events inside the closed window, deduplicated', () => {
+  it('keeps live-program and arrival events inside (start, end], deduplicated', () => {
     const events = [
       ev('live-program', 'a', 99.9),
-      ev('live-program', 'b', 100),
-      ev('live-program', 'b', 100),
+      ev('live-program', 'edge-start', 100),
+      ev('live-program', 'b', 100.1),
+      ev('live-program', 'b', 100.1),
       ev('arrival', 'cover', 150),
       ev('live-program', 'c', 200),
       ev('live-program', 'd', 200.1),
@@ -324,6 +344,35 @@ describe('gpuPrep event windows', () => {
     const got = gpuPrepEventsInWindow(events, 100, 200);
     expect(got.map((e) => e.key)).toEqual(['b', 'cover', 'c']);
     expect(gpuPrepEventsInWindow(events, 100, 200, ['live-program']).length).toBe(2);
+    // an event on the shared edge of two adjacent windows is in exactly one of them
+    expect(gpuPrepEventsInWindow(events, 0, 100).map((e) => e.key)).toEqual(['a', 'edge-start']);
+    expect(gpuPrepEventsInWindow(events, 100, 150).map((e) => e.key)).toEqual(['b', 'cover']);
+  });
+
+  it('flags a live-program counter that rose by more than the ring still holds', () => {
+    const read = (liveProgram, events, extra = {}) => ({ ok: true, liveProgram, events, ...extra });
+    const lp = (key, atMs) => ev('live-program', key, atMs);
+    expect(
+      gpuPrepTruncation([
+        read(2, [lp('a', 1), lp('b', 2)]),
+        read(3, [lp('b', 2), lp('c', 3)], { dropped: 4 }),
+        read(6, [lp('d', 4)], { dropped: 9 }),
+      ]),
+    ).toEqual({ truncated: true, missedLiveProgramEvents: 2, ringDropped: 9, reads: 3 });
+    // every rise is fully seen: not truncated, whatever the ring dropped of other kinds
+    expect(
+      gpuPrepTruncation([read(0, [], { dropped: 0 }), read(1, [lp('a', 5)], { dropped: 120 })]),
+    ).toEqual({ truncated: false, missedLiveProgramEvents: 0, ringDropped: 120, reads: 2 });
+    // an unread (not ok) snapshot is skipped, no counter on a read never compares
+    expect(
+      gpuPrepTruncation([read(0, []), { ok: false }, read(null, [lp('z', 1)]), null]).reads,
+    ).toBe(2);
+    expect(gpuPrepTruncation(undefined)).toEqual({
+      truncated: false,
+      missedLiveProgramEvents: 0,
+      ringDropped: null,
+      reads: 0,
+    });
   });
 
   it('unions the ring snapshots read at different boundaries', () => {

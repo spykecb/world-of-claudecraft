@@ -28,13 +28,33 @@ describe('cell planning', () => {
     expect(cellId({ mode: 'online', path: 'login', lookAround: false })).toBe('online-login-auto');
   });
 
+  it('keeps the protocol in the id: a cold or play cell never shares a name with the warm default', () => {
+    const base = { mode: 'online', path: 'teleport', lookAround: false, tier: 'high' };
+    expect(cellId({ ...base, profile: 'warm', intro: 'seen' })).toBe('online-teleport-high');
+    expect(cellId({ ...base, profile: 'cold', intro: 'seen' })).toBe('online-teleport-high-cold');
+    expect(cellId({ ...base, profile: 'warm', intro: 'play' })).toBe('online-teleport-high-play');
+    expect(cellId({ ...base, profile: 'cold', intro: 'play' })).toBe(
+      'online-teleport-high-cold-play',
+    );
+    expect(cellId({ ...base, lookAround: true, profile: 'cold' })).toBe(
+      'online-teleport-look-high-cold',
+    );
+  });
+
   it('parses path[+look][@tier][:mode] and refuses typos', () => {
     expect(parseCellSpec('delve-enter+look@high:offline')).toMatchObject({
       mode: 'offline',
       path: 'delve-enter',
       lookAround: true,
       tier: 'high',
+      profile: 'warm',
+      intro: 'seen',
       id: 'offline-delve-enter-look-high',
+    });
+    expect(parseCellSpec('login@low', { profile: 'cold', intro: 'play' })).toMatchObject({
+      profile: 'cold',
+      intro: 'play',
+      id: 'online-login-low-cold-play',
     });
     expect(parseCellSpec('login', { mode: 'online', tier: 'low' })).toMatchObject({
       mode: 'online',
@@ -77,6 +97,40 @@ describe('cell planning', () => {
     expect(() => expandCells({ look: 'maybe' })).toThrow(/--look must be/);
     expect(() => expandCells({ mode: 'sideways' })).toThrow(/--mode must be/);
     expect(() => expandCells({ paths: ['swim'] })).toThrow(/unknown path/);
+    expect(() => expandCells({ profile: 'tepid' })).toThrow(/--profile must be warm\|cold/);
+    expect(() => expandCells({ intro: 'skip' })).toThrow(/--intro must be seen\|play/);
+  });
+
+  it('validates object cells like text cells: a typo in path or mode never drops or mislabels one', () => {
+    const ok = { mode: 'offline', path: 'teleport', lookAround: false, tier: 'high' };
+    expect(expandCells({ cells: [ok] })[0]).toMatchObject({
+      ...ok,
+      profile: 'warm',
+      intro: 'seen',
+      id: 'offline-teleport-high',
+    });
+    expect(() => expandCells({ cells: [{ ...ok, path: 'swim' }] })).toThrow(/unknown path "swim"/);
+    expect(() => expandCells({ cells: [{ ...ok, mode: 'sideways' }] })).toThrow(
+      /mode must be offline\|online/,
+    );
+    // an object cell without a mode takes the plan's mode, never an id with "undefined" in it
+    expect(
+      expandCells({
+        cells: [{ path: 'login', lookAround: false, tier: 'low' }],
+        mode: 'online',
+      })[0],
+    ).toMatchObject({ mode: 'online', id: 'online-login-low' });
+  });
+
+  it('carries profile and intro on every cell, so warm and cold plans never collide', () => {
+    const plan = (profile) =>
+      expandCells({ paths: ['login'], look: 'off', tiers: ['high'], mode: 'online', profile });
+    expect(plan('warm').map((c) => c.id)).toEqual(['online-login-high']);
+    expect(plan('cold').map((c) => c.id)).toEqual(['online-login-high-cold']);
+    expect(plan('cold')[0]).toMatchObject({ profile: 'cold', intro: 'seen' });
+    expect(
+      expandCells({ cells: ['login@high'], profile: 'cold', intro: 'play' }).map((c) => c.id),
+    ).toEqual(['online-login-high-cold-play']);
   });
 });
 
@@ -107,6 +161,25 @@ describe('CLI planning', () => {
     ]);
   });
 
+  it('puts the CLI profile and intro into every cell id', () => {
+    const plan = planFromArgs(
+      parseArgs([
+        '--paths',
+        'login',
+        '--look',
+        'off',
+        '--tiers',
+        'high',
+        '--profile',
+        'cold',
+        '--intro',
+        'play',
+      ]),
+    );
+    expect(plan.cells.map((c) => c.id)).toEqual(['online-login-high-cold-play']);
+    expect(plan.cells[0]).toMatchObject({ profile: 'cold', intro: 'play' });
+  });
+
   it('a warm profile with no warm-up is refused (the first run would be cold)', () => {
     expect(() => planFromArgs(parseArgs(['--warmup', '0', '--profile', 'warm']))).toThrow(
       /--profile warm needs --warmup/,
@@ -118,12 +191,18 @@ describe('CLI planning', () => {
   });
 });
 
-// a finished arrival result with `n` valid runs
+// a finished arrival result, one run per spec: a number is that many 100 ms hitches after the
+// reveal (k-th at 9000 + 200 k), an array is explicit [from, to] frame gaps. `events` are
+// live-program events every run recorded.
 const frames = (endMs) => Array.from({ length: endMs / 10 + 1 }, (_, i) => i * 10);
-function resultFor(path, over50s) {
-  const runs = over50s.map((count, i) => {
-    const gaps = Array.from({ length: count }, (_, k) => [9000 + k * 200, 9100 + k * 200]);
-    const fr = frames(40000).filter((t) => !gaps.some(([a, b]) => t > a && t < b));
+function resultFor(path, specs, { events = [] } = {}) {
+  const runs = specs.map((spec, i) => {
+    const gaps = Array.isArray(spec)
+      ? spec
+      : Array.from({ length: spec }, (_, k) => [9000 + k * 200, 9100 + k * 200]);
+    // a 40 ms frame straddles the reveal (8000): that is revealFrameMs, below the 50 ms hitch bar
+    const allGaps = [[7990, 8030], ...gaps];
+    const fr = frames(40000).filter((t) => !allGaps.some(([a, b]) => t > a && t < b));
     const raw = {
       startedAtMs: 5,
       nowMs: 40000,
@@ -152,7 +231,10 @@ function resultFor(path, over50s) {
       detections: [],
       afterAnchor: { pos: { x: -95, z: 505 } },
       look: null,
-      gpuPrep: [],
+      gpuPrep:
+        events.length > 0
+          ? [{ label: 'end', atMs: 30000, ok: true, liveProgram: events.length, events }]
+          : [],
     };
     return withValidity({
       ...summarizeArrivalRun(raw, probe, { path }),
@@ -174,6 +256,10 @@ function resultFor(path, over50s) {
   };
 }
 
+// the cells of one table row (rows never contain the column separator inside a value)
+const columns = (row) => row.slice(2, -2).split(' | ');
+const LIVE = [{ kind: 'live-program', key: 'k', atMs: 8500, ageMs: 0 }];
+
 describe('compactCell and the table', () => {
   it('keeps the frozen statistic: median >50 with min, max, IQR; settle with settled/N; the guards', () => {
     const c = compactCell(resultFor('teleport', [1, 3, 2, 5, 4, 2, 3]));
@@ -182,8 +268,15 @@ describe('compactCell and the table', () => {
     expect(c.over50Spread).toMatchObject({ n: 7, min: 1, max: 5, iqr: 1.5 });
     expect(c.settledRuns).toBe(7);
     expect(c.observedKinds).toEqual(['reveal']);
-    expect(c.coverToSettledMs).toEqual(expect.any(Number));
+    // last hitch k ends at 9100 + 200 k: settle 1100 + 200 k; cover-up 5100 to reveal 8000 is 2900
+    expect(c.settleMs).toBe(1500);
+    expect(c.settleSpread).toMatchObject({ n: 7, min: 1100, max: 1100 + 200 * 4, median: 1500 });
+    expect(c.coverToSettledMs).toBe(4400);
+    expect(c.coverToSettledSpread).toMatchObject({ n: 7, min: 4000, max: 4800 });
     expect(c.curtainUpMs).toBe(2900);
+    expect(c.curtainUpSpread).toMatchObject({ n: 7, min: 2900, max: 2900, iqr: 0 });
+    expect(c.revealFrameMs).toBe(40);
+    expect(c.revealFrameSpread).toMatchObject({ n: 7, min: 40, max: 40, iqr: 0 });
     expect(c.transfer.validRuns).toBe(7);
   });
 
@@ -196,7 +289,7 @@ describe('compactCell and the table', () => {
     expect(compactCell(res).invalidReasons).toEqual({ 'teleport-not-taken': 1 });
   });
 
-  it('formats a markdown row per cell with no dashes or emojis', () => {
+  it('formats a markdown row per cell, every statistic with its min / median / max (IQR)', () => {
     const cell = {
       mode: 'online',
       path: 'teleport',
@@ -207,18 +300,52 @@ describe('compactCell and the table', () => {
     const summary = buildBaselineSummary({
       method: { generatedAt: 'now' },
       cells: [
-        { cell, file: 'online-teleport-high.json', result: resultFor('teleport', [1, 3, 2]) },
+        {
+          cell,
+          file: 'online-teleport-high.json',
+          result: resultFor('teleport', [1, 3, 2], { events: LIVE }),
+        },
       ],
     });
     const table = baselineTable(summary);
     const lines = table.split('\n');
     expect(lines[0]).toContain('>50ms median (min-max, IQR)');
     expect(lines[1]).toBe(`| ${Array(9).fill('---').join(' | ')} |`);
-    expect(lines[2]).toContain('online-teleport-high');
-    expect(lines[2]).toContain('3/3');
-    expect(lines[2]).toContain('2.0 (1-3, IQR 1.0)');
+    // settle 1100 / 1300 / 1500 (hitches end at 9100, 9300, 9500, the reveal is 8000), cover-up
+    // to reveal is 2900 so cover-to-settled is 4000 / 4200 / 4400, the frame across the reveal is 40 ms
+    expect(columns(lines[2])).toEqual([
+      'online-teleport-high',
+      '3/3',
+      '2.0 (1-3, IQR 1.0)',
+      '1300 (3/3) [1100 / 1300 / 1500 (IQR 200)]',
+      '4200 [4000 / 4200 / 4400 (IQR 200)]',
+      '2900 [2900 / 2900 / 2900 (IQR 0)]',
+      '40.0 [40.0 / 40.0 / 40.0 (IQR 0.0)]',
+      '2.0',
+      '1.0',
+    ]);
     expect(table).not.toMatch(/[\u2013\u2014]/u);
     expect(baselineTable({ cells: [] }).split('\n')).toHaveLength(2);
+  });
+
+  it('a cell with unsettled runs prints a numeric censored median, with settled/N below valid', () => {
+    // two valid runs hitch inside the final 3 s of the series: they never settle
+    const res = resultFor('teleport', [1, 3, 2, [[38500, 38600]], [[38400, 38500]]]);
+    const k = compactCell(res);
+    expect(k.validRuns).toBe(5);
+    expect(k.settledRuns).toBe(3);
+    expect(k.settleCensored).toBe(false);
+    // ranks [1100, 1300, 1500, Infinity, Infinity]: the median is the third, a number
+    expect(k.settleMs).toBe(1500);
+    expect(k.settleSpread).toMatchObject({ n: 3, min: 1100, max: 1500 });
+    const cell = { mode: 'online', path: 'teleport', lookAround: false, tier: 'high', id: 'c' };
+    const table = baselineTable(
+      buildBaselineSummary({ method: {}, cells: [{ cell, file: 'f', result: res }] }),
+    );
+    const row = columns(table.split('\n')[2]);
+    expect(row[1]).toBe('5/5');
+    expect(row[3]).toBe('1500 (3/5) [1100 / 1300 / 1500 (IQR 200)]');
+    expect(row[4]).toBe('4400 [4000 / 4200 / 4400 (IQR 200)]');
   });
 
   it('prints an unsettled median as unsettled, never as a number', () => {
@@ -324,6 +451,35 @@ describe('runMatrix (resumable)', () => {
       'online-login-high',
       'online-teleport-high',
     ]);
+  });
+
+  it('resume skips only the matching profile: a cold cell is not served by a warm capture', async () => {
+    const fsApi = memFs({
+      'out/online-login-high.json': JSON.stringify({ results: [resultFor('login', [1])] }),
+    });
+    const runCell = vi.fn(async (cell) => resultFor(cell.path, [2]));
+    const plan = (profile) =>
+      expandCells({ paths: ['login'], look: 'off', tiers: ['high'], mode: 'online', profile });
+    const run = (profile) =>
+      runMatrix({ cells: plan(profile), outDir: 'out', method: {}, runCell, fsApi, log: () => {} });
+    const cold = await run('cold');
+    expect(cold.skipped).toEqual([]);
+    expect(cold.ran).toEqual(['online-login-high-cold']);
+    expect([...fsApi.files.keys()].sort()).toEqual([
+      'out/online-login-high-cold.json',
+      'out/online-login-high.json',
+      'out/summary.json',
+    ]);
+    expect(JSON.parse(fsApi.files.get('out/online-login-high-cold.json')).cell).toMatchObject({
+      profile: 'cold',
+      id: 'online-login-high-cold',
+    });
+    // the summary of the cold plan holds only its own cell, never the warm file's result
+    expect(cold.summary.cells.map((c) => c.id)).toEqual(['online-login-high-cold']);
+    // the same cold plan again skips its own file, and the warm plan still skips the warm one
+    expect((await run('cold')).skipped).toEqual(['online-login-high-cold']);
+    expect((await run('warm')).skipped).toEqual(['online-login-high']);
+    expect(runCell).toHaveBeenCalledTimes(1);
   });
 
   it('a failing cell is reported and does not stop the others or get a file', async () => {

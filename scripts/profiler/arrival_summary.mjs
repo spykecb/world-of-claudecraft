@@ -7,6 +7,7 @@ import {
   arrivalProof,
   chooseArrivalAnchor,
   gpuPrepEventsInWindow,
+  gpuPrepTruncation,
   LOOK_AROUND_DEFAULTS,
   lookAroundSegments,
   unionGpuPrepEvents,
@@ -34,6 +35,8 @@ import {
 } from './post_load_run.mjs';
 
 const round1 = (x) => Math.round(x * 10) / 10;
+/** The look-around must start within this long after the anchor (inclusive). */
+export const LOOK_AROUND_MAX_START_MS = 10000;
 /** A walk under this fraction of the target distance is flagged short (not invalid). */
 export const WALK_SHORT_FRACTION = 0.8;
 
@@ -51,6 +54,11 @@ export function firstDetection(detections) {
  * anchor reveal exactly as post-load picks it. Every other path: transfer = the probe's mark,
  * observed = chooseArrivalAnchor over the whole run (nowMs Infinity, the run is over), null when
  * the arrival never became observable (a curtain still up, or no change at all).
+ *
+ * The page commits to a detected change once it is graceMs old, so the summary replays the same
+ * decision: a cover-up later than the detection plus the grace is NOT the arrival's (it is a
+ * later, unrelated curtain, counted by summarizeCurtain), while a reveal is never capped (it
+ * only counts after an accepted cover-up).
  */
 export function arrivalAnchors(raw, probe, path) {
   if (path === 'login') {
@@ -61,10 +69,15 @@ export function arrivalAnchors(raw, probe, path) {
     };
   }
   const transferAtMs = typeof probe?.transferAtMs === 'number' ? probe.transferAtMs : null;
+  const detection = firstDetection(probe?.detections);
+  const coverUpCutoffMs = detection ? detection.atMs + ARRIVAL_CURTAIN_GRACE_MS : Infinity;
+  const transitions = (raw.transitions ?? []).filter(
+    (tr) => !(tr?.event === 'cover-up' && tr.atMs > coverUpCutoffMs),
+  );
   const chosen = chooseArrivalAnchor(
-    raw.transitions,
+    transitions,
     transferAtMs,
-    firstDetection(probe?.detections),
+    detection,
     Number.POSITIVE_INFINITY,
     ARRIVAL_CURTAIN_GRACE_MS,
   );
@@ -79,6 +92,8 @@ const compactGpuReads = (reads) =>
     liveProgram: r.liveProgram ?? null,
     arrival: r.arrival ?? null,
     costMs: Number.isFinite(r.costMs) ? round1(r.costMs) : null,
+    total: Number.isFinite(r.total) ? r.total : null,
+    dropped: Number.isFinite(r.dropped) ? r.dropped : null,
   }));
 
 const distance = (a, b) => (a && b ? round1(Math.hypot(a.x - b.x, a.z - b.z)) : null);
@@ -93,18 +108,20 @@ export function summarizeLookAround(raw, probe, anchorAtMs, enabled) {
   for (const seg of segments) {
     const dur = seg.endAtMs - seg.startAtMs;
     const metrics = windowMetrics(raw.frames, raw.longTasks, seg.startAtMs, seg.endAtMs);
-    const busy = busyWindows(raw.samples, seg.startAtMs, [[0, dur]], [metrics.frames])[0];
+    // (start, end] like the frame series: a sample exactly at the start is the baseline of the
+    // first in-window delta, never part of it (the epsilon moves it just before the window)
+    const busy = busyWindows(raw.samples, seg.startAtMs + 1e-6, [[0, dur]], [metrics.frames])[0];
     const inWindow = gpuPrepEventsInWindow(events, seg.startAtMs, seg.endAtMs);
     out.segments[seg.name] = {
       startOffsetMs: seg.startOffsetMs,
       endOffsetMs: seg.endOffsetMs,
       ...metrics,
-      busyMs: busy.usable ? busy.totalMs : null,
+      busyMs: busy.usable && busy.samples > 0 ? busy.totalMs : null,
       busySamples: busy.samples,
       liveProgramEvents: inWindow.filter((e) => e.kind === 'live-program').length,
       liveProgramKeys: inWindow
         .filter((e) => e.kind === 'live-program')
-        .map((e) => String(e.key).replace(/s+/g, ' ').slice(0, 120)),
+        .map((e) => String(e.key).replace(/\s+/g, ' ').slice(0, 120)),
       arrivalEvents: inWindow.filter((e) => e.kind === 'arrival').length,
     };
   }
@@ -135,6 +152,12 @@ export function lookAroundInvalidReasons(look) {
     reasons.push('look-around-blocked');
   }
   if (!look.segments.walk) reasons.push('look-around-incomplete');
+  // a look-around that began before the anchor (under the curtain) or long after it is not the
+  // plan; a missing offset is never judged here (summarizeLookAround always sets it)
+  const start = look.startOffsetMs;
+  if (typeof start === 'number' && (start < 0 || start > LOOK_AROUND_MAX_START_MS)) {
+    reasons.push('look-around-outside-window');
+  }
   return reasons;
 }
 
@@ -218,6 +241,7 @@ export function summarizeArrivalRun(
       arrival,
       look,
       gpuPrep,
+      gpuPrepTruncation: gpuPrepTruncation(probe?.gpuPrep),
       noReveal: true,
       anchor: null,
       metrics: null,
@@ -248,6 +272,7 @@ export function summarizeArrivalRun(
         );
   const look = summarizeLookAround(raw, probe, anchorAtMs, lookAround === true);
   arrival.invalidReasons.push(...lookAroundInvalidReasons(look));
+  const gpuPrepNote = gpuPrepTruncation(probe?.gpuPrep);
   // the transfer window needs its own full quiet tail, or its settle would be a lie
   if (transferMetrics && transferMetrics.seriesEndMs < horizonMs + 3000) {
     arrival.invalidReasons.push('short-transfer-series');
@@ -262,6 +287,7 @@ export function summarizeArrivalRun(
     arrival,
     look,
     gpuPrep,
+    gpuPrepTruncation: gpuPrepNote,
     liveProgram: {
       observedWindow: liveIn(anchorAtMs, anchorAtMs + horizonMs),
       transferWindow: transferAtMs === null ? null : liveIn(transferAtMs, transferAtMs + horizonMs),
@@ -383,5 +409,7 @@ export function summarizeArrivalResult(runs) {
     observedAfterTransferMs: median(good.map((r) => r.arrival?.observedAfterTransferMs)),
     transferToSettledMs: median(good.map((r) => r.transferToSettledMs)),
     observedKinds: [...new Set(good.map((r) => r.arrival?.observedKind).filter(Boolean))],
+    // runs whose gpuPrep ring lost live-program events: their live-program counts are lower bounds
+    gpuPrepTruncatedRuns: good.filter((r) => r.gpuPrepTruncation?.truncated === true).length,
   };
 }

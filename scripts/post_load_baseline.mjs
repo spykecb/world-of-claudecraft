@@ -8,6 +8,8 @@
 //   node scripts/post_load_baseline.mjs --out-dir tmp/b --cells login,teleport+look@high:online
 //   node scripts/post_load_baseline.mjs --out-dir docs/perf/post-load --table   (print only)
 //
+// A cell id carries a non-default --profile (-cold) and --intro (-play), so a cold or intro-play
+// capture in the same --out-dir is its own cell, never resumed from or mixed with the warm one.
 // Flags: --mode online|offline (default online; a production bundle has no offline mode, offline
 // cells are dev smoke and need --allow-dev), --paths a,b (default all), --look both|on|off,
 // --tiers high,low, --cells <spec,spec> (path[+look][@tier][:mode], overrides the cross product),
@@ -64,6 +66,9 @@ export function planFromArgs(a) {
     look: a.look ?? 'both',
     tiers: list(a.tiers) ?? BASELINE_DEFAULT_TIERS,
     mode,
+    // the protocol is part of each cell id, so a cold capture never resumes as a warm one
+    profile: opts.profile,
+    intro: opts.intro,
   });
   return { cells, opts, dpr: Number(a.dpr ?? 1), mode };
 }
@@ -98,8 +103,8 @@ export async function main(argv = process.argv.slice(2)) {
         dpr,
         repeat: opts.repeat,
         warmup: opts.warmup,
-        profile: opts.profile,
-        intro: opts.intro,
+        profile: cell.profile ?? opts.profile,
+        intro: cell.intro ?? opts.intro,
         allowDev: opts.allowDev,
         launchOpts: { shotDir: null },
       });

@@ -14,12 +14,23 @@ export const BASELINE_DEFAULT_RUNS = 7;
 export const BASELINE_DEFAULT_WARMUP = 1;
 export const BASELINE_DEFAULT_TIERS = Object.freeze(['high', 'low']);
 export const BASELINE_MODES = Object.freeze(['offline', 'online']);
+/** The protocol knobs a cell carries (the post-load flags); the first of each is the default. */
+export const BASELINE_PROFILES = Object.freeze(['warm', 'cold']);
+export const BASELINE_INTROS = Object.freeze(['seen', 'play']);
 
 const slug = (s) => String(s).replace(/[^a-z0-9]+/gi, '_');
 
-/** `<mode>-<path>[-look]-<tier>`: the cell id and (plus .json) its file name. */
-export function cellId({ mode, path: arrivalPath, lookAround, tier }) {
-  return `${mode}-${arrivalPath}${lookAround ? '-look' : ''}-${slug(tier ?? 'auto')}`;
+/**
+ * `<mode>-<path>[-look]-<tier>[-cold][-play]`: the cell id and (plus .json) its file name. The
+ * protocol is part of the identity: a cold-profile or intro-play capture is a different
+ * measurement and must never be skipped as "already captured" by (or mixed into the summary
+ * with) the warm / seen default, whose ids stay unsuffixed.
+ */
+export function cellId({ mode, path: arrivalPath, lookAround, tier, profile, intro }) {
+  const proto =
+    (profile && profile !== BASELINE_PROFILES[0] ? `-${slug(profile)}` : '') +
+    (intro && intro !== BASELINE_INTROS[0] ? `-${slug(intro)}` : '');
+  return `${mode}-${arrivalPath}${lookAround ? '-look' : ''}-${slug(tier ?? 'auto')}${proto}`;
 }
 
 /**
@@ -43,6 +54,8 @@ export function parseCellSpec(text, defaults = {}) {
     path: p,
     lookAround: look === '+look',
     tier: tier ?? defaults.tier,
+    profile: defaults.profile ?? BASELINE_PROFILES[0],
+    intro: defaults.intro ?? BASELINE_INTROS[0],
   };
   if (!cell.tier) throw new Error(`bad cell "${text}": a tier is required (@tier or --tiers)`);
   return { ...cell, id: cellId(cell) };
@@ -51,7 +64,10 @@ export function parseCellSpec(text, defaults = {}) {
 /**
  * The cell list: explicit `cells` (specs, or objects) when given, else the cross product of
  * paths x look-around x tiers in one mode. `look` is 'both' (default), 'on' or 'off'. Order is
- * stable (path, then look-around off before on, then tier) and duplicates are dropped.
+ * stable (path, then look-around off before on, then tier) and duplicates are dropped. `profile`
+ * and `intro` are the protocol every cell carries (and its id, when not the default). An object
+ * cell is validated like a text one: an unknown path or mode throws, a missing mode, profile or
+ * intro takes the plan's.
  */
 export function expandCells({
   cells,
@@ -59,12 +75,30 @@ export function expandCells({
   look = 'both',
   tiers = BASELINE_DEFAULT_TIERS,
   mode = 'online',
+  profile = BASELINE_PROFILES[0],
+  intro = BASELINE_INTROS[0],
 } = {}) {
+  if (!BASELINE_PROFILES.includes(profile)) {
+    throw new Error(`--profile must be ${BASELINE_PROFILES.join('|')}, got ${profile}`);
+  }
+  if (!BASELINE_INTROS.includes(intro)) {
+    throw new Error(`--intro must be ${BASELINE_INTROS.join('|')}, got ${intro}`);
+  }
   let out;
   if (Array.isArray(cells) && cells.length > 0) {
-    out = cells.map((c) =>
-      typeof c === 'string' ? parseCellSpec(c, { mode, tier: tiers[0] }) : { ...c, id: cellId(c) },
-    );
+    out = cells.map((c) => {
+      if (typeof c === 'string') return parseCellSpec(c, { mode, tier: tiers[0], profile, intro });
+      const cell = { mode, profile, intro, ...c };
+      if (!ARRIVAL_PATHS.includes(cell.path)) {
+        throw new Error(
+          `bad cell: unknown path "${cell.path}", expected ${ARRIVAL_PATHS.join('|')}`,
+        );
+      }
+      if (!BASELINE_MODES.includes(cell.mode)) {
+        throw new Error(`bad cell: mode must be ${BASELINE_MODES.join('|')}, got ${cell.mode}`);
+      }
+      return { ...cell, id: cellId(cell) };
+    });
   } else {
     if (!['both', 'on', 'off'].includes(look))
       throw new Error(`--look must be both|on|off, got ${look}`);
@@ -76,7 +110,7 @@ export function expandCells({
       if (!ARRIVAL_PATHS.includes(p)) throw new Error(`unknown path "${p}"`);
       for (const lookAround of looks) {
         for (const tier of tiers) {
-          const cell = { mode, path: p, lookAround, tier };
+          const cell = { mode, path: p, lookAround, tier, profile, intro };
           out.push({ ...cell, id: cellId(cell) });
         }
       }
@@ -156,6 +190,8 @@ export function buildBaselineSummary({ method, cells }) {
       path: cell.path,
       lookAround: cell.lookAround,
       tier: cell.tier,
+      cellProfile: cell.profile ?? null,
+      intro: cell.intro ?? null,
       file,
       label: result?.label ?? null,
       buildKind: result?.metadata?.buildKind ?? null,
@@ -169,21 +205,27 @@ const n0 = (x) =>
   x === null || x === undefined || !Number.isFinite(x) ? '-' : String(Math.round(x));
 const n1 = (x) => (x === null || x === undefined || !Number.isFinite(x) ? '-' : x.toFixed(1));
 
+/** ` [min / median / max (IQR q)]` when the spread has values, else nothing. */
+const withSpread = (spread, digits = 0) => (spread?.n ? ` [${formatSpread(spread, digits)}]` : '');
+
 /**
  * The markdown table of the baseline. One row per cell: valid/runs, the primary statistic
  * (median >50 ms count in (0, 10 s] with min-max and IQR), the censored settle median with
  * settledRuns/N, the guards (cover-to-settled, curtain-up, reveal frame) and the
- * transfer-anchored >50 count. A censored settle prints "unsettled". No em dashes, no emojis.
+ * transfer-anchored >50 count. The frozen statistic is min, max and IQR always, so settle,
+ * cover-to-settled, curtain-up and reveal-frame each carry their `[min / median / max (IQR)]`
+ * (the settle one over the settled runs only). A censored settle prints "unsettled". No em
+ * dashes, no emojis.
  */
 export function baselineTable(summary) {
   const head = [
     'cell',
     'valid/runs',
     '>50ms median (min-max, IQR)',
-    'settle ms median (settled/N)',
-    'cover-to-settled ms',
-    'curtain-up ms',
-    'reveal-frame ms',
+    'settle ms median (settled/N) [min / median / max (IQR)]',
+    'cover-to-settled ms [min / median / max (IQR)]',
+    'curtain-up ms [min / median / max (IQR)]',
+    'reveal-frame ms [min / median / max (IQR)]',
     'transfer >50ms',
     'live-program',
   ];
@@ -193,20 +235,21 @@ export function baselineTable(summary) {
     const over50 = spread?.n
       ? `${n1(k.over50)} (${n0(spread.min)}-${n0(spread.max)}, IQR ${n1(spread.iqr)})`
       : '-';
-    const settle = k.settleCensored
-      ? `unsettled (${k.settledRuns}/${k.validRuns})`
-      : `${n0(k.settleMs)} (${k.settledRuns}/${k.validRuns})`;
+    const settle =
+      (k.settleCensored
+        ? `unsettled (${k.settledRuns}/${k.validRuns})`
+        : `${n0(k.settleMs)} (${k.settledRuns}/${k.validRuns})`) + withSpread(k.settleSpread);
     const cover = k.coverToSettledCensored
       ? 'unsettled'
-      : `${n0(k.coverToSettledMs)}${k.coverToSettledSpread?.n ? ` [${formatSpread(k.coverToSettledSpread)}]` : ''}`;
+      : `${n0(k.coverToSettledMs)}${withSpread(k.coverToSettledSpread)}`;
     return [
       c.id,
       `${k.validRuns}/${k.runs}`,
       over50,
       settle,
       cover,
-      n0(k.curtainUpMs),
-      n1(k.revealFrameMs),
+      `${n0(k.curtainUpMs)}${withSpread(k.curtainUpSpread)}`,
+      `${n1(k.revealFrameMs)}${withSpread(k.revealFrameSpread, 1)}`,
       k.transfer ? n1(k.transfer.over50) : '-',
       k.liveProgram ? n1(k.liveProgram.observedWindow) : '-',
     ];

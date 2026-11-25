@@ -128,6 +128,57 @@ describe('anchors per arrival', () => {
     expect(run.valid).toBe(true);
   });
 
+  it('a curtain teleport counts the wait from the cover-up and from the mark, each plus the settle', () => {
+    // one 120 ms hitch ending at 9120: settle = 9120 - 8000 (the reveal)
+    const run = summarizeArrivalRun(
+      rawOf({ transitions: CURTAIN, gaps: [[9000, 9120]] }),
+      probeOf(),
+      { path: 'teleport' },
+    );
+    expect(run.metrics.settled).toBe(true);
+    expect(run.metrics.timeToSettleMs).toBe(1120);
+    // cover-up 5100 to reveal 8000 is 2900, plus the settle
+    expect(run.coverToSettledMs).toBe(4020);
+    // the mark 5000 to reveal 8000 is 3000, plus the settle
+    expect(run.transferToSettledMs).toBe(4120);
+  });
+
+  it('the page commits to its detection: a cover-up after detection plus grace never takes the anchor', () => {
+    const base = {
+      detections: [{ kind: 'delve-run', atMs: 5200 }],
+      before: at(-95, 505),
+      afterAnchor: at(9000, 9000, { delveRunKey: 'drowned_litany:normal:0' }),
+    };
+    const later = summarizeArrivalRun(
+      rawOf({
+        transitions: [
+          { atMs: 7000, event: 'cover-up' },
+          { atMs: 7200, event: 'reveal' },
+        ],
+      }),
+      probeOf(base),
+      { path: 'delve-enter' },
+    );
+    expect(later.anchor).toMatchObject({ kind: 'delve-run', revealAtMs: 5200 });
+    expect(later.arrival.coverUpAtMs).toBeNull();
+    expect(later.curtain.laterCoverUps).toBe(1);
+    // detection 5200 + grace 1500 = 6700: a cover-up exactly there is still the arrival's own
+    const edge = (coverAtMs) =>
+      summarizeArrivalRun(
+        rawOf({
+          transitions: [
+            { atMs: coverAtMs, event: 'cover-up' },
+            { atMs: 7200, event: 'reveal' },
+          ],
+        }),
+        probeOf(base),
+        { path: 'delve-enter' },
+      );
+    expect(edge(6700).anchor).toMatchObject({ kind: 'reveal', revealAtMs: 7200 });
+    expect(edge(6700).arrival.coverUpAtMs).toBe(6700);
+    expect(edge(6700.1).anchor).toMatchObject({ kind: 'delve-run', revealAtMs: 5200 });
+  });
+
   it('a cover-up AFTER the arrival anchor is a later cover-up and invalidates the run', () => {
     const run = summarizeArrivalRun(
       rawOf({ transitions: [...CURTAIN, { atMs: 12000, event: 'cover-up' }] }),
@@ -297,9 +348,9 @@ describe('look-around report', () => {
     expect(orbit).toMatchObject({ over50: 1, over100: 1, startOffsetMs: 0, endOffsetMs: 3000 });
     expect(walk).toMatchObject({ over50: 0, startOffsetMs: 3000, endOffsetMs: 11600 });
     expect(lookAround.over50).toBe(1);
-    // closed at both ends: an event exactly at the orbit end belongs to BOTH adjacent segments
+    // (start, end] like the frame series: an event exactly at the orbit end is the ORBIT's only
     expect(orbit.liveProgramEvents).toBe(2); // in-orbit, edge (11000 = orbit end)
-    expect(walk.liveProgramEvents).toBe(2); // edge, in-walk (25000 is past the walk end)
+    expect(walk.liveProgramEvents).toBe(1); // in-walk (25000 is past the walk end)
     expect(run.look.walk).toMatchObject({ distanceYd: 60.2, finished: true, short: false });
     expect(run.liveProgram.total).toBe(4);
     expect(run.liveProgram.observedWindow).toBe(3); // 'after' (25000) is past the 10 s horizon
@@ -315,6 +366,90 @@ describe('look-around report', () => {
     expect(mk(47.9).look.walk.short).toBe(true);
     expect(mk(48).look.walk.short).toBe(false);
     expect(complete(mk(10)).valid).toBe(true);
+  });
+
+  it('collapses whitespace in a live-program key (a double space becomes one)', () => {
+    const run = summarizeArrivalRun(
+      rawOf({ transitions: CURTAIN }),
+      probeOf({ look, gpuPrep: gp([ev('skinned  shadow', 9500)]) }),
+      { path: 'teleport', lookAround: true },
+    );
+    expect(run.look.segments.orbit.liveProgramKeys).toEqual(['skinned shadow']);
+  });
+
+  it('cuts the live-program windows like the frame series: (start, end], not closed', () => {
+    const times = [5000, 5000.1, 8000, 8000.1, 15000, 18000, 18000.1];
+    const run = summarizeArrivalRun(
+      rawOf({ transitions: CURTAIN }),
+      probeOf({ gpuPrep: gp(times.map((t) => ev(`k${t}`, t))) }),
+      { path: 'teleport' },
+    );
+    // observed (8000, 18000]: 8000.1, 15000, 18000
+    expect(run.liveProgram.observedWindow).toBe(3);
+    // transfer (5000, 15000]: 5000.1, 8000, 8000.1, 15000
+    expect(run.liveProgram.transferWindow).toBe(4);
+    expect(run.liveProgram.total).toBe(7);
+  });
+
+  it('segment busy ms starts from the sample at or before the segment start, null with no sample', () => {
+    const sample = (atMs, count) => ({
+      atMs,
+      mainMs: { renderer: { count, avg: 1 }, hud: { count: 0, avg: 0 } },
+    });
+    const run = summarizeArrivalRun(
+      {
+        ...rawOf({ transitions: CURTAIN }),
+        // 7000 before the orbit, 8000 exactly at its start (a baseline, not in the window)
+        samples: [sample(7000, 100), sample(8000, 150), sample(9000, 200), sample(10000, 250)],
+      },
+      probeOf({ look }),
+      { path: 'teleport', lookAround: true },
+    );
+    const { orbit, walk, lookAround } = run.look.segments;
+    // (200 - 150) + (250 - 200), never the first in-window sample against zero
+    expect(orbit.busyMs).toBe(100);
+    expect(orbit.busySamples).toBe(2);
+    expect(lookAround.busyMs).toBe(100);
+    // no sample inside (11000, 19600]: no reading, not zero
+    expect(walk.busyMs).toBeNull();
+    expect(walk.busySamples).toBe(0);
+  });
+
+  it('reports the gpuPrep ring truncation without invalidating the run', () => {
+    const read = (label, atMs, liveProgram, events, extra = {}) => ({
+      label,
+      atMs,
+      ok: true,
+      liveProgram,
+      arrival: 0,
+      events,
+      costMs: 1,
+      total: 9,
+      dropped: 0,
+      ...extra,
+    });
+    const mk = (end) =>
+      summarizeArrivalRun(
+        rawOf({ transitions: CURTAIN }),
+        probeOf({
+          gpuPrep: [read('before', 4000, 2, [ev('a', 900), ev('b', 950)]), end],
+        }),
+        { path: 'teleport' },
+      );
+    // the counter rose by 3 but only c and d are in the ring: one event fell out
+    const lost = mk(
+      read('end', 30000, 5, [ev('b', 950), ev('c', 6000), ev('d', 7000)], { dropped: 41 }),
+    );
+    expect(lost.gpuPrepTruncation).toEqual({
+      truncated: true,
+      missedLiveProgramEvents: 1,
+      ringDropped: 41,
+      reads: 2,
+    });
+    expect(lost.valid).toBe(true);
+    expect(lost.gpuPrep.at(-1)).toMatchObject({ total: 9, dropped: 41 });
+    const whole = mk(read('end', 30000, 4, [ev('b', 950), ev('c', 6000), ev('d', 7000)]));
+    expect(whole.gpuPrepTruncation).toMatchObject({ truncated: false, missedLiveProgramEvents: 0 });
   });
 
   it('names a look-around that did not run, was blocked or did not finish', () => {
@@ -333,6 +468,44 @@ describe('look-around report', () => {
     expect(
       lookAroundInvalidReasons({ enabled: true, started: true, segments: { orbit: {} } }),
     ).toEqual(['look-around-incomplete']);
+    // every arm of the blocked reason, and a start with no orbit segment
+    const ran = { enabled: true, started: true, segments: { orbit: {}, walk: {} } };
+    expect(
+      lookAroundInvalidReasons({ ...ran, blockers: { suspended: false, modal: true } }),
+    ).toEqual(['look-around-blocked']);
+    expect(lookAroundInvalidReasons({ ...ran, moveError: 'setTouchMove threw' })).toEqual([
+      'look-around-blocked',
+    ]);
+    expect(
+      lookAroundInvalidReasons({ ...ran, blockers: { suspended: false, modal: false } }),
+    ).toEqual([]);
+    expect(
+      lookAroundInvalidReasons({ enabled: true, started: true, segments: { walk: {} } }),
+    ).toEqual(['look-around-not-run']);
+    expect(lookAroundInvalidReasons({ enabled: true, started: true })).toEqual([
+      'look-around-not-run',
+    ]);
+    expect(
+      lookAroundInvalidReasons({
+        enabled: true,
+        started: true,
+        segments: { orbit: {} },
+        blockers: { suspended: true, modal: false },
+      }),
+    ).toEqual(['look-around-blocked', 'look-around-incomplete']);
+    // the look-around must start inside [0, 10000] ms of the anchor, both bounds inclusive
+    const at = (startOffsetMs) => lookAroundInvalidReasons({ ...ran, startOffsetMs });
+    expect(at(0)).toEqual([]);
+    expect(at(10000)).toEqual([]);
+    expect(at(-0.1)).toEqual(['look-around-outside-window']);
+    expect(at(10000.1)).toEqual(['look-around-outside-window']);
+    const early = summarizeArrivalRun(
+      rawOf({ transitions: CURTAIN }),
+      probeOf({ look: { ...look, startAtMs: 7000 } }),
+      { path: 'teleport', lookAround: true },
+    );
+    expect(early.look.startOffsetMs).toBe(-1000);
+    expect(early.invalidReasons).toEqual(['look-around-outside-window']);
     const none = summarizeArrivalRun(rawOf({ transitions: CURTAIN }), probeOf({ look: null }), {
       path: 'teleport',
       lookAround: true,
@@ -552,14 +725,15 @@ describe('formatArrivalResult', () => {
       runIndex: i,
     }));
     const summary = summarizeArrivalResult(runs);
-    const text = formatArrivalResult({
+    const result = {
       label: 'arrival-teleport-offline-look',
       path: 'teleport',
       lookAround: true,
       metadata: { vsync: 'off', frameRateLimit: 'off' },
       runs: applyComparability(runs),
       summary,
-    });
+    };
+    const text = formatArrivalResult(result);
     expect(text).toContain('path teleport  look-around on  anchors reveal');
     expect(text).toContain('min / median / max (IQR) over 3 valid runs');
     expect(text).toContain('transfer-anchored window');
@@ -567,6 +741,16 @@ describe('formatArrivalResult', () => {
     expect(text).toContain('segment walk');
     expect(text).toContain('walked 60.0yd');
     expect(text).not.toMatch(/[\u2013\u2014]/);
+    // a ring that lost live-program events is marked (counts are lower bounds), never silent
+    expect(text).not.toContain('gpuPrep ring lost');
+    expect(summary.gpuPrepTruncatedRuns).toBe(0);
+    const lossy = formatArrivalResult({
+      ...result,
+      summary: { ...summary, gpuPrepTruncatedRuns: 2 },
+    });
+    expect(lossy).toContain(
+      'gpuPrep ring lost live-program events in 2 runs: live-program counts are lower bounds',
+    );
   });
 
   it('formatSpread handles empty and populated spreads', () => {

@@ -212,7 +212,6 @@ export function lookAroundPlan(opts = {}) {
     orbitMs: o.orbitMs,
     walkYd: o.walkYd,
     walkMaxMs: o.walkMaxMs,
-    orbitWindow: [0, o.orbitMs],
     // the nominal end; the real one is recorded (walkEndAtMs) when the walk finishes
     maxEndMs: o.orbitMs + o.walkMaxMs,
   };
@@ -296,7 +295,9 @@ export function windowMetrics(
 
 /**
  * The gpuPrep events that fall inside a window: kind is 'live-program' or 'arrival' (both are
- * shipped), atMs on the page performance.now clock, the window closed at both ends. Events from
+ * shipped), atMs on the page performance.now clock, the window (start, end] (exclusive start,
+ * inclusive end: the boundary rule of the frame series, so an event on the shared edge of two
+ * adjacent windows belongs to exactly one of them). Events from
  * several snapshots may overlap (the ring is bounded, the page reads it at boundaries), so the
  * union is deduplicated on kind + key + atMs.
  */
@@ -310,13 +311,50 @@ export function gpuPrepEventsInWindow(
   const out = [];
   for (const ev of events ?? []) {
     if (!ev || !kinds.includes(ev.kind) || !Number.isFinite(ev.atMs)) continue;
-    if (ev.atMs < startAtMs || ev.atMs > endAtMs) continue;
+    if (!(ev.atMs > startAtMs) || ev.atMs > endAtMs) continue;
     const id = `${ev.kind}|${ev.key}|${ev.atMs}`;
     if (seen.has(id)) continue;
     seen.add(id);
     out.push(ev);
   }
   return out.sort((a, b) => a.atMs - b.atMs);
+}
+
+/**
+ * Did the bounded gpuPrep event ring lose live-program events between the page's reads? Each read
+ * is { ok, liveProgram (the lifetime counter), events, dropped }. For consecutive ok reads the
+ * counter's rise is how many live-program events happened between them; the events NEW in the
+ * later read (deduplicated on kind + key + atMs, like the union) are how many survived in the
+ * ring. A rise bigger than that is lost evidence: the run's live-program counts are then lower
+ * bounds. Informational, never a validity reason. ringDropped is the last read's total fallen out
+ * of the ring (every kind, so it alone proves nothing).
+ */
+export function gpuPrepTruncation(reads) {
+  const seen = new Set();
+  let prevCount = null;
+  let missed = 0;
+  let okReads = 0;
+  let ringDropped = null;
+  for (const read of reads ?? []) {
+    if (!read || read.ok !== true) continue;
+    okReads++;
+    let fresh = 0;
+    for (const ev of read.events ?? []) {
+      if (ev?.kind !== 'live-program' || !Number.isFinite(ev.atMs)) continue;
+      const id = `${ev.key}|${ev.atMs}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      fresh++;
+    }
+    if (Number.isFinite(read.liveProgram)) {
+      if (prevCount !== null && read.liveProgram - prevCount > fresh) {
+        missed += read.liveProgram - prevCount - fresh;
+      }
+      prevCount = read.liveProgram;
+    }
+    if (Number.isFinite(read.dropped)) ringDropped = read.dropped;
+  }
+  return { truncated: missed > 0, missedLiveProgramEvents: missed, ringDropped, reads: okReads };
 }
 
 /** The deduplicated union of the events of several gpuPrep snapshots (each { events: [...] }). */

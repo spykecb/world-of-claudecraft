@@ -27,7 +27,8 @@
 //          post-load; both the observed (curtain reveal or detected change) and the transfer
 //          (command) anchored windows are reported. Needs a LOCAL ALLOW_DEV_COMMANDS=1 server
 //          online, and --allow-dev against a vite dev server (smoke only).
-//          e.g. node scripts/profile.mjs arrival --path delve-enter --mode online --look-around //            --tier high --repeat 7 --out tmp/arrival.json
+//          e.g. node scripts/profile.mjs arrival --path delve-enter --mode online --look-around
+//            --tier high --repeat 7 --out tmp/arrival.json
 //          (matrix capture: node scripts/post_load_baseline.mjs)
 // Options:
 //   --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave   arrival only

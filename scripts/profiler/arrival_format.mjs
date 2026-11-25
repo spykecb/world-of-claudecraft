@@ -1,6 +1,6 @@
 // Console printer for an arrival result: the post-load lines (formatPostLoadResult) plus the
 // anchors, the min / median / max / IQR line per frozen statistic, the transfer-anchored window and
-// the look-around segments. Pure text from the result object (tests/arrival_format.test.mjs).
+// the look-around segments. Pure text from the result object (tests/arrival_summary.test.mjs).
 import { formatPostLoadResult } from './post_load_run.mjs';
 
 const fmt = (x, digits = 0) =>
@@ -33,6 +33,11 @@ export function formatArrivalResult(result) {
   lines.push(
     `${PAD}live-program events in the observed window: ${fmt(s.liveProgram?.observedWindow)} (run total ${fmt(s.liveProgram?.total)})`,
   );
+  if (s.gpuPrepTruncatedRuns > 0) {
+    lines.push(
+      `${PAD}gpuPrep ring lost live-program events in ${s.gpuPrepTruncatedRuns} runs: live-program counts are lower bounds`,
+    );
+  }
   for (const [name, seg] of Object.entries(s.segments ?? {})) {
     lines.push(
       `${PAD}segment ${name.padEnd(10)} >50ms ${fmt(seg.over50)} (${formatSpread(seg.over50Spread)})  >100ms ${fmt(seg.over100)}  max ${fmt(seg.maxFrameMs, 1)}ms  p99 ${fmt(seg.p99FrameMs, 1)}ms  fps ${fmt(seg.fps)}  busy ${fmt(seg.busyMs)}ms  longtasks ${fmt(seg.longTaskCount)}  live-program ${fmt(seg.liveProgramEvents)}${name === 'walk' ? `  walked ${fmt(seg.distanceYd, 1)}yd` : ''}`,

@@ -13,27 +13,49 @@
 //     a forward walk, with the gpuPrep live-program events read only at the segment boundaries.
 // Read-only apart from the movement intent, the camera yaw and the dev commands the step names.
 
+import {
+  ARRIVAL_CURTAIN_GRACE_MS,
+  ARRIVAL_JUMP_YD,
+  LOOK_AROUND_DEFAULTS,
+} from './arrival_core.mjs';
+
+/**
+ * The page's thresholds, assembled from the ONE source (arrival_core). The page function itself
+ * carries no literal defaults (it must stay self-contained); buildArrivalProbeExpression merges
+ * these under whatever options the caller passes and the page refuses an invalid value.
+ */
 export const ARRIVAL_PROBE_DEFAULTS = Object.freeze({
-  jumpYd: 30,
-  graceMs: 1500,
-  orbitMs: 3000,
-  walkYd: 60,
-  walkMaxMs: 12000,
+  jumpYd: ARRIVAL_JUMP_YD,
+  graceMs: ARRIVAL_CURTAIN_GRACE_MS,
+  orbitMs: LOOK_AROUND_DEFAULTS.orbitMs,
+  walkYd: LOOK_AROUND_DEFAULTS.walkYd,
+  walkMaxMs: LOOK_AROUND_DEFAULTS.walkMaxMs,
 });
 
 export function installArrivalProbe(options, chooseAnchor) {
   const g = globalThis;
   if (g.__wocArrival) return;
   const o = options && typeof options === 'object' ? options : {};
-  const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : d);
-  const jumpYd = num(o.jumpYd, 30);
-  const graceMs =
-    typeof o.graceMs === 'number' && Number.isFinite(o.graceMs) && o.graceMs >= 0
-      ? o.graceMs
-      : 1500;
-  const orbitMs = num(o.orbitMs, 3000);
-  const walkYd = num(o.walkYd, 60);
-  const walkMaxMs = num(o.walkMaxMs, 12000);
+  // every threshold arrives in the options (buildArrivalProbeExpression fills the shared
+  // defaults); an invalid one fails loudly rather than silently measuring with another value
+  const finite = (name) => {
+    const v = o[name];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new Error(`arrival probe: option ${name} must be a finite number, got ${String(v)}`);
+    }
+    return v;
+  };
+  const positive = (name) => {
+    const v = finite(name);
+    if (!(v > 0)) throw new Error(`arrival probe: option ${name} must be positive, got ${v}`);
+    return v;
+  };
+  const jumpYd = positive('jumpYd');
+  const graceMs = finite('graceMs');
+  if (graceMs < 0) throw new Error(`arrival probe: option graceMs must be >= 0, got ${graceMs}`);
+  const orbitMs = positive('orbitMs');
+  const walkYd = positive('walkYd');
+  const walkMaxMs = positive('walkMaxMs');
   const now = () => g.performance.now();
 
   const world = () => g.__game?.world ?? g.__game?.sim ?? null;
@@ -68,11 +90,22 @@ export function installArrivalProbe(options, chooseAnchor) {
   };
 
   // The gpuPrep escape ring, read ONLY at boundaries (perfStats is heavy): the live-program and
-  // arrival events with their own clock, plus the lifetime counters. The read cost is recorded.
+  // arrival events with their own clock, plus the lifetime counters and the ring's total and
+  // dropped. The ring holds 160 events, so a long gap between reads can lose events: the summary
+  // compares the counter's rise with the events seen. The read cost is recorded.
   const gpuReads = [];
   const readGpuPrep = (label) => {
     const t0 = now();
-    let rec = { label, atMs: t0, ok: false, liveProgram: null, arrival: null, events: [] };
+    let rec = {
+      label,
+      atMs: t0,
+      ok: false,
+      liveProgram: null,
+      arrival: null,
+      total: null,
+      dropped: null,
+      events: [],
+    };
     try {
       const gp = g.__game?.renderer?.perfStats?.()?.gpuPrep;
       const snap = gp?.events ?? gp ?? null;
@@ -95,6 +128,10 @@ export function installArrivalProbe(options, chooseAnchor) {
           ? snap.counts['live-program']
           : null,
         arrival: Number.isFinite(snap?.counts?.arrival) ? snap.counts.arrival : null,
+        // the ring's lifetime total and how many fell out of it: with the counters, what the
+        // summary needs to flag a read that lost live-program events (gpuPrepTruncation)
+        total: Number.isFinite(snap?.total) ? snap.total : null,
+        dropped: Number.isFinite(snap?.dropped) ? snap.dropped : null,
         events,
       };
     } catch {
@@ -266,22 +303,21 @@ export function installArrivalProbe(options, chooseAnchor) {
     st.frames++;
     const p = player();
     if (p && st.transferAtMs !== null) {
-      if (st.lastPos && Math.hypot(p.pos.x - st.lastPos.x, p.pos.z - st.lastPos.z) > jumpYd) {
+      if (st.lastPos && Math.hypot(p.pos.x - st.lastPos.x, p.pos.z - st.lastPos.z) >= jumpYd) {
         recordDetection('position-jump', t);
       }
       st.lastPos = { x: p.pos.x, z: p.pos.z };
-      // identity reads are not free offline (the getter builds a wire object): every 3rd frame
-      if (st.frames % 3 === 0) {
-        const key = delveKey();
-        if (key !== st.lastKey) {
-          recordDetection('delve-run', t);
-          st.lastKey = key;
-        }
-        const seq = Number.isFinite(p.dungeonEntrySeq) ? p.dungeonEntrySeq : null;
-        if (seq !== st.lastSeq) {
-          if (st.lastSeq !== null || seq !== null) recordDetection('dungeon-entry-seq', t);
-          st.lastSeq = seq;
-        }
+      // the identity reads are cheap property reads and run EVERY frame: a throttled read
+      // could stamp a change up to two frames late, shifting the anchor of a curtain-less arrival
+      const key = delveKey();
+      if (key !== st.lastKey) {
+        recordDetection('delve-run', t);
+        st.lastKey = key;
+      }
+      const seq = Number.isFinite(p.dungeonEntrySeq) ? p.dungeonEntrySeq : null;
+      if (seq !== st.lastSeq) {
+        if (st.lastSeq !== null || seq !== null) recordDetection('dungeon-entry-seq', t);
+        st.lastSeq = seq;
       }
     }
     if (st.anchor?.state !== 'ready' && st.transferAtMs !== null) {
@@ -376,7 +412,8 @@ export function installArrivalProbe(options, chooseAnchor) {
 
 /** The expression `page.evaluate` runs to install the probe (the pure anchor rule rides along). */
 export function buildArrivalProbeExpression(options, chooseAnchor) {
-  return `(${installArrivalProbe.toString()})(${JSON.stringify(options ?? {})}, ${chooseAnchor.toString()});`;
+  const merged = { ...ARRIVAL_PROBE_DEFAULTS, ...(options ?? {}) };
+  return `(${installArrivalProbe.toString()})(${JSON.stringify(merged)}, ${chooseAnchor.toString()});`;
 }
 
 /**

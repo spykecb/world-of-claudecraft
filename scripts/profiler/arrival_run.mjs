@@ -209,7 +209,22 @@ export async function runArrivalOnce({
     };
 
     if (login) {
-      if (lookAround) await p.page.evaluate(() => window.__wocArrival.startLookNow());
+      // the look-around starts only after the load curtain has lifted: enter() can return before
+      // the reveal, and an orbit or walk under the curtain would be measured as covered frames
+      let lookStarted = false;
+      if (lookAround) {
+        try {
+          await p.page.waitForFunction(buildAnchorWaitExpression(0), {
+            timeout: timeoutMs,
+            polling: POST_LOAD_WAIT_POLL_MS,
+          });
+          await p.page.evaluate(() => window.__wocArrival.startLookNow());
+          lookStarted = true;
+        } catch (error) {
+          // never revealed: no look-around starts, and the run reads as no-reveal
+          if (error?.name !== 'TimeoutError') throw error;
+        }
+      }
       try {
         await p.page.waitForFunction(buildAnchorWaitExpression(horizonMs + marginMs), {
           timeout: timeoutMs,
@@ -218,7 +233,7 @@ export async function runArrivalOnce({
       } catch (error) {
         if (error?.name !== 'TimeoutError') throw error;
       }
-      if (lookAround) {
+      if (lookStarted) {
         await waitDone({ checkAnchor: false, lookAround: true, marginMs }, timeoutMs);
       }
     } else {
