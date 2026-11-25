@@ -9,7 +9,10 @@ Deliverables:
    `origin/perf/combined-governor-deferred`), and resolve any conflicts.
 2. A pure post-load metrics module (for example `scripts/profiler/post_load_metrics.mjs`),
    unit-tested, that turns a raw rAF timestamp series plus a reveal anchor into:
-   - time-to-settle: the first instant after which 3 s pass with no frame over 50 ms;
+   - time-to-settle: the end of the LAST frame over 50 ms after the reveal, provided the
+     series then runs 3 s with no such frame (0 with no hitch at all; censored when a hitch
+     lands in the final 3 s). Corrected in Phase 1 QA: the first wording ("first instant
+     followed by 3 s quiet") scored a run 0 when its hitches came after a quiet first 3 s;
    - counts of frames over 50 ms and over 100 ms;
    - the max frame and p99;
    - uncapped FPS overall and for the 0-2 s, 2-5 s and 5-10 s windows after the reveal;

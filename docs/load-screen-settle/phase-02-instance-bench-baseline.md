@@ -27,7 +27,17 @@ Deliverables:
    - Scenarios: offline login, online login, blocking teleport, Litany enter, Litany leave,
      dungeon enter, dungeon leave, each with and without look-around.
    - Tiers: desktop High and Low presets; a phone or tablet if available (record the device).
-   - Runs: N >= 3 per cell, reporting the median.
+   - Build: a PRODUCTION bundle (`npx vite build` + `node scripts/build_media_manifest.mjs
+     emit` + `vite preview`), never the Vite dev server (smoke only, invalid without
+     `--allow-dev`). A production bundle has no offline mode (`isOfflineModeAvailable` is
+     DEV-only), so production cells are online; offline cells are dev smoke, labeled as such.
+   - Runs: one discarded warm-up, then N >= 7 valid runs per cell, `--profile warm` (one
+     persistent browser profile, like a returning player) as the primary cell and
+     `--profile cold` as a secondary cell, `--intro seen`, explicit `--tier`.
+   - Statistic frozen here: primary is the median >50 ms count in (0, 10 s] plus the censored
+     settle median with settledRuns/N; guards are coverToSettledMs, curtainUpMs and
+     revealFrameMs; always print min, max and IQR. An improvement needs the A/B medians to
+     separate beyond both IQRs (or a rank test on per-run >50 ms counts).
    - Output: `docs/perf/post-load/baseline.md` (a table plus the method, flags, machine and
      commit) and the raw JSON under `docs/perf/post-load/`.
 

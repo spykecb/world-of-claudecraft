@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 1 (foundation + bench): done, Phase 1 QA next (see progress.md).
+Phase 1 QA: PASS-WITH-FOLLOWUPS (2026-11-25). Next: Phase 2 (instance bench + baseline on a production bundle; see progress.md deferrals).
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -120,6 +120,15 @@ Phase 1 (foundation + bench): done, Phase 1 QA next (see progress.md).
   governor.
 
 ## Known gotchas
+- Production bundles have no offline mode (`src/game/offline_mode_gate.ts`), so every
+  admissible capture is online against a local `ALLOW_DEV_COMMANDS=1` server.
+- The cold-profile curtain is about 40 s even on a production bundle (Phase 1 QA, 39 to 42 s
+  from Enter World to the fade): the client load pipeline plus a cold per-profile GPU program
+  cache, NOT the Vite dev server. Measure warm and cold profiles separately; the warm profile
+  is the returning-player case. The cold number is itself a finding worth attributing (via the
+  per-run `__loadProfile` summary).
+- A fresh level-1 character plays the 9 s spawn cinematic, which hides `#ui`. The bench seeds
+  it as seen before navigation (`--intro seen`); `--intro play` measures first spawn.
 - `window.__game` exists only AFTER the curtain fade, and `perf.reset()` runs then. The bench
   must install its collectors with `evaluateOnNewDocument` and anchor on the `#loading-screen`
   `fade` class transition.

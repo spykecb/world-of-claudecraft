@@ -3,8 +3,8 @@
 ## Status
 | Phase | Title | Status | Commit(s) | Notes |
 |---|---|---|---|---|
-| 1 | Foundation + post-curtain bench | DONE, QA pending | cherry-picks `e4dbe61710` `8760c0aa18` `f646386cfc` `d33129a42d`; bench `d8b12259fb`; tests `c85f343ec8` | offline + online runs done, first numbers and deferrals in the notes below |
-| 1 QA | | NOT STARTED | | |
+| 1 | Foundation + post-curtain bench | DONE | cherry-picks `e4dbe61710` `8760c0aa18` `f646386cfc` `d33129a42d`; bench `d8b12259fb`; tests `c85f343ec8` | offline + online runs done, first numbers and deferrals in the notes below |
+| 1 QA | | PASS-WITH-FOLLOWUPS | `e7b6aa4466` `697aba289d` `cee5ce9415` `b5b66a47b0` | settle redefined; protocol hardened; production evidence and deferrals in the notes |
 | 2 | Instance + look-around bench, baseline | NOT STARTED | | |
 | 2 QA | | NOT STARTED | | |
 | 3 | Readiness signals | NOT STARTED | | |
@@ -148,3 +148,88 @@ Deferred (Phase 1 QA or Phase 2):
 - The online `settle` can be null when a hitch lands in the last 3 s of the 13 s series; lengthen
   the margin if that proves common.
 - `terrain_streaming.test.ts` needs more than its 20 s default timeout when the box is loaded.
+
+### Phase 1 QA (2026-11-25): PASS-WITH-FOLLOWUPS
+Audits run on `b9889d64e5..b3290efd66`: a correctness and dead-code pass, `test-coverage-auditor`,
+`render-performance-reviewer` (evidence quality), plus two production-build runs and one real install.
+
+**Found and fixed** (commits `e7b6aa4466`, `697aba289d`, `cee5ce9415`, `b5b66a47b0`):
+- **Settle definition was wrong** (planning error, corrected in phase-01). The old rule ("the first
+  instant followed by 3 s quiet") scored a run 0 when its hitches came after a quiet first 3 s. A
+  production run did exactly that, with a 355 ms frame at about 6 s. Settle is now the end of the
+  LAST hitch, provided the series then runs 3 s quiet: 0 when there is no hitch at all, censored
+  otherwise.
+- **Censored median.** An unsettled run now ranks as +Infinity instead of dropping out (the old
+  median ignored the worst runs). The summary always prints `settledRuns/validRuns`.
+- **Busy windows.** A truncated busy window (`usable === false`) is now excluded from the median.
+  Busy is also reported per covered second and per frame.
+- **Harness work inside the window.** `Profiler.enter({ postEntry: false })` returns right after the
+  500 ms-polled boot wait. The post-entry sleep, clicks, `__prof` evaluate, position read and
+  invulnerability (offline hp accessor, online dev command) no longer run in the measured seconds.
+  Correction to the Phase 1 notes: no late `__prof` rAF loop ever ran in post-load; it was only a
+  script evaluation.
+- **Spawn cinematic.** A fresh level-1 character played the 9 s intro: offline skipped it by Escape
+  about 0.5 s after reveal, while online played it fully, so the two modes measured different
+  scenes. A pre-navigation seed now marks it as seen (`--intro seen`, the default; `--intro play`
+  measures first spawn), and every run records `introPlayed` plus an `intro-mismatch` reason.
+- **Warm profile, online.** The reused profile kept the previous run's `woc_session`, so each new
+  character was created under the old account and never entered. The seed now forgets it once per
+  tab. Verified live: 3 fresh accounts, each with `last_login` set.
+- **Protocol.**
+  - `--warmup N` (default 1, required for `--profile warm`), `--profile warm|cold` (default warm),
+    `--allow-dev`, `--tier` recorded as explicit or not.
+  - Per run: a try/catch, so one failure no longer discards the set (`error` reason); `runIndex`;
+    `cacheState`; per-run comparability against the first valid run (`not-comparable`).
+  - Fail closed online unless `/api/status` through the page proxy reports the local profiler
+    capability (the proxy could otherwise point at production).
+- **New validity reasons:** `vite-dev-build`, `short-series`, `long-tasks-dropped`,
+  `fps-cap-unknown`, `possibly-vsynced`.
+- **New per-run fields:** `revealFrameMs`, `coverToSettledMs`, `fadeEndMs`, sampler cost per
+  window, the hitch list, a compact `__loadProfile` summary, and the bundle `entryScript`/
+  `entryHash` (it now matches the production `main-<hash>.js`).
+- **Collector.** The sampler cadence is 500 ms, and each call is logged. Attaching mid-fade no
+  longer records a spurious reveal.
+- **Test gaps closed:** auditor items B1, S1 to S8, S10 and N1 to N4, N6. Terrain S6: super-chunk
+  merges are pinned under a player focus move, and the first terrain test has a 60 s timeout.
+
+**Production-build evidence** (online only: a production bundle has no offline mode, see state.md).
+Edge 158, RTX 3070, vsync and frame limit off, `--intro seen --tier high`:
+
+| Cell | runs | curtainUp | settle (settled/valid) | >50 | >100 | max |
+|---|---|---|---|---|---|---|
+| cold profile | 2 | 34.5 to 34.9 s | censored (1/2) | 19 | 3.5 | 298 ms |
+| warm profile, after the fix | warm-up + 2 | 26.3 / 27.8 s | censored (1/2) | 20 | 3 | 315 ms |
+
+- **The roughly 40 s curtain is NOT a dev-server artifact.** It is 35 s cold and about 27 s warm on
+  a production bundle. Most of the warm saving is `first-frame-wait`; the renderer constructor
+  (about 7.8 s), zone prepare (about 4.2 s) and the initial prewarm (about 7.5 s) are unchanged.
+  Phase 2 should attribute this from the per-run `__loadProfile`.
+- **Post-reveal pattern:** a dense band of 50 to 300 ms frames in the first 0 to 2.7 s, then a
+  steady 60 to 90 ms hitch every 0.5 to 2.5 s through about 10.5 s. Settle is censored about half
+  the time at the 13 s series end.
+
+**Real install:** `pnpm install --frozen-lockfile` into a throwaway worktree (`../woc-lss-install`)
+took 37 min, exit 0 (not hours). On it at `cee5ce9415`, `tsc` is clean and 513 of 514 Phase 1
+tests pass. The one failure is the base's `renderer.ts` monolith ceiling, which predates Phase 1.
+The copied `node_modules` hoists a different `glob` (14.0.3 vs the lockfile's 7.2.3), so gate on a
+real install, not the copy.
+
+**Deferred to Phase 2:**
+- Freeze the statistic at N >= 7 after one warm-up, on a production bundle (phase-02 updated).
+- Consider a longer series (the horizon plus a longer quiet margin), since settle is censored
+  about half the time with the 13 s series.
+- A returning-character cell: reuse one account and character across runs, so the
+  new-character tutorial path is not the only one measured.
+- `post-load-compare` with a rank test.
+- On the error path, keep the raw page state.
+- Restart or reset the server per batch.
+
+**Game bug found (outside this packet; needs its own test-first fix and issue):** the first-landing
+camera fall (`src/game/arrival_cinematic.ts`) cancels itself on its second frame for every new
+character. The fall writes `camDist = 55`. `tickCameraZoomCeiling` (`src/game/camera_zoom_wiring.ts`)
+then clamps it to `BASE_ZOOM_MAX` 22 in the same frame, and on the next frame `main.ts` reads
+22 != 55 as a user zoom and cancels. New players are left at a steep 22 yd overhead framing, and
+the bench's 10 s window is measured from that camera.
+
+**Still red at the base:** `tests/monolith_budget.test.ts` (`renderer.ts` 12181 > 12176). It needs
+an extraction or a maintainer decision before the merge gate.
