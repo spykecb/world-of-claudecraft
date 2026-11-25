@@ -15,7 +15,7 @@
     "profile": "warm",
     "intro": "seen",
     "allowDev": false,
-    "tierExplicit": false
+    "tierExplicit": true
   },
   "results": [
     {
@@ -122,7 +122,22 @@
         "marginMs": 3000,
         "loginQuietMs": 13000,
         "setupQuietMs": 13000,
-        "playerLevel": 14
+        "playerLevel": 14,
+        "rederived": {
+          "at": "2026-11-25T20:56:57.112Z",
+          "rules": [
+            "straddler-counted-on-non-reveal-anchor",
+            "visible-hitches",
+            "censored-transfer-to-settled",
+            "walk-blocked",
+            "dungeon-enter-proof-movement-only"
+          ],
+          "notRederived": [
+            "nearDungeonExit (not captured: dungeon-enter proofs read movement-only)",
+            "visibleMaxMs under 50 ms before a cover-up (sub-50 ms frames are not stored)",
+            "dirtyPaths (not captured: dirty included the capture out dir)"
+          ]
+        }
       },
       "runs": [
         {
@@ -252,9 +267,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100222
+              "movedYd": 100222,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -324,6 +342,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -436,7 +455,8 @@
               430,
               697
             ],
-            "hitches": []
+            "hitches": [],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1322,
@@ -572,8 +592,10 @@
             28.8
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -758,9 +780,17 @@
           "runIndex": 1,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 70.1,
+            "windows": [
+              [
+                84730.9,
+                94855.9
+              ]
+            ]
           }
         },
         {
@@ -890,9 +920,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100232.9
+              "movedYd": 100232.9,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -962,6 +995,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -1074,7 +1108,8 @@
               447,
               704
             ],
-            "hitches": []
+            "hitches": [],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1412,
@@ -1210,8 +1245,10 @@
             28.9
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -1394,9 +1431,17 @@
           "runIndex": 2,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 71,
+            "windows": [
+              [
+                84937.9,
+                95069.8
+              ]
+            ]
           }
         },
         {
@@ -1526,9 +1571,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100226.8
+              "movedYd": 100226.8,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -1598,6 +1646,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -1710,7 +1759,8 @@
               424,
               708
             ],
-            "hitches": []
+            "hitches": [],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1360,
@@ -1846,8 +1896,10 @@
             29.5
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -2030,9 +2082,17 @@
           "runIndex": 3,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 71.9,
+            "windows": [
+              [
+                84208.5,
+                94353.2
+              ]
+            ]
           }
         },
         {
@@ -2162,9 +2222,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100223.1
+              "movedYd": 100223.1,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -2234,6 +2297,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -2346,7 +2410,8 @@
               450,
               726
             ],
-            "hitches": []
+            "hitches": [],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1424,
@@ -2482,8 +2547,10 @@
             30
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -2668,9 +2735,17 @@
           "runIndex": 4,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 71.1,
+            "windows": [
+              [
+                83587.3,
+                93717.3
+              ]
+            ]
           }
         },
         {
@@ -2800,9 +2875,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100222
+              "movedYd": 100222,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -2872,6 +2950,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -2984,7 +3063,8 @@
               449,
               719
             ],
-            "hitches": []
+            "hitches": [],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1418,
@@ -3120,8 +3200,10 @@
             29.1
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -3306,9 +3388,17 @@
           "runIndex": 5,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 56.1,
+            "windows": [
+              [
+                83800.4,
+                93891.4
+              ]
+            ]
           }
         },
         {
@@ -3438,9 +3528,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100232.9
+              "movedYd": 100232.9,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -3510,6 +3603,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -3602,11 +3696,11 @@
             "frames": 1386,
             "horizonMs": 10000,
             "seriesEndMs": 19879.1,
-            "timeToSettleMs": 0,
+            "timeToSettleMs": 0.5,
             "settled": true,
-            "over50": 0,
+            "over50": 1,
             "over100": 0,
-            "maxFrameMs": 34.2,
+            "maxFrameMs": 70,
             "p99FrameMs": 23.8,
             "fpsOverall": 138.64,
             "fps0to2": 112.03,
@@ -3622,7 +3716,14 @@
               451,
               711
             ],
-            "hitches": []
+            "hitches": [
+              {
+                "atMs": 0.5,
+                "ms": 70
+              }
+            ],
+            "straddlerCounted": true,
+            "straddlerEndMs": 0.5
           },
           "transferMetrics": {
             "frames": 1380,
@@ -3749,8 +3850,8 @@
               "perFrameMs": 5.41
             }
           ],
-          "coverToSettledMs": 135.1,
-          "transferToSettledMs": 135.1,
+          "coverToSettledMs": 135.6,
+          "transferToSettledMs": 135.6,
           "fadeEndMs": null,
           "samplerWindowsMs": [
             9.1,
@@ -3758,8 +3859,10 @@
             29.6
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -3944,9 +4047,17 @@
           "runIndex": 6,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 70,
+            "windows": [
+              [
+                84194.9,
+                94330
+              ]
+            ]
           }
         },
         {
@@ -4076,9 +4187,12 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 100226.8
+              "movedYd": 100226.8,
+              "proof": null
             },
-            "invalidReasons": []
+            "invalidReasons": [
+              "walk-blocked"
+            ]
           },
           "look": {
             "enabled": true,
@@ -4148,6 +4262,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": 80,
                 "z": 86
@@ -4260,7 +4375,8 @@
               460,
               705
             ],
-            "hitches": []
+            "hitches": [],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1409,
@@ -4396,8 +4512,10 @@
             30.6
           ],
           "introPlayed": null,
-          "valid": true,
-          "invalidReasons": [],
+          "valid": false,
+          "invalidReasons": [
+            "walk-blocked"
+          ],
           "input": {
             "phoneTouch": false,
             "pointerCoarse": false,
@@ -4582,9 +4700,17 @@
           "runIndex": 7,
           "warmup": false,
           "cacheState": "warm",
-          "comparability": {
-            "referenceRunIndex": 1,
-            "differs": []
+          "comparability": null,
+          "visible": {
+            "over50": 1,
+            "over100": 0,
+            "maxMs": 73,
+            "windows": [
+              [
+                83541.6,
+                93654.7
+              ]
+            ]
           }
         }
       ],
@@ -5222,120 +5348,100 @@
           "cacheState": "cold"
         }
       ],
-      "median": {
-        "frames": 1416,
-        "horizonMs": 10000,
-        "seriesEndMs": 19882.2,
-        "timeToSettleMs": 0,
-        "over50": 0,
-        "over100": 0,
-        "maxFrameMs": 33.7,
-        "p99FrameMs": 22.3,
-        "fpsOverall": 141.67,
-        "fps0to2": 125.66,
-        "fps2to5": 149.76,
-        "fps5to10": 141.61,
-        "longTaskCount": 0,
-        "longTaskTotalMs": 0,
-        "revealFrameMs": 17.8,
-        "medianFrameMs": 6.5,
-        "iqrFrameMs": 1.1
-      },
+      "median": null,
       "summary": {
         "runs": 7,
-        "validRuns": 7,
+        "validRuns": 0,
         "noRevealRuns": 0,
-        "invalidRuns": 0,
+        "invalidRuns": 7,
         "errorRuns": 0,
-        "settledRuns": 7,
-        "settleMs": 0,
+        "settledRuns": 0,
+        "settleMs": null,
         "settleCensored": false,
-        "over50": 0,
-        "over100": 0,
-        "maxFrameMs": 33.7,
-        "p99FrameMs": 22.3,
-        "fpsOverall": 141.67,
-        "fps0to2": 125.66,
-        "fps2to5": 149.76,
-        "fps5to10": 141.61,
-        "longTasks": 0,
-        "revealFrameMs": 17.8,
+        "over50": null,
+        "over100": null,
+        "maxFrameMs": null,
+        "p99FrameMs": null,
+        "fpsOverall": null,
+        "fps0to2": null,
+        "fps2to5": null,
+        "fps5to10": null,
+        "longTasks": null,
+        "revealFrameMs": null,
         "curtainUpMs": null,
-        "coverToSettledMs": 130,
+        "coverToSettledMs": null,
         "coverToSettledCensored": false,
         "fadeEndMs": null,
         "busyMs": [
-          1216.06,
-          2301.88,
-          3863.1
+          null,
+          null,
+          null
         ],
         "busyPerSecondMs": [
-          596.9,
-          767.31,
-          772.28
+          null,
+          null,
+          null
         ],
         "busyPerFrameMs": [
-          5.331,
-          5.13,
-          5.477
+          null,
+          null,
+          null
         ],
         "samplerMs": [
-          8.8,
-          13.8,
-          29.5
+          null,
+          null,
+          null
         ],
         "introPlayedRuns": 0,
-        "cacheStates": {
-          "warm": 7
-        },
+        "cacheStates": {},
         "gameOffsetMs": null,
         "path": "dungeon-leave",
         "spread": {
           "over50": {
-            "n": 7,
-            "min": 0,
-            "q1": 0,
-            "median": 0,
-            "q3": 0,
-            "max": 0,
-            "iqr": 0
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "over100": {
-            "n": 7,
-            "min": 0,
-            "q1": 0,
-            "median": 0,
-            "q3": 0,
-            "max": 0,
-            "iqr": 0
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "maxFrameMs": {
-            "n": 7,
-            "min": 33.3,
-            "q1": 33.5,
-            "median": 33.7,
-            "q3": 33.95,
-            "max": 34.2,
-            "iqr": 0.45000000000000284
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "settleMs": {
-            "n": 7,
-            "min": 0,
-            "q1": 0,
-            "median": 0,
-            "q3": 0,
-            "max": 0,
-            "iqr": 0
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "unsettledRuns": 0,
           "coverToSettledMs": {
-            "n": 7,
-            "min": 91,
-            "q1": 119.05,
-            "median": 130,
-            "q3": 133.5,
-            "max": 144.7,
-            "iqr": 14.450000000000003
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "curtainUpMs": {
             "n": 0,
@@ -5347,314 +5453,76 @@
             "iqr": null
           },
           "revealFrameMs": {
-            "n": 7,
-            "min": 4.2,
-            "q1": 16.549999999999997,
-            "median": 17.8,
-            "q3": 23.950000000000003,
-            "max": 70,
-            "iqr": 7.400000000000006
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "observedAfterTransferMs": {
-            "n": 7,
-            "min": 91,
-            "q1": 119.05,
-            "median": 130,
-            "q3": 133.5,
-            "max": 144.7,
-            "iqr": 14.450000000000003
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
           "transferToSettledMs": {
-            "n": 7,
-            "min": 91,
-            "q1": 119.05,
-            "median": 130,
-            "q3": 133.5,
-            "max": 144.7,
-            "iqr": 14.450000000000003
-          }
-        },
-        "transfer": {
-          "validRuns": 7,
-          "settledRuns": 7,
-          "settleMs": 124.8,
-          "settleCensored": false,
-          "over50": 1,
-          "over100": 0,
-          "maxFrameMs": 71,
-          "fpsOverall": 140.95,
-          "over50Spread": {
-            "n": 7,
-            "min": 1,
-            "q1": 1,
-            "median": 1,
-            "q3": 1,
-            "max": 1,
-            "iqr": 0
-          }
-        },
-        "segments": {
-          "orbit": {
-            "runs": 7,
-            "over50": 0,
-            "over50Spread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "over100": 0,
-            "over100Spread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "maxFrameMs": 23.8,
-            "maxFrameMsSpread": {
-              "n": 7,
-              "min": 21.9,
-              "q1": 23,
-              "median": 23.8,
-              "q3": 25.55,
-              "max": 29.2,
-              "iqr": 2.5500000000000007
-            },
-            "p99FrameMs": 10.4,
-            "p99FrameMsSpread": {
-              "n": 7,
-              "min": 9.3,
-              "q1": 9.95,
-              "median": 10.4,
-              "q3": 11.8,
-              "max": 14.2,
-              "iqr": 1.8500000000000014
-            },
-            "fps": 150.68,
-            "fpsSpread": {
-              "n": 7,
-              "min": 140.4,
-              "q1": 146.26999999999998,
-              "median": 150.68,
-              "q3": 151.13,
-              "max": 154.96,
-              "iqr": 4.860000000000014
-            },
-            "longTaskCount": 0,
-            "longTaskCountSpread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "busyMs": 2316.67,
-            "busyMsSpread": {
-              "n": 7,
-              "min": 2240.77,
-              "q1": 2304.5950000000003,
-              "median": 2316.67,
-              "q3": 2319.365,
-              "max": 2337.12,
-              "iqr": 14.769999999999527
-            },
-            "liveProgramEvents": 0,
-            "liveProgramEventsSpread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            }
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
-          "walk": {
-            "runs": 7,
-            "over50": 0,
-            "over50Spread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "over100": 0,
-            "over100Spread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "maxFrameMs": 25,
-            "maxFrameMsSpread": {
-              "n": 7,
-              "min": 22.7,
-              "q1": 24.8,
-              "median": 25,
-              "q3": 26.3,
-              "max": 32.5,
-              "iqr": 1.5
-            },
-            "p99FrameMs": 11.5,
-            "p99FrameMsSpread": {
-              "n": 7,
-              "min": 11.4,
-              "q1": 11.5,
-              "median": 11.5,
-              "q3": 11.85,
-              "max": 12.1,
-              "iqr": 0.34999999999999964
-            },
-            "fps": 148.07,
-            "fpsSpread": {
-              "n": 7,
-              "min": 144.33,
-              "q1": 147.24,
-              "median": 148.07,
-              "q3": 148.375,
-              "max": 149.06,
-              "iqr": 1.134999999999991
-            },
-            "longTaskCount": 0,
-            "longTaskCountSpread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "busyMs": 9348.92,
-            "busyMsSpread": {
-              "n": 7,
-              "min": 9280.14,
-              "q1": 9323.945,
-              "median": 9348.92,
-              "q3": 9353.295,
-              "max": 9362.1,
-              "iqr": 29.350000000000364
-            },
-            "liveProgramEvents": 0,
-            "liveProgramEventsSpread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "distanceYd": 25.1
+          "visibleOver50": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           },
-          "lookAround": {
-            "runs": 7,
-            "over50": 0,
-            "over50Spread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "over100": 0,
-            "over100Spread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "maxFrameMs": 26.3,
-            "maxFrameMsSpread": {
-              "n": 7,
-              "min": 24.8,
-              "q1": 25.05,
-              "median": 26.3,
-              "q3": 28.25,
-              "max": 32.5,
-              "iqr": 3.1999999999999993
-            },
-            "p99FrameMs": 11.6,
-            "p99FrameMsSpread": {
-              "n": 7,
-              "min": 11,
-              "q1": 11.3,
-              "median": 11.6,
-              "q3": 12,
-              "max": 12.1,
-              "iqr": 0.6999999999999993
-            },
-            "fps": 148.68,
-            "fpsSpread": {
-              "n": 7,
-              "min": 143.47,
-              "q1": 147.39499999999998,
-              "median": 148.68,
-              "q3": 148.91500000000002,
-              "max": 149.2,
-              "iqr": 1.5200000000000387
-            },
-            "longTaskCount": 0,
-            "longTaskCountSpread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            },
-            "busyMs": 11654.39,
-            "busyMsSpread": {
-              "n": 7,
-              "min": 11576.41,
-              "q1": 11609.880000000001,
-              "median": 11654.39,
-              "q3": 11669.17,
-              "max": 11699.22,
-              "iqr": 59.289999999999054
-            },
-            "liveProgramEvents": 0,
-            "liveProgramEventsSpread": {
-              "n": 7,
-              "min": 0,
-              "q1": 0,
-              "median": 0,
-              "q3": 0,
-              "max": 0,
-              "iqr": 0
-            }
+          "visibleOver100": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
+          },
+          "visibleMaxMs": {
+            "n": 0,
+            "min": null,
+            "q1": null,
+            "median": null,
+            "q3": null,
+            "max": null,
+            "iqr": null
           }
         },
+        "transfer": null,
+        "segments": {},
         "liveProgram": {
-          "observedWindow": 0,
-          "transferWindow": 0,
-          "total": 5
+          "observedWindow": null,
+          "transferWindow": null,
+          "total": null
         },
-        "observedAfterTransferMs": 130,
-        "transferToSettledMs": 130,
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "visibleOver50": null,
+        "visibleOver100": null,
+        "visibleMaxMs": null,
+        "observedKinds": [],
         "gpuPrepTruncatedRuns": 0
       }
     }

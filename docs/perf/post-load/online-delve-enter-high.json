@@ -15,7 +15,7 @@
     "profile": "warm",
     "intro": "seen",
     "allowDev": false,
-    "tierExplicit": false
+    "tierExplicit": true
   },
   "results": [
     {
@@ -116,7 +116,22 @@
         "marginMs": 3000,
         "loginQuietMs": 13000,
         "setupQuietMs": 13000,
-        "playerLevel": 14
+        "playerLevel": 14,
+        "rederived": {
+          "at": "2026-11-25T20:56:57.112Z",
+          "rules": [
+            "straddler-counted-on-non-reveal-anchor",
+            "visible-hitches",
+            "censored-transfer-to-settled",
+            "walk-blocked",
+            "dungeon-enter-proof-movement-only"
+          ],
+          "notRederived": [
+            "nearDungeonExit (not captured: dungeon-enter proofs read movement-only)",
+            "visibleMaxMs under 50 ms before a cover-up (sub-50 ms frames are not stored)",
+            "dirtyPaths (not captured: dirty included the capture out dir)"
+          ]
+        }
       },
       "runs": [
         {
@@ -241,7 +256,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104901.1
+              "movedYd": 104901.1,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -315,13 +331,15 @@
             "hitches": [
               {
                 "atMs": 53.2,
-                "ms": 53.2
+                "ms": 62.8
               },
               {
                 "atMs": 1867,
                 "ms": 406.7
               }
-            ]
+            ],
+            "straddlerCounted": true,
+            "straddlerEndMs": 53.2
           },
           "transferMetrics": {
             "frames": 1301,
@@ -652,6 +670,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 3,
+            "over100": 1,
+            "maxMs": 406.7,
+            "windows": [
+              [
+                71624,
+                81786.7
+              ]
+            ]
           }
         },
         {
@@ -776,7 +805,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104896.3
+              "movedYd": 104896.3,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -852,7 +882,8 @@
                 "atMs": 1928,
                 "ms": 441.4
               }
-            ]
+            ],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1250,
@@ -1179,6 +1210,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 2,
+            "over100": 1,
+            "maxMs": 441.4,
+            "windows": [
+              [
+                71313.2,
+                81456.8
+              ]
+            ]
           }
         },
         {
@@ -1303,7 +1345,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104895.1
+              "movedYd": 104895.1,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -1379,7 +1422,8 @@
                 "atMs": 1697.2,
                 "ms": 421.3
               }
-            ]
+            ],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1250,
@@ -1706,6 +1750,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 2,
+            "over100": 2,
+            "maxMs": 421.3,
+            "windows": [
+              [
+                70503,
+                80654.7
+              ]
+            ]
           }
         },
         {
@@ -1830,7 +1885,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104897.5
+              "movedYd": 104897.5,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -1906,7 +1962,8 @@
                 "atMs": 1724.2,
                 "ms": 426.9
               }
-            ]
+            ],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1227,
@@ -2233,6 +2290,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 2,
+            "over100": 1,
+            "maxMs": 426.9,
+            "windows": [
+              [
+                71051.8,
+                81179.4
+              ]
+            ]
           }
         },
         {
@@ -2357,7 +2425,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104903.6
+              "movedYd": 104903.6,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -2433,7 +2502,8 @@
                 "atMs": 1840.2,
                 "ms": 487.6
               }
-            ]
+            ],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1204,
@@ -2758,6 +2828,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 2,
+            "over100": 2,
+            "maxMs": 487.6,
+            "windows": [
+              [
+                70412.6,
+                80564.2
+              ]
+            ]
           }
         },
         {
@@ -2882,7 +2963,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104913.5
+              "movedYd": 104913.5,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -2935,8 +3017,8 @@
             "seriesEndMs": 13323.2,
             "timeToSettleMs": 2497.2,
             "settled": true,
-            "over50": 2,
-            "over100": 2,
+            "over50": 3,
+            "over100": 3,
             "maxFrameMs": 523.8,
             "p99FrameMs": 19.7,
             "fpsOverall": 128.38,
@@ -2955,6 +3037,10 @@
             ],
             "hitches": [
               {
+                "atMs": 1.5,
+                "ms": 146.6
+              },
+              {
                 "atMs": 2089,
                 "ms": 523.8
               },
@@ -2962,7 +3048,9 @@
                 "atMs": 2497.2,
                 "ms": 171.9
               }
-            ]
+            ],
+            "straddlerCounted": true,
+            "straddlerEndMs": 1.5
           },
           "transferMetrics": {
             "frames": 1256,
@@ -3293,6 +3381,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 3,
+            "over100": 3,
+            "maxMs": 523.8,
+            "windows": [
+              [
+                69946.6,
+                80157.3
+              ]
+            ]
           }
         },
         {
@@ -3417,7 +3516,8 @@
             "proof": {
               "ok": true,
               "reasons": [],
-              "movedYd": 104926.9
+              "movedYd": 104926.9,
+              "proof": null
             },
             "invalidReasons": []
           },
@@ -3493,7 +3593,8 @@
                 "atMs": 1774,
                 "ms": 422.7
               }
-            ]
+            ],
+            "straddlerCounted": true
           },
           "transferMetrics": {
             "frames": 1343,
@@ -3820,6 +3921,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 2,
+            "over100": 1,
+            "maxMs": 422.7,
+            "windows": [
+              [
+                70991.4,
+                81122.2
+              ]
+            ]
           }
         }
       ],
@@ -4377,7 +4489,8 @@
         "longTaskTotalMs": 421,
         "revealFrameMs": 31.2,
         "medianFrameMs": 6.6,
-        "iqrFrameMs": 1.7
+        "iqrFrameMs": 1.7,
+        "straddlerEndMs": 27.35
       },
       "summary": {
         "runs": 7,
@@ -4435,7 +4548,7 @@
             "q1": 1,
             "median": 1,
             "q3": 1.5,
-            "max": 2,
+            "max": 3,
             "iqr": 0.5
           },
           "over100": {
@@ -4444,7 +4557,7 @@
             "q1": 1,
             "median": 1,
             "q3": 1,
-            "max": 2,
+            "max": 3,
             "iqr": 0
           },
           "maxFrameMs": {
@@ -4510,6 +4623,33 @@
             "q3": 2050.65,
             "max": 2707.9,
             "iqr": 172.35000000000014
+          },
+          "visibleOver50": {
+            "n": 7,
+            "min": 2,
+            "q1": 2,
+            "median": 2,
+            "q3": 2.5,
+            "max": 3,
+            "iqr": 0.5
+          },
+          "visibleOver100": {
+            "n": 7,
+            "min": 1,
+            "q1": 1,
+            "median": 1,
+            "q3": 2,
+            "max": 3,
+            "iqr": 1
+          },
+          "visibleMaxMs": {
+            "n": 7,
+            "min": 406.7,
+            "q1": 422,
+            "median": 426.9,
+            "q3": 464.5,
+            "max": 523.8,
+            "iqr": 42.5
           }
         },
         "transfer": {
@@ -4539,6 +4679,12 @@
         },
         "observedAfterTransferMs": 151.6,
         "transferToSettledMs": 1991.8,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "visibleOver50": 2,
+        "visibleOver100": 1,
+        "visibleMaxMs": 426.9,
         "observedKinds": [
           "position-jump"
         ],

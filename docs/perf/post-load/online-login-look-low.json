@@ -15,7 +15,7 @@
     "profile": "warm",
     "intro": "seen",
     "allowDev": false,
-    "tierExplicit": false
+    "tierExplicit": true
   },
   "results": [
     {
@@ -122,7 +122,22 @@
         "marginMs": 3000,
         "loginQuietMs": null,
         "setupQuietMs": 13000,
-        "playerLevel": null
+        "playerLevel": null,
+        "rederived": {
+          "at": "2026-11-25T20:56:57.112Z",
+          "rules": [
+            "straddler-counted-on-non-reveal-anchor",
+            "visible-hitches",
+            "censored-transfer-to-settled",
+            "walk-blocked",
+            "dungeon-enter-proof-movement-only"
+          ],
+          "notRederived": [
+            "nearDungeonExit (not captured: dungeon-enter proofs read movement-only)",
+            "visibleMaxMs under 50 ms before a cover-up (sub-50 ms frames are not stored)",
+            "dirtyPaths (not captured: dirty included the capture out dir)"
+          ]
+        }
       },
       "runs": [
         {
@@ -291,6 +306,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -663,6 +679,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 5,
+            "over100": 0,
+            "maxMs": 82.3,
+            "windows": [
+              [
+                17379.7,
+                27379.7
+              ]
+            ]
           }
         },
         {
@@ -831,6 +858,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -1233,6 +1261,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 13,
+            "over100": 4,
+            "maxMs": 785.1,
+            "windows": [
+              [
+                17214.8,
+                27214.8
+              ]
+            ]
           }
         },
         {
@@ -1401,6 +1440,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -1783,6 +1823,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 8,
+            "over100": 3,
+            "maxMs": 368.3,
+            "windows": [
+              [
+                16324.8,
+                26324.8
+              ]
+            ]
           }
         },
         {
@@ -1951,6 +2002,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -2333,6 +2385,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 8,
+            "over100": 2,
+            "maxMs": 375.3,
+            "windows": [
+              [
+                17593.5,
+                27593.5
+              ]
+            ]
           }
         },
         {
@@ -2501,6 +2564,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -2901,6 +2965,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 11,
+            "over100": 4,
+            "maxMs": 384.9,
+            "windows": [
+              [
+                16292.3,
+                26292.3
+              ]
+            ]
           }
         },
         {
@@ -3069,6 +3144,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -3445,6 +3521,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 5,
+            "over100": 2,
+            "maxMs": 223.3,
+            "windows": [
+              [
+                16279.3,
+                26279.3
+              ]
+            ]
           }
         },
         {
@@ -3613,6 +3700,7 @@
               }
             },
             "walk": {
+              "requestedYd": 60,
               "startPos": {
                 "x": -281,
                 "z": -18
@@ -3997,6 +4085,17 @@
           "comparability": {
             "referenceRunIndex": 1,
             "differs": []
+          },
+          "visible": {
+            "over50": 8,
+            "over100": 3,
+            "maxMs": 2393.5,
+            "windows": [
+              [
+                16131.8,
+                26131.8
+              ]
+            ]
           }
         }
       ],
@@ -4728,6 +4827,33 @@
             "q3": null,
             "max": null,
             "iqr": null
+          },
+          "visibleOver50": {
+            "n": 7,
+            "min": 5,
+            "q1": 6.5,
+            "median": 8,
+            "q3": 9.5,
+            "max": 13,
+            "iqr": 3
+          },
+          "visibleOver100": {
+            "n": 7,
+            "min": 0,
+            "q1": 2,
+            "median": 3,
+            "q3": 3.5,
+            "max": 4,
+            "iqr": 1.5
+          },
+          "visibleMaxMs": {
+            "n": 7,
+            "min": 82.3,
+            "q1": 295.8,
+            "median": 375.3,
+            "q3": 585,
+            "max": 2393.5,
+            "iqr": 289.2
           }
         },
         "transfer": null,
@@ -4990,6 +5116,12 @@
         },
         "observedAfterTransferMs": null,
         "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "visibleOver50": 8,
+        "visibleOver100": 3,
+        "visibleMaxMs": 375.3,
         "observedKinds": [
           "reveal"
         ],

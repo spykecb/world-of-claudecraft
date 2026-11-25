@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25T17:35:38.083Z",
+  "generatedAt": "2026-11-25T20:56:57.112Z",
   "method": {
     "flags": {
       "repeat": 7,
@@ -7,14 +7,3580 @@
       "profile": "cold",
       "intro": "seen",
       "allowDev": false,
-      "tierExplicit": false
+      "tierExplicit": true
     },
     "dpr": 1,
     "cellCount": 6,
     "note": "evidence class: no-vsync attribution, not perceptual; flags and machine are recorded per cell in metadata",
-    "generatedAt": "2026-11-25T17:35:38.083Z"
+    "generatedAt": "2026-11-25T20:56:57.112Z",
+    "rederivedAt": "2026-11-25T20:56:57.112Z"
   },
+  "gitHeads": [
+    "2e168a51f43cac260e50a52765f4b0a42c97e3ad"
+  ],
+  "mixedCommits": false,
+  "duplicates": [],
   "cells": [
+    {
+      "id": "online-login-high",
+      "mode": "online",
+      "path": "login",
+      "lookAround": false,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-login-high.json",
+      "label": "arrival-login-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": false,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 28,
+        "over50Spread": {
+          "n": 7,
+          "min": 18,
+          "q1": 25,
+          "median": 28,
+          "q3": 29.5,
+          "max": 35,
+          "iqr": 4.5
+        },
+        "over100": 4,
+        "settleMs": 5625.7,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 4715.5,
+          "q1": 5283.450000000001,
+          "median": 5625.7,
+          "q3": 5982.45,
+          "max": 8239,
+          "iqr": 698.9999999999991
+        },
+        "coverToSettledMs": 31330.4,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 29548.5,
+          "q1": 30599.550000000003,
+          "median": 31330.4,
+          "q3": 31538.300000000003,
+          "max": 36044.6,
+          "iqr": 938.75
+        },
+        "curtainUpMs": 25526,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 24833,
+          "q1": 25108.9,
+          "median": 25526,
+          "q3": 25852.4,
+          "max": 27805.6,
+          "iqr": 743.5
+        },
+        "revealFrameMs": 311.5,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 112.8,
+          "q1": 213,
+          "median": 311.5,
+          "q3": 316.85,
+          "max": 678.1,
+          "iqr": 103.85000000000002
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": 28,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 18,
+          "q1": 25.5,
+          "median": 28,
+          "q3": 30.5,
+          "max": 36,
+          "iqr": 5
+        },
+        "visibleOver100": 5,
+        "visibleMaxMs": 315.6,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 227.7,
+          "q1": 311.4,
+          "median": 315.6,
+          "q3": 366.35,
+          "max": 678.1,
+          "iqr": 54.950000000000045
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": 1,
+          "transferWindow": null,
+          "total": 1
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-login-look-high",
+      "mode": "online",
+      "path": "login",
+      "lookAround": true,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-login-look-high.json",
+      "label": "arrival-login-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 36,
+        "over50Spread": {
+          "n": 7,
+          "min": 26,
+          "q1": 29.5,
+          "median": 36,
+          "q3": 36.5,
+          "max": 43,
+          "iqr": 7
+        },
+        "over100": 4,
+        "settleMs": null,
+        "settleCensored": true,
+        "settledRuns": 0,
+        "settleSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "coverToSettledMs": null,
+        "coverToSettledCensored": true,
+        "coverToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "curtainUpMs": 25393.9,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 24945.9,
+          "q1": 25139.35,
+          "median": 25393.9,
+          "q3": 25961.050000000003,
+          "max": 27618.6,
+          "iqr": 821.7000000000044
+        },
+        "revealFrameMs": 294,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 78.9,
+          "q1": 100.25,
+          "median": 294,
+          "q3": 309.20000000000005,
+          "max": 385,
+          "iqr": 208.95000000000005
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": 36,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 26,
+          "q1": 30.5,
+          "median": 36,
+          "q3": 36.5,
+          "max": 44,
+          "iqr": 6
+        },
+        "visibleOver100": 5,
+        "visibleMaxMs": 312.9,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 187.3,
+          "q1": 243.05,
+          "median": 312.9,
+          "q3": 417.2,
+          "max": 469.6,
+          "iqr": 174.14999999999998
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": 2,
+          "transferWindow": null,
+          "total": 2
+        },
+        "segments": {
+          "orbit": {
+            "over50": 22,
+            "over50Spread": {
+              "n": 7,
+              "min": 13,
+              "q1": 15,
+              "median": 22,
+              "q3": 22,
+              "max": 23,
+              "iqr": 7
+            },
+            "maxFrameMs": 191.5,
+            "fps": 22.23,
+            "liveProgramEvents": 2,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 6,
+            "over50Spread": {
+              "n": 7,
+              "min": 3,
+              "q1": 5.5,
+              "median": 6,
+              "q3": 7,
+              "max": 9,
+              "iqr": 1.5
+            },
+            "maxFrameMs": 82.1,
+            "fps": 78.06,
+            "liveProgramEvents": 0,
+            "distanceYd": 30.1
+          },
+          "lookAround": {
+            "over50": 26,
+            "over50Spread": {
+              "n": 7,
+              "min": 18,
+              "q1": 21.5,
+              "median": 26,
+              "q3": 28.5,
+              "max": 31,
+              "iqr": 7
+            },
+            "maxFrameMs": 191.5,
+            "fps": 67.87,
+            "liveProgramEvents": 2,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-teleport-high",
+      "mode": "online",
+      "path": "teleport",
+      "lookAround": false,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-teleport-high.json",
+      "label": "arrival-teleport-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 3,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1.5,
+          "median": 3,
+          "q3": 3,
+          "max": 3,
+          "iqr": 1.5
+        },
+        "over100": 0,
+        "settleMs": 1324.6,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 392.5,
+          "q1": 978.5500000000001,
+          "median": 1324.6,
+          "q3": 7143.45,
+          "max": 10007.2,
+          "iqr": 6164.9
+        },
+        "coverToSettledMs": 12795.9,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 12173.6,
+          "q1": 12595.599999999999,
+          "median": 12795.9,
+          "q3": 19311.1,
+          "max": 21911.4,
+          "iqr": 6715.5
+        },
+        "curtainUpMs": 11781.1,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 11439,
+          "q1": 11617.55,
+          "median": 11781.1,
+          "q3": 11849.650000000001,
+          "max": 12571.5,
+          "iqr": 232.10000000000218
+        },
+        "revealFrameMs": 21.4,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 19.2,
+          "q1": 20.200000000000003,
+          "median": 21.4,
+          "q3": 29.4,
+          "max": 33.8,
+          "iqr": 9.199999999999996
+        },
+        "observedAfterTransferMs": 12616.9,
+        "transferToSettledMs": 13596.1,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 13009.4,
+          "q1": 13420.8,
+          "median": 13596.1,
+          "q3": 20139.3,
+          "max": 22742.5,
+          "iqr": 6718.5
+        },
+        "visibleOver50": 3,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 2,
+          "median": 3,
+          "q3": 3,
+          "max": 3,
+          "iqr": 1
+        },
+        "visibleOver100": 0,
+        "visibleMaxMs": 63.7,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 55.9,
+          "q1": 60,
+          "median": 63.7,
+          "q3": 67.4,
+          "max": 690.9,
+          "iqr": 7.400000000000006
+        },
+        "transfer": {
+          "over50": 13,
+          "over50Spread": {
+            "n": 7,
+            "min": 10,
+            "q1": 11.5,
+            "median": 13,
+            "q3": 13.5,
+            "max": 15,
+            "iqr": 2
+          },
+          "settleMs": 13596.1,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 4
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-teleport-look-high",
+      "mode": "online",
+      "path": "teleport",
+      "lookAround": true,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-teleport-look-high.json",
+      "label": "arrival-teleport-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 2,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1.5,
+          "median": 2,
+          "q3": 3.5,
+          "max": 32,
+          "iqr": 2
+        },
+        "over100": 0,
+        "settleMs": 6955.2,
+        "settleCensored": false,
+        "settledRuns": 6,
+        "settleSpread": {
+          "n": 6,
+          "min": 168.2,
+          "q1": 517.875,
+          "median": 4236.15,
+          "q3": 9184.05,
+          "max": 9983.7,
+          "iqr": 8666.175
+        },
+        "coverToSettledMs": 19471,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 6,
+          "min": 11609,
+          "q1": 12235.675,
+          "median": 16306.15,
+          "q3": 20316.925000000003,
+          "max": 21924.8,
+          "iqr": 8081.250000000004
+        },
+        "curtainUpMs": 11765.6,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 10615.2,
+          "q1": 11524.2,
+          "median": 11765.6,
+          "q3": 11979.349999999999,
+          "max": 12515.8,
+          "iqr": 455.1499999999978
+        },
+        "revealFrameMs": 31.6,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 19.1,
+          "q1": 20.35,
+          "median": 31.6,
+          "q3": 33.150000000000006,
+          "max": 54,
+          "iqr": 12.800000000000004
+        },
+        "observedAfterTransferMs": 12465.8,
+        "transferToSettledMs": 20284.2,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 6,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 6,
+          "min": 12231.6,
+          "q1": 12917.375,
+          "median": 17133.55,
+          "q3": 21128.325,
+          "max": 22788.6,
+          "iqr": 8210.95
+        },
+        "visibleOver50": 2,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1.5,
+          "median": 2,
+          "q3": 3.5,
+          "max": 32,
+          "iqr": 2
+        },
+        "visibleOver100": 0,
+        "visibleMaxMs": 61,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 51.5,
+          "q1": 59.55,
+          "median": 61,
+          "q3": 67.94999999999999,
+          "max": 95,
+          "iqr": 8.399999999999991
+        },
+        "transfer": {
+          "over50": 14,
+          "over50Spread": {
+            "n": 7,
+            "min": 12,
+            "q1": 12,
+            "median": 14,
+            "q3": 14.5,
+            "max": 18,
+            "iqr": 2.5
+          },
+          "settleMs": 20284.2,
+          "settleCensored": false,
+          "settledRuns": 6,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 1,
+          "transferWindow": 0,
+          "total": 5
+        },
+        "segments": {
+          "orbit": {
+            "over50": 2,
+            "over50Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1,
+              "median": 2,
+              "q3": 2,
+              "max": 4,
+              "iqr": 1
+            },
+            "maxFrameMs": 60,
+            "fps": 47.38,
+            "liveProgramEvents": 1,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 1,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 1,
+              "q3": 1,
+              "max": 29,
+              "iqr": 1
+            },
+            "maxFrameMs": 51.3,
+            "fps": 58.6,
+            "liveProgramEvents": 0,
+            "distanceYd": 60.2
+          },
+          "lookAround": {
+            "over50": 2,
+            "over50Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1.5,
+              "median": 2,
+              "q3": 4,
+              "max": 31,
+              "iqr": 2.5
+            },
+            "maxFrameMs": 61,
+            "fps": 55.69,
+            "liveProgramEvents": 1,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-delve-enter-high",
+      "mode": "online",
+      "path": "delve-enter",
+      "lookAround": false,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-enter-high.json",
+      "label": "arrival-delve-enter-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1.5,
+          "max": 3,
+          "iqr": 0.5
+        },
+        "over100": 1,
+        "settleMs": 1840.2,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 1697.2,
+          "q1": 1749.1,
+          "median": 1840.2,
+          "q3": 1897.5,
+          "max": 2497.2,
+          "iqr": 148.4000000000001
+        },
+        "coverToSettledMs": 1991.8,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 1848.9,
+          "q1": 1878.3,
+          "median": 1991.8,
+          "q3": 2050.65,
+          "max": 2707.9,
+          "iqr": 172.35000000000014
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 31.2,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 22.3,
+          "q1": 24.55,
+          "median": 31.2,
+          "q3": 48.05,
+          "max": 146.6,
+          "iqr": 23.499999999999996
+        },
+        "observedAfterTransferMs": 151.6,
+        "transferToSettledMs": 1991.8,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 1848.9,
+          "q1": 1878.3,
+          "median": 1991.8,
+          "q3": 2050.65,
+          "max": 2707.9,
+          "iqr": 172.35000000000014
+        },
+        "visibleOver50": 2,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 2,
+          "q1": 2,
+          "median": 2,
+          "q3": 2.5,
+          "max": 3,
+          "iqr": 0.5
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 426.9,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 406.7,
+          "q1": 422,
+          "median": 426.9,
+          "q3": 464.5,
+          "max": 523.8,
+          "iqr": 42.5
+        },
+        "transfer": {
+          "over50": 2,
+          "over50Spread": {
+            "n": 7,
+            "min": 2,
+            "q1": 2,
+            "median": 2,
+            "q3": 2.5,
+            "max": 3,
+            "iqr": 0.5
+          },
+          "settleMs": 1991.8,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 4
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-delve-enter-look-high",
+      "mode": "online",
+      "path": "delve-enter",
+      "lookAround": true,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-enter-look-high.json",
+      "label": "arrival-delve-enter-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 2,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 2,
+          "q3": 2,
+          "max": 2,
+          "iqr": 1
+        },
+        "over100": 1,
+        "settleMs": 1839.6,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 1732.8,
+          "q1": 1819.6,
+          "median": 1839.6,
+          "q3": 2333.95,
+          "max": 15386.6,
+          "iqr": 514.3499999999999
+        },
+        "coverToSettledMs": 1991.8,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 1871,
+          "q1": 1970.85,
+          "median": 1991.8,
+          "q3": 2502.8999999999996,
+          "max": 15565.7,
+          "iqr": 532.0499999999997
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 39.7,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 24,
+          "q1": 31.700000000000003,
+          "median": 39.7,
+          "q3": 71.2,
+          "max": 112.8,
+          "iqr": 39.5
+        },
+        "observedAfterTransferMs": 152.2,
+        "transferToSettledMs": 1991.8,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 1871,
+          "q1": 1970.85,
+          "median": 1991.8,
+          "q3": 2502.8999999999996,
+          "max": 15565.7,
+          "iqr": 532.0499999999997
+        },
+        "visibleOver50": 2,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 2,
+          "q1": 2,
+          "median": 2,
+          "q3": 2.5,
+          "max": 3,
+          "iqr": 0.5
+        },
+        "visibleOver100": 2,
+        "visibleMaxMs": 435.7,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 401.5,
+          "q1": 411.6,
+          "median": 435.7,
+          "q3": 437.65,
+          "max": 451.2,
+          "iqr": 26.049999999999955
+        },
+        "transfer": {
+          "over50": 2,
+          "over50Spread": {
+            "n": 7,
+            "min": 2,
+            "q1": 2,
+            "median": 2,
+            "q3": 2.5,
+            "max": 3,
+            "iqr": 0.5
+          },
+          "settleMs": 1991.8,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 4
+        },
+        "segments": {
+          "orbit": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0.5,
+              "max": 1,
+              "iqr": 0.5
+            },
+            "maxFrameMs": 38.9,
+            "fps": 125.38,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 1,
+              "iqr": 0
+            },
+            "maxFrameMs": 32.4,
+            "fps": 121.07,
+            "liveProgramEvents": 0,
+            "distanceYd": 60
+          },
+          "lookAround": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 1,
+              "max": 1,
+              "iqr": 1
+            },
+            "maxFrameMs": 41.9,
+            "fps": 120.99,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-delve-leave-high",
+      "mode": "online",
+      "path": "delve-leave",
+      "lookAround": false,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-leave-high.json",
+      "label": "arrival-delve-leave-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 3,
+        "over50Spread": {
+          "n": 7,
+          "min": 3,
+          "q1": 3,
+          "median": 3,
+          "q3": 4,
+          "max": 4,
+          "iqr": 1
+        },
+        "over100": 1,
+        "settleMs": 446.7,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 369.2,
+          "q1": 378.85,
+          "median": 446.7,
+          "q3": 923.3,
+          "max": 1391.6,
+          "iqr": 544.4499999999999
+        },
+        "coverToSettledMs": 644.1,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 542.8,
+          "q1": 583.9,
+          "median": 644.1,
+          "q3": 1285.65,
+          "max": 1575.4,
+          "iqr": 701.7500000000001
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 220.6,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 208.9,
+          "q1": 217.3,
+          "median": 220.6,
+          "q3": 227.4,
+          "max": 270.2,
+          "iqr": 10.099999999999994
+        },
+        "observedAfterTransferMs": 191.4,
+        "transferToSettledMs": 644.1,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 542.8,
+          "q1": 583.9,
+          "median": 644.1,
+          "q3": 1285.65,
+          "max": 1575.4,
+          "iqr": 701.7500000000001
+        },
+        "visibleOver50": 4,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 4,
+          "q1": 4,
+          "median": 4,
+          "q3": 5,
+          "max": 5,
+          "iqr": 1
+        },
+        "visibleOver100": 2,
+        "visibleMaxMs": 220.6,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 208.9,
+          "q1": 217.3,
+          "median": 220.6,
+          "q3": 227.4,
+          "max": 270.2,
+          "iqr": 10.099999999999994
+        },
+        "transfer": {
+          "over50": 4,
+          "over50Spread": {
+            "n": 7,
+            "min": 4,
+            "q1": 4,
+            "median": 4,
+            "q3": 5,
+            "max": 5,
+            "iqr": 1
+          },
+          "settleMs": 644.1,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 1,
+          "total": 5
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-delve-leave-look-high",
+      "mode": "online",
+      "path": "delve-leave",
+      "lookAround": true,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-leave-look-high.json",
+      "label": "arrival-delve-leave-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 0,
+        "invalidRuns": 7,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {
+          "walk-blocked": 7
+        },
+        "observedKinds": [],
+        "over50": null,
+        "over50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "over100": null,
+        "settleMs": null,
+        "settleCensored": false,
+        "settledRuns": 0,
+        "settleSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "coverToSettledMs": null,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": null,
+        "revealFrameSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": null,
+        "visibleOver50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver100": null,
+        "visibleMaxMs": null,
+        "visibleMaxSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": null,
+          "transferWindow": null,
+          "total": null
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-dungeon-enter-high",
+      "mode": "online",
+      "path": "dungeon-enter",
+      "lookAround": false,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-enter-high.json",
+      "label": "arrival-dungeon-enter-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1,
+          "max": 1,
+          "iqr": 0
+        },
+        "over100": 0,
+        "settleMs": 2902.5,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 2217.2,
+          "q1": 2450,
+          "median": 2902.5,
+          "q3": 4239.700000000001,
+          "max": 5108.6,
+          "iqr": 1789.7000000000007
+        },
+        "coverToSettledMs": 6386.4,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 5820.3,
+          "q1": 5995.700000000001,
+          "median": 6386.4,
+          "q3": 8154.05,
+          "max": 9462.9,
+          "iqr": 2158.3499999999995
+        },
+        "curtainUpMs": 3567.1,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 3483.9,
+          "q1": 3526.75,
+          "median": 3567.1,
+          "q3": 3951.3,
+          "max": 4354.3,
+          "iqr": 424.5500000000002
+        },
+        "revealFrameMs": 6.9,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 6.1,
+          "q1": 6.5,
+          "median": 6.9,
+          "q3": 15.400000000000002,
+          "max": 26.4,
+          "iqr": 8.900000000000002
+        },
+        "observedAfterTransferMs": 3962.9,
+        "transferToSettledMs": 6755.4,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 6279.3,
+          "q1": 6394.700000000001,
+          "median": 6755.4,
+          "q3": 8547,
+          "max": 9898.5,
+          "iqr": 2152.2999999999993
+        },
+        "visibleOver50": 2,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 2,
+          "q3": 2,
+          "max": 2,
+          "iqr": 1
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 324.8,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 85.7,
+          "q1": 86.75,
+          "median": 324.8,
+          "q3": 380.35,
+          "max": 428.1,
+          "iqr": 293.6
+        },
+        "transfer": {
+          "over50": 4,
+          "over50Spread": {
+            "n": 7,
+            "min": 4,
+            "q1": 4,
+            "median": 4,
+            "q3": 4.5,
+            "max": 5,
+            "iqr": 0.5
+          },
+          "settleMs": 6755.4,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 3
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-dungeon-enter-look-high",
+      "mode": "online",
+      "path": "dungeon-enter",
+      "lookAround": true,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-enter-look-high.json",
+      "label": "arrival-dungeon-enter-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1,
+          "max": 2,
+          "iqr": 0
+        },
+        "over100": 1,
+        "settleMs": 3160.8,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 2091.9,
+          "q1": 2699.25,
+          "median": 3160.8,
+          "q3": 4060.6,
+          "max": 4913.9,
+          "iqr": 1361.35
+        },
+        "coverToSettledMs": 6997.3,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 5786.4,
+          "q1": 6566,
+          "median": 6997.3,
+          "q3": 8175.5,
+          "max": 8910,
+          "iqr": 1609.5
+        },
+        "curtainUpMs": 3960.4,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 3598.3,
+          "q1": 3669.85,
+          "median": 3960.4,
+          "q3": 4132.75,
+          "max": 4326.5,
+          "iqr": 462.9000000000001
+        },
+        "revealFrameMs": 23.3,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 6,
+          "q1": 14.75,
+          "median": 23.3,
+          "q3": 23.9,
+          "max": 25.4,
+          "iqr": 9.149999999999999
+        },
+        "observedAfterTransferMs": 4336.2,
+        "transferToSettledMs": 7401.1,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 6217.6,
+          "q1": 6963.200000000001,
+          "median": 7401.1,
+          "q3": 8570.75,
+          "max": 9250.1,
+          "iqr": 1607.5499999999993
+        },
+        "visibleOver50": 2,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 2,
+          "q3": 2,
+          "max": 3,
+          "iqr": 1
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 305.3,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 88.8,
+          "q1": 103.55,
+          "median": 305.3,
+          "q3": 355.95000000000005,
+          "max": 371.1,
+          "iqr": 252.40000000000003
+        },
+        "transfer": {
+          "over50": 4,
+          "over50Spread": {
+            "n": 7,
+            "min": 4,
+            "q1": 4,
+            "median": 4,
+            "q3": 4.5,
+            "max": 6,
+            "iqr": 0.5
+          },
+          "settleMs": 7401.1,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 3
+        },
+        "segments": {
+          "orbit": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 1,
+              "max": 1,
+              "iqr": 1
+            },
+            "maxFrameMs": 37.9,
+            "fps": 160.79,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 1,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 1,
+              "q3": 1,
+              "max": 2,
+              "iqr": 1
+            },
+            "maxFrameMs": 87.8,
+            "fps": 147.95,
+            "liveProgramEvents": 0,
+            "distanceYd": 60.2
+          },
+          "lookAround": {
+            "over50": 1,
+            "over50Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1,
+              "median": 1,
+              "q3": 1,
+              "max": 2,
+              "iqr": 0
+            },
+            "maxFrameMs": 103.3,
+            "fps": 151.38,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-dungeon-leave-high",
+      "mode": "online",
+      "path": "dungeon-leave",
+      "lookAround": false,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-leave-high.json",
+      "label": "arrival-dungeon-leave-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 3,
+        "over50Spread": {
+          "n": 7,
+          "min": 3,
+          "q1": 3,
+          "median": 3,
+          "q3": 3,
+          "max": 4,
+          "iqr": 0
+        },
+        "over100": 1,
+        "settleMs": 350.8,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 340.5,
+          "q1": 345.35,
+          "median": 350.8,
+          "q3": 354,
+          "max": 359.7,
+          "iqr": 8.649999999999977
+        },
+        "coverToSettledMs": 511.2,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 480,
+          "q1": 506.85,
+          "median": 511.2,
+          "q3": 538.85,
+          "max": 544.5,
+          "iqr": 32
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 207.8,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 121.4,
+          "q1": 203.8,
+          "median": 207.8,
+          "q3": 211.55,
+          "max": 213.4,
+          "iqr": 7.75
+        },
+        "observedAfterTransferMs": 169,
+        "transferToSettledMs": 511.2,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 480,
+          "q1": 506.85,
+          "median": 511.2,
+          "q3": 538.85,
+          "max": 544.5,
+          "iqr": 32
+        },
+        "visibleOver50": 4,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 4,
+          "q1": 4,
+          "median": 4,
+          "q3": 4,
+          "max": 4,
+          "iqr": 0
+        },
+        "visibleOver100": 2,
+        "visibleMaxMs": 207.8,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 200.2,
+          "q1": 203.8,
+          "median": 207.8,
+          "q3": 211.55,
+          "max": 213.4,
+          "iqr": 7.75
+        },
+        "transfer": {
+          "over50": 4,
+          "over50Spread": {
+            "n": 7,
+            "min": 4,
+            "q1": 4,
+            "median": 4,
+            "q3": 4,
+            "max": 4,
+            "iqr": 0
+          },
+          "settleMs": 511.2,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 3
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-dungeon-leave-look-high",
+      "mode": "online",
+      "path": "dungeon-leave",
+      "lookAround": true,
+      "tier": "high",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-leave-look-high.json",
+      "label": "arrival-dungeon-leave-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 0,
+        "invalidRuns": 7,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {
+          "walk-blocked": 7
+        },
+        "observedKinds": [],
+        "over50": null,
+        "over50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "over100": null,
+        "settleMs": null,
+        "settleCensored": false,
+        "settledRuns": 0,
+        "settleSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "coverToSettledMs": null,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": null,
+        "revealFrameSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": null,
+        "visibleOver50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver100": null,
+        "visibleMaxMs": null,
+        "visibleMaxSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": null,
+          "transferWindow": null,
+          "total": null
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-login-low",
+      "mode": "online",
+      "path": "login",
+      "lookAround": false,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-login-low.json",
+      "label": "arrival-login-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 8,
+        "over50Spread": {
+          "n": 7,
+          "min": 6,
+          "q1": 8,
+          "median": 8,
+          "q3": 9,
+          "max": 11,
+          "iqr": 1
+        },
+        "over100": 2,
+        "settleMs": 3747.3,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 2209.8,
+          "q1": 3154.55,
+          "median": 3747.3,
+          "q3": 5124.700000000001,
+          "max": 9900.8,
+          "iqr": 1970.1500000000005
+        },
+        "coverToSettledMs": 18860.7,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 16708.6,
+          "q1": 18270.949999999997,
+          "median": 18860.7,
+          "q3": 20047.95,
+          "max": 24482.1,
+          "iqr": 1777.0000000000036
+        },
+        "curtainUpMs": 14687.7,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 14418.4,
+          "q1": 14540.05,
+          "median": 14687.7,
+          "q3": 15107.7,
+          "max": 15871.2,
+          "iqr": 567.6500000000015
+        },
+        "revealFrameMs": 82.7,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 61.5,
+          "q1": 67.7,
+          "median": 82.7,
+          "q3": 223.3,
+          "max": 225.3,
+          "iqr": 155.60000000000002
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": 8,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 7,
+          "q1": 8,
+          "median": 8,
+          "q3": 9.5,
+          "max": 12,
+          "iqr": 1.5
+        },
+        "visibleOver100": 3,
+        "visibleMaxMs": 362.7,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 152.4,
+          "q1": 280.5,
+          "median": 362.7,
+          "q3": 1436.45,
+          "max": 1620,
+          "iqr": 1155.95
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": 2,
+          "transferWindow": null,
+          "total": 2
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-login-look-low",
+      "mode": "online",
+      "path": "login",
+      "lookAround": true,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-login-look-low.json",
+      "label": "arrival-login-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 8,
+        "over50Spread": {
+          "n": 7,
+          "min": 4,
+          "q1": 6.5,
+          "median": 8,
+          "q3": 9,
+          "max": 13,
+          "iqr": 2.5
+        },
+        "over100": 3,
+        "settleMs": 5158,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 935.7,
+          "q1": 4005.75,
+          "median": 5158,
+          "q3": 10049.400000000001,
+          "max": 12150.9,
+          "iqr": 6043.6500000000015
+        },
+        "coverToSettledMs": 19673.8,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 16669.4,
+          "q1": 18865.65,
+          "median": 19673.8,
+          "q3": 25143.75,
+          "max": 26863.8,
+          "iqr": 6278.0999999999985
+        },
+        "curtainUpMs": 14712.9,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 14515.8,
+          "q1": 14684.349999999999,
+          "median": 14712.9,
+          "q3": 15269.9,
+          "max": 15733.7,
+          "iqr": 585.5500000000011
+        },
+        "revealFrameMs": 66.4,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 55.5,
+          "q1": 61.650000000000006,
+          "median": 66.4,
+          "q3": 152.8,
+          "max": 226.1,
+          "iqr": 91.15
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": 8,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 5,
+          "q1": 6.5,
+          "median": 8,
+          "q3": 9.5,
+          "max": 13,
+          "iqr": 3
+        },
+        "visibleOver100": 3,
+        "visibleMaxMs": 375.3,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 82.3,
+          "q1": 295.8,
+          "median": 375.3,
+          "q3": 585,
+          "max": 2393.5,
+          "iqr": 289.2
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": 2,
+          "transferWindow": null,
+          "total": 2
+        },
+        "segments": {
+          "orbit": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 3,
+              "iqr": 0
+            },
+            "maxFrameMs": 40,
+            "fps": 127.05,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 1.5,
+              "max": 2,
+              "iqr": 1.5
+            },
+            "maxFrameMs": 41.1,
+            "fps": 163.78,
+            "liveProgramEvents": 0,
+            "distanceYd": 30.1
+          },
+          "lookAround": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 2,
+              "max": 4,
+              "iqr": 2
+            },
+            "maxFrameMs": 42.7,
+            "fps": 156.51,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-teleport-low",
+      "mode": "online",
+      "path": "teleport",
+      "lookAround": false,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-teleport-low.json",
+      "label": "arrival-teleport-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0.5,
+          "median": 1,
+          "q3": 2,
+          "max": 3,
+          "iqr": 1.5
+        },
+        "over100": 0,
+        "settleMs": 2055.1,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 0,
+          "q1": 835.3,
+          "median": 2055.1,
+          "q3": 2317.05,
+          "max": 2868.3,
+          "iqr": 1481.7500000000002
+        },
+        "coverToSettledMs": 4894.1,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 2818.1,
+          "q1": 3810.5,
+          "median": 4894.1,
+          "q3": 5281.55,
+          "max": 5733.4,
+          "iqr": 1471.0500000000002
+        },
+        "curtainUpMs": 2818.1,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 2716.5,
+          "q1": 2798.1000000000004,
+          "median": 2818.1,
+          "q3": 3018.45,
+          "max": 3233.9,
+          "iqr": 220.34999999999945
+        },
+        "revealFrameMs": 28.1,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 8.8,
+          "q1": 20.2,
+          "median": 28.1,
+          "q3": 37.95,
+          "max": 47.6,
+          "iqr": 17.750000000000004
+        },
+        "observedAfterTransferMs": 3080.5,
+        "transferToSettledMs": 5151.2,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 3080.5,
+          "q1": 4056.75,
+          "median": 5151.2,
+          "q3": 5546.95,
+          "max": 5995.5,
+          "iqr": 1490.1999999999998
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0.5,
+          "median": 1,
+          "q3": 2,
+          "max": 3,
+          "iqr": 1.5
+        },
+        "visibleOver100": 0,
+        "visibleMaxMs": 56,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 44.5,
+          "q1": 52.25,
+          "median": 56,
+          "q3": 56.55,
+          "max": 200.7,
+          "iqr": 4.299999999999997
+        },
+        "transfer": {
+          "over50": 7,
+          "over50Spread": {
+            "n": 7,
+            "min": 4,
+            "q1": 5.5,
+            "median": 7,
+            "q3": 7.5,
+            "max": 9,
+            "iqr": 2
+          },
+          "settleMs": 5151.2,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 2,
+          "total": 3
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-teleport-look-low",
+      "mode": "online",
+      "path": "teleport",
+      "lookAround": true,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-teleport-look-low.json",
+      "label": "arrival-teleport-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 3.5,
+          "max": 5,
+          "iqr": 2.5
+        },
+        "over100": 1,
+        "settleMs": 2363.4,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 1600.4,
+          "q1": 1929.85,
+          "median": 2363.4,
+          "q3": 6405.35,
+          "max": 9780,
+          "iqr": 4475.5
+        },
+        "coverToSettledMs": 6091.8,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 4234.9,
+          "q1": 4839.65,
+          "median": 6091.8,
+          "q3": 9267.45,
+          "max": 12446.8,
+          "iqr": 4427.800000000001
+        },
+        "curtainUpMs": 2710.5,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 2634.5,
+          "q1": 2678.2,
+          "median": 2710.5,
+          "q3": 2911.95,
+          "max": 4048.2,
+          "iqr": 233.75
+        },
+        "revealFrameMs": 15,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 12.1,
+          "q1": 12.25,
+          "median": 15,
+          "q3": 28.4,
+          "max": 30.3,
+          "iqr": 16.15
+        },
+        "observedAfterTransferMs": 2946.5,
+        "transferToSettledMs": 6323.5,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 4492.1,
+          "q1": 5113.6,
+          "median": 6323.5,
+          "q3": 9527.349999999999,
+          "max": 12710.1,
+          "iqr": 4413.749999999998
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 3.5,
+          "max": 5,
+          "iqr": 2.5
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 472.1,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 140.2,
+          "q1": 448.1,
+          "median": 472.1,
+          "q3": 711.8,
+          "max": 875.2,
+          "iqr": 263.69999999999993
+        },
+        "transfer": {
+          "over50": 8,
+          "over50Spread": {
+            "n": 7,
+            "min": 5,
+            "q1": 6,
+            "median": 8,
+            "q3": 8,
+            "max": 9,
+            "iqr": 2
+          },
+          "settleMs": 6323.5,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 1,
+          "transferWindow": 3,
+          "total": 5
+        },
+        "segments": {
+          "orbit": {
+            "over50": 1,
+            "over50Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1,
+              "median": 1,
+              "q3": 2,
+              "max": 3,
+              "iqr": 1
+            },
+            "maxFrameMs": 472.1,
+            "fps": 90.02,
+            "liveProgramEvents": 1,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 1,
+              "max": 3,
+              "iqr": 1
+            },
+            "maxFrameMs": 38.5,
+            "fps": 133.57,
+            "liveProgramEvents": 0,
+            "distanceYd": 60.2
+          },
+          "lookAround": {
+            "over50": 1,
+            "over50Spread": {
+              "n": 7,
+              "min": 1,
+              "q1": 1,
+              "median": 1,
+              "q3": 3.5,
+              "max": 5,
+              "iqr": 2.5
+            },
+            "maxFrameMs": 472.1,
+            "fps": 122.8,
+            "liveProgramEvents": 1,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-delve-enter-low",
+      "mode": "online",
+      "path": "delve-enter",
+      "lookAround": false,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-enter-low.json",
+      "label": "arrival-delve-enter-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1.5,
+          "max": 2,
+          "iqr": 0.5
+        },
+        "over100": 1,
+        "settleMs": 1501.5,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 1441.1,
+          "q1": 1485.4,
+          "median": 1501.5,
+          "q3": 1553.75,
+          "max": 8542,
+          "iqr": 68.34999999999991
+        },
+        "coverToSettledMs": 1594.7,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 1504.3,
+          "q1": 1554.15,
+          "median": 1594.7,
+          "q3": 1638.25,
+          "max": 8636.5,
+          "iqr": 84.09999999999991
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 16,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 4,
+          "q1": 10.399999999999999,
+          "median": 16,
+          "q3": 20.05,
+          "max": 24.9,
+          "iqr": 9.650000000000002
+        },
+        "observedAfterTransferMs": 89,
+        "transferToSettledMs": 1594.7,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 1504.3,
+          "q1": 1554.15,
+          "median": 1594.7,
+          "q3": 1638.25,
+          "max": 8636.5,
+          "iqr": 84.09999999999991
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1.5,
+          "max": 2,
+          "iqr": 0.5
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 317.9,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 283.6,
+          "q1": 299.2,
+          "median": 317.9,
+          "q3": 330.75,
+          "max": 336.7,
+          "iqr": 31.55000000000001
+        },
+        "transfer": {
+          "over50": 1,
+          "over50Spread": {
+            "n": 7,
+            "min": 1,
+            "q1": 1,
+            "median": 1,
+            "q3": 1.5,
+            "max": 2,
+            "iqr": 0.5
+          },
+          "settleMs": 1594.7,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 4
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-delve-enter-look-low",
+      "mode": "online",
+      "path": "delve-enter",
+      "lookAround": true,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-enter-look-low.json",
+      "label": "arrival-delve-enter-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1,
+          "max": 1,
+          "iqr": 0
+        },
+        "over100": 1,
+        "settleMs": 1531.5,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 1335.5,
+          "q1": 1456.5,
+          "median": 1531.5,
+          "q3": 1593.25,
+          "max": 1808.4,
+          "iqr": 136.75
+        },
+        "coverToSettledMs": 1625.4,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 1428,
+          "q1": 1507.8,
+          "median": 1625.4,
+          "q3": 1668.65,
+          "max": 1901.5,
+          "iqr": 160.85000000000014
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 22.1,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 3.3,
+          "q1": 20.6,
+          "median": 22.1,
+          "q3": 22.3,
+          "max": 43.8,
+          "iqr": 1.6999999999999993
+        },
+        "observedAfterTransferMs": 79,
+        "transferToSettledMs": 1625.4,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 1428,
+          "q1": 1507.8,
+          "median": 1625.4,
+          "q3": 1668.65,
+          "max": 1901.5,
+          "iqr": 160.85000000000014
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1,
+          "max": 1,
+          "iqr": 0
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 317.3,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 250.3,
+          "q1": 299.85,
+          "median": 317.3,
+          "q3": 337.35,
+          "max": 349.8,
+          "iqr": 37.5
+        },
+        "transfer": {
+          "over50": 1,
+          "over50Spread": {
+            "n": 7,
+            "min": 1,
+            "q1": 1,
+            "median": 1,
+            "q3": 1,
+            "max": 1,
+            "iqr": 0
+          },
+          "settleMs": 1625.4,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 4
+        },
+        "segments": {
+          "orbit": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "maxFrameMs": 36.8,
+            "fps": 172.48,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "maxFrameMs": 28.5,
+            "fps": 159.07,
+            "liveProgramEvents": 0,
+            "distanceYd": 60.2
+          },
+          "lookAround": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "maxFrameMs": 36.8,
+            "fps": 159.69,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-delve-leave-low",
+      "mode": "online",
+      "path": "delve-leave",
+      "lookAround": false,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-leave-low.json",
+      "label": "arrival-delve-leave-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 0,
+        "over50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "over100": 0,
+        "settleMs": 0,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "coverToSettledMs": 70.4,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 46.5,
+          "q1": 59.900000000000006,
+          "median": 70.4,
+          "q3": 80.1,
+          "max": 105.4,
+          "iqr": 20.19999999999999
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 34.5,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 20.2,
+          "q1": 28.25,
+          "median": 34.5,
+          "q3": 42.85,
+          "max": 46.9,
+          "iqr": 14.600000000000001
+        },
+        "observedAfterTransferMs": 70.4,
+        "transferToSettledMs": 70.4,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 46.5,
+          "q1": 59.900000000000006,
+          "median": 70.4,
+          "q3": 80.1,
+          "max": 105.4,
+          "iqr": 20.19999999999999
+        },
+        "visibleOver50": 0,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "visibleOver100": 0,
+        "visibleMaxMs": 34.5,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 30.7,
+          "q1": 31.950000000000003,
+          "median": 34.5,
+          "q3": 42.85,
+          "max": 46.9,
+          "iqr": 10.899999999999999
+        },
+        "transfer": {
+          "over50": 0,
+          "over50Spread": {
+            "n": 7,
+            "min": 0,
+            "q1": 0,
+            "median": 0,
+            "q3": 0,
+            "max": 0,
+            "iqr": 0
+          },
+          "settleMs": 0,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 1,
+          "total": 5
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-delve-leave-look-low",
+      "mode": "online",
+      "path": "delve-leave",
+      "lookAround": true,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-delve-leave-look-low.json",
+      "label": "arrival-delve-leave-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 0,
+        "invalidRuns": 7,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {
+          "walk-blocked": 7
+        },
+        "observedKinds": [],
+        "over50": null,
+        "over50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "over100": null,
+        "settleMs": null,
+        "settleCensored": false,
+        "settledRuns": 0,
+        "settleSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "coverToSettledMs": null,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": null,
+        "revealFrameSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": null,
+        "visibleOver50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver100": null,
+        "visibleMaxMs": null,
+        "visibleMaxSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": null,
+          "transferWindow": null,
+          "total": null
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-dungeon-enter-low",
+      "mode": "online",
+      "path": "dungeon-enter",
+      "lookAround": false,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-enter-low.json",
+      "label": "arrival-dungeon-enter-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 0,
+        "over50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "over100": 0,
+        "settleMs": 0,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "coverToSettledMs": 3982.2,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 2887.7,
+          "q1": 3512.15,
+          "median": 3982.2,
+          "q3": 4289.299999999999,
+          "max": 4472.4,
+          "iqr": 777.1499999999992
+        },
+        "curtainUpMs": 3982.2,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 2887.7,
+          "q1": 3512.15,
+          "median": 3982.2,
+          "q3": 4289.299999999999,
+          "max": 4472.4,
+          "iqr": 777.1499999999992
+        },
+        "revealFrameMs": 6.7,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 5.3,
+          "q1": 5.55,
+          "median": 6.7,
+          "q3": 22.4,
+          "max": 23.3,
+          "iqr": 16.849999999999998
+        },
+        "observedAfterTransferMs": 4169.6,
+        "transferToSettledMs": 4169.6,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 3081.2,
+          "q1": 3705.75,
+          "median": 4169.6,
+          "q3": 4487.4,
+          "max": 4682,
+          "iqr": 781.6499999999996
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 1,
+          "median": 1,
+          "q3": 1,
+          "max": 1,
+          "iqr": 0
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 140.4,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 38.1,
+          "q1": 139,
+          "median": 140.4,
+          "q3": 152.35,
+          "max": 155.7,
+          "iqr": 13.349999999999994
+        },
+        "transfer": {
+          "over50": 3,
+          "over50Spread": {
+            "n": 7,
+            "min": 3,
+            "q1": 3,
+            "median": 3,
+            "q3": 3,
+            "max": 3,
+            "iqr": 0
+          },
+          "settleMs": 3368.2,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 5
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-dungeon-enter-look-low",
+      "mode": "online",
+      "path": "dungeon-enter",
+      "lookAround": true,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-enter-look-low.json",
+      "label": "arrival-dungeon-enter-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "reveal"
+        ],
+        "over50": 0,
+        "over50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "over100": 0,
+        "settleMs": 0,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 0,
+          "iqr": 0
+        },
+        "coverToSettledMs": 3467,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 2914.4,
+          "q1": 3169.95,
+          "median": 3467,
+          "q3": 3499.65,
+          "max": 3628.6,
+          "iqr": 329.7000000000003
+        },
+        "curtainUpMs": 3467,
+        "curtainUpSpread": {
+          "n": 7,
+          "min": 2914.4,
+          "q1": 3169.95,
+          "median": 3467,
+          "q3": 3499.65,
+          "max": 3628.6,
+          "iqr": 329.7000000000003
+        },
+        "revealFrameMs": 5.4,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 4.8,
+          "q1": 5.2,
+          "median": 5.4,
+          "q3": 21.7,
+          "max": 23.2,
+          "iqr": 16.5
+        },
+        "observedAfterTransferMs": 3665,
+        "transferToSettledMs": 3665,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 3087.4,
+          "q1": 3398.55,
+          "median": 3665,
+          "q3": 3706.95,
+          "max": 3810.4,
+          "iqr": 308.39999999999964
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 1,
+          "q3": 1,
+          "max": 1,
+          "iqr": 1
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 138,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 22,
+          "q1": 31.5,
+          "median": 138,
+          "q3": 139.05,
+          "max": 140,
+          "iqr": 107.55000000000001
+        },
+        "transfer": {
+          "over50": 3,
+          "over50Spread": {
+            "n": 7,
+            "min": 3,
+            "q1": 3,
+            "median": 3,
+            "q3": 3,
+            "max": 3,
+            "iqr": 0
+          },
+          "settleMs": 3478,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 5
+        },
+        "segments": {
+          "orbit": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "maxFrameMs": 23,
+            "fps": 182.27,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          },
+          "walk": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "maxFrameMs": 21.8,
+            "fps": 202.36,
+            "liveProgramEvents": 0,
+            "distanceYd": 60.2
+          },
+          "lookAround": {
+            "over50": 0,
+            "over50Spread": {
+              "n": 7,
+              "min": 0,
+              "q1": 0,
+              "median": 0,
+              "q3": 0,
+              "max": 0,
+              "iqr": 0
+            },
+            "maxFrameMs": 23.5,
+            "fps": 196.84,
+            "liveProgramEvents": 0,
+            "distanceYd": null
+          }
+        }
+      }
+    },
+    {
+      "id": "online-dungeon-leave-low",
+      "mode": "online",
+      "path": "dungeon-leave",
+      "lookAround": false,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-leave-low.json",
+      "label": "arrival-dungeon-leave-online",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 7,
+        "invalidRuns": 0,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {},
+        "observedKinds": [
+          "position-jump"
+        ],
+        "over50": 1,
+        "over50Spread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 1,
+          "q3": 1,
+          "max": 1,
+          "iqr": 1
+        },
+        "over100": 0,
+        "settleMs": 0.3,
+        "settleCensored": false,
+        "settledRuns": 7,
+        "settleSpread": {
+          "n": 7,
+          "min": 0,
+          "q1": 0,
+          "median": 0.3,
+          "q3": 0.65,
+          "max": 571.3,
+          "iqr": 0.65
+        },
+        "coverToSettledMs": 127,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 7,
+          "min": 112.9,
+          "q1": 122.25,
+          "median": 127,
+          "q3": 135.10000000000002,
+          "max": 678.1,
+          "iqr": 12.850000000000023
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": 25.3,
+        "revealFrameSpread": {
+          "n": 7,
+          "min": 4.1,
+          "q1": 21.700000000000003,
+          "median": 25.3,
+          "q3": 70.5,
+          "max": 72.7,
+          "iqr": 48.8
+        },
+        "observedAfterTransferMs": 123,
+        "transferToSettledMs": 127,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 112.9,
+          "q1": 122.25,
+          "median": 127,
+          "q3": 135.10000000000002,
+          "max": 678.1,
+          "iqr": 12.850000000000023
+        },
+        "visibleOver50": 1,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 1,
+          "median": 1,
+          "q3": 1,
+          "max": 2,
+          "iqr": 0
+        },
+        "visibleOver100": 0,
+        "visibleMaxMs": 71.1,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 69.8,
+          "q1": 70.5,
+          "median": 71.1,
+          "q3": 71.6,
+          "max": 72.7,
+          "iqr": 1.0999999999999943
+        },
+        "transfer": {
+          "over50": 1,
+          "over50Spread": {
+            "n": 7,
+            "min": 1,
+            "q1": 1,
+            "median": 1,
+            "q3": 1,
+            "max": 2,
+            "iqr": 0
+          },
+          "settleMs": 124.5,
+          "settleCensored": false,
+          "settledRuns": 7,
+          "validRuns": 7
+        },
+        "liveProgram": {
+          "observedWindow": 0,
+          "transferWindow": 0,
+          "total": 5
+        },
+        "segments": {}
+      }
+    },
+    {
+      "id": "online-dungeon-leave-look-low",
+      "mode": "online",
+      "path": "dungeon-leave",
+      "lookAround": true,
+      "tier": "low",
+      "cellProfile": "warm",
+      "intro": "seen",
+      "file": "online-dungeon-leave-look-low.json",
+      "label": "arrival-dungeon-leave-online-look",
+      "buildKind": "bundle",
+      "profile": "warm",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
+      "compact": {
+        "runs": 7,
+        "validRuns": 0,
+        "invalidRuns": 7,
+        "noRevealRuns": 0,
+        "errorRuns": 0,
+        "invalidReasons": {
+          "walk-blocked": 7
+        },
+        "observedKinds": [],
+        "over50": null,
+        "over50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "over100": null,
+        "settleMs": null,
+        "settleCensored": false,
+        "settledRuns": 0,
+        "settleSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "coverToSettledMs": null,
+        "coverToSettledCensored": false,
+        "coverToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "curtainUpMs": null,
+        "curtainUpSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "revealFrameMs": null,
+        "revealFrameSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "observedAfterTransferMs": null,
+        "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": null,
+        "visibleOver50Spread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver100": null,
+        "visibleMaxMs": null,
+        "visibleMaxSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "transfer": null,
+        "liveProgram": {
+          "observedWindow": null,
+          "transferWindow": null,
+          "total": null
+        },
+        "segments": {}
+      }
+    },
     {
       "id": "online-login-high-cold",
       "mode": "online",
@@ -27,6 +3593,8 @@
       "label": "arrival-login-online",
       "buildKind": "bundle",
       "profile": "cold",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
       "compact": {
         "runs": 7,
         "validRuns": 7,
@@ -93,6 +3661,39 @@
         },
         "observedAfterTransferMs": null,
         "transferToSettledMs": null,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 0,
+        "transferToSettledN": 0,
+        "transferToSettledSpread": {
+          "n": 0,
+          "min": null,
+          "q1": null,
+          "median": null,
+          "q3": null,
+          "max": null,
+          "iqr": null
+        },
+        "visibleOver50": 20,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 14,
+          "q1": 17.5,
+          "median": 20,
+          "q3": 21.5,
+          "max": 37,
+          "iqr": 4
+        },
+        "visibleOver100": 7,
+        "visibleMaxMs": 756.2,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 721.1,
+          "q1": 725.3,
+          "median": 756.2,
+          "q3": 766.15,
+          "max": 782.9,
+          "iqr": 40.85000000000002
+        },
         "transfer": null,
         "liveProgram": {
           "observedWindow": 2,
@@ -114,6 +3715,8 @@
       "label": "arrival-teleport-online",
       "buildKind": "bundle",
       "profile": "cold",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
       "compact": {
         "runs": 7,
         "validRuns": 7,
@@ -180,6 +3783,39 @@
         },
         "observedAfterTransferMs": 14998.7,
         "transferToSettledMs": 24666,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 15103.4,
+          "q1": 16218.3,
+          "median": 24666,
+          "q3": 24859,
+          "max": 25549.9,
+          "iqr": 8640.7
+        },
+        "visibleOver50": 3,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 1,
+          "q1": 2,
+          "median": 3,
+          "q3": 4.5,
+          "max": 5,
+          "iqr": 2.5
+        },
+        "visibleOver100": 1,
+        "visibleMaxMs": 129.6,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 63.3,
+          "q1": 108.85,
+          "median": 129.6,
+          "q3": 500.70000000000005,
+          "max": 756.4,
+          "iqr": 391.85
+        },
         "transfer": {
           "over50": 13,
           "over50Spread": {
@@ -216,6 +3852,8 @@
       "label": "arrival-delve-enter-online",
       "buildKind": "bundle",
       "profile": "cold",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
       "compact": {
         "runs": 7,
         "validRuns": 7,
@@ -282,6 +3920,39 @@
         },
         "observedAfterTransferMs": 143.5,
         "transferToSettledMs": 3092.6,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 2740.4,
+          "q1": 2994.85,
+          "median": 3092.6,
+          "q3": 3231.85,
+          "max": 3548.5,
+          "iqr": 237
+        },
+        "visibleOver50": 4,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 2,
+          "q1": 3,
+          "median": 4,
+          "q3": 4,
+          "max": 4,
+          "iqr": 1
+        },
+        "visibleOver100": 2,
+        "visibleMaxMs": 489.5,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 437.2,
+          "q1": 464.65,
+          "median": 489.5,
+          "q3": 519.05,
+          "max": 603,
+          "iqr": 54.39999999999998
+        },
         "transfer": {
           "over50": 4,
           "over50Spread": {
@@ -318,6 +3989,8 @@
       "label": "arrival-delve-leave-online",
       "buildKind": "bundle",
       "profile": "cold",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
       "compact": {
         "runs": 7,
         "validRuns": 7,
@@ -384,6 +4057,39 @@
         },
         "observedAfterTransferMs": 179.6,
         "transferToSettledMs": 1543.2,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 538.1,
+          "q1": 1400.25,
+          "median": 1543.2,
+          "q3": 2856.1499999999996,
+          "max": 4760.8,
+          "iqr": 1455.8999999999996
+        },
+        "visibleOver50": 6,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 4,
+          "q1": 5.5,
+          "median": 6,
+          "q3": 6,
+          "max": 8,
+          "iqr": 0.5
+        },
+        "visibleOver100": 2,
+        "visibleMaxMs": 218.8,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 201,
+          "q1": 209.85,
+          "median": 218.8,
+          "q3": 225.05,
+          "max": 248.1,
+          "iqr": 15.200000000000017
+        },
         "transfer": {
           "over50": 6,
           "over50Spread": {
@@ -420,6 +4126,8 @@
       "label": "arrival-dungeon-enter-online",
       "buildKind": "bundle",
       "profile": "cold",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
       "compact": {
         "runs": 7,
         "validRuns": 6,
@@ -488,6 +4196,39 @@
         },
         "observedAfterTransferMs": 6780.1,
         "transferToSettledMs": 6780.1,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 6,
+        "transferToSettledN": 6,
+        "transferToSettledSpread": {
+          "n": 6,
+          "min": 6650.4,
+          "q1": 6692.9,
+          "median": 6780.1,
+          "q3": 6806.85,
+          "max": 7046.5,
+          "iqr": 113.95000000000073
+        },
+        "visibleOver50": 0,
+        "visibleOver50Spread": {
+          "n": 6,
+          "min": 0,
+          "q1": 0,
+          "median": 0,
+          "q3": 0,
+          "max": 1,
+          "iqr": 0
+        },
+        "visibleOver100": 0,
+        "visibleMaxMs": 25.700000000000003,
+        "visibleMaxSpread": {
+          "n": 6,
+          "min": 22.7,
+          "q1": 24.4,
+          "median": 25.700000000000003,
+          "q3": 30,
+          "max": 381.3,
+          "iqr": 5.600000000000001
+        },
         "transfer": {
           "over50": 3,
           "over50Spread": {
@@ -524,6 +4265,8 @@
       "label": "arrival-dungeon-leave-online",
       "buildKind": "bundle",
       "profile": "cold",
+      "gitHead": "2e168a51f43cac260e50a52765f4b0a42c97e3ad",
+      "dirty": true,
       "compact": {
         "runs": 7,
         "validRuns": 7,
@@ -590,6 +4333,39 @@
         },
         "observedAfterTransferMs": 200.6,
         "transferToSettledMs": 1728.3,
+        "transferToSettledCensored": false,
+        "transferToSettledRuns": 7,
+        "transferToSettledN": 7,
+        "transferToSettledSpread": {
+          "n": 7,
+          "min": 570,
+          "q1": 612,
+          "median": 1728.3,
+          "q3": 1882.4,
+          "max": 3455,
+          "iqr": 1270.4
+        },
+        "visibleOver50": 5,
+        "visibleOver50Spread": {
+          "n": 7,
+          "min": 4,
+          "q1": 4,
+          "median": 5,
+          "q3": 6,
+          "max": 6,
+          "iqr": 2
+        },
+        "visibleOver100": 3,
+        "visibleMaxMs": 219.2,
+        "visibleMaxSpread": {
+          "n": 7,
+          "min": 215.7,
+          "q1": 217.35,
+          "median": 219.2,
+          "q3": 223.65,
+          "max": 307.1,
+          "iqr": 6.300000000000011
+        },
         "transfer": {
           "over50": 5,
           "over50Spread": {
