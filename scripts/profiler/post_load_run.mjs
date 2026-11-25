@@ -353,22 +353,23 @@ export function readPageEnvironment() {
 /**
  * Shape the page environment: a vite dev server serves `/@vite/client`, which makes the run a
  * smoke run (unbundled modules), anything else is a bundle. entryScript is the basename of the
- * hashed `index-<hash>.js` entry the page loaded and entryHash its hash part (the bundle
- * identity); both null when no such script tag exists (a dev server). Null info (the page read
- * failed) leaves everything unknown.
+ * hashed `index-<hash>.js` or `main-<hash>.js` entry the page loaded (the production build
+ * emits `main-<hash>.js`) and entryHash its hash part (the bundle identity); both null when no
+ * such script tag exists (a dev server). Null info (the page read failed) leaves everything
+ * unknown.
  */
 export function shapePageEnvironment(info) {
   if (!info || typeof info !== 'object') {
     return { buildKind: null, gpu: null, entryScript: null, entryHash: null };
   }
   const srcs = Array.isArray(info.scriptSrcs) ? info.scriptSrcs.map(String) : [];
-  const entry = srcs.find((src) => /(^|\/)index-[^/?#]+\.js([?#]|$)/.test(src));
+  const entry = srcs.find((src) => /(^|\/)(index|main)-[^/?#]+\.js([?#]|$)/.test(src));
   const entryScript = entry ? (entry.split(/[?#]/)[0].split('/').pop() ?? null) : null;
   return {
     buildKind: srcs.some((src) => src.includes('/@vite/client')) ? 'vite-dev' : 'bundle',
     gpu: typeof info.gpu === 'string' && info.gpu ? info.gpu : null,
     entryScript,
-    entryHash: entryScript ? entryScript.replace(/^index-/, '').replace(/\.js$/, '') : null,
+    entryHash: entryScript ? entryScript.replace(/^(index|main)-/, '').replace(/\.js$/, '') : null,
   };
 }
 

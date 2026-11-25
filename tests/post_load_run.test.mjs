@@ -180,6 +180,17 @@ describe('post-load metadata and launch flags', () => {
       entryScript: 'index-abc.js',
       entryHash: 'abc',
     });
+    // the production build emits a main-<hash>.js entry
+    expect(
+      shapePageEnvironment({ scriptSrcs: ['/assets/main-CPMhIXID.js?v=1'], gpu: null }),
+    ).toMatchObject({
+      buildKind: 'bundle',
+      entryScript: 'main-CPMhIXID.js',
+      entryHash: 'CPMhIXID',
+    });
+    expect(
+      shapePageEnvironment({ scriptSrcs: ['/assets/domain-abc.js'], gpu: null }).entryScript,
+    ).toBeNull();
     expect(shapePageEnvironment({ scriptSrcs: [], gpu: '' })).toEqual({
       buildKind: 'bundle',
       gpu: null,

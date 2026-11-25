@@ -886,11 +886,36 @@ function installFakeStorage(initial = {}) {
   FakeStorage.prototype.setItem = function setItem(key, value) {
     this.map.set(key, String(value));
   };
+  FakeStorage.prototype.removeItem = function removeItem(key) {
+    this.map.delete(key);
+  };
   const storage = new FakeStorage(initial);
   stub('Storage', FakeStorage);
   stub('localStorage', storage);
+  stub('sessionStorage', new FakeStorage({}));
   return storage;
 }
+
+describe('pre-navigation seed: saved login', () => {
+  it('pins the saved-login key to the one src/net/online.ts restores', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'src/net/online.ts'), 'utf8');
+    expect(source).toContain("SESSION_KEY = 'woc_session'");
+    expect(installPreNavigationSeed.toString()).toContain("removeItem('woc_session')");
+  });
+
+  for (const intro of ['seen', 'play']) {
+    it(`forgets a saved login once per tab (${intro})`, () => {
+      const storage = installFakeStorage({ woc_session: 'old-account-token', keep: 'y' });
+      buildPreNavigationSeed({ intro })();
+      expect(storage.getItem('woc_session')).toBeNull();
+      expect(storage.getItem('keep')).toBe('y');
+      // a reload inside the same run must not log the fresh account out again
+      storage.setItem('woc_session', 'fresh-account-token');
+      buildPreNavigationSeed({ intro })();
+      expect(storage.getItem('woc_session')).toBe('fresh-account-token');
+    });
+  }
+});
 
 describe('buildPreNavigationSeed', () => {
   it('pins the intro key prefix and seen value to src/game/spawn_intro_seen.ts', () => {

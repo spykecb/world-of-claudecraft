@@ -356,6 +356,18 @@ export function installPreNavigationSeed(config) {
   } catch {
     // storage unavailable: nothing to seed
   }
+  try {
+    // A reused (warm) profile keeps the previous run's saved login, which makes the page
+    // restore that account while the harness logs into a fresh one, so the new character is
+    // created under the wrong account and never enters. Forget it once per tab; the flag in
+    // sessionStorage keeps a reload inside the same run from logging the new account out.
+    if (!g.sessionStorage.getItem('__wocSeedSessionCleared')) {
+      g.localStorage.removeItem('woc_session');
+      g.sessionStorage.setItem('__wocSeedSessionCleared', '1');
+    }
+  } catch {
+    // no session storage: nothing saved to forget
+  }
   if (intro !== 'seen') return;
   const proto = g.Storage?.prototype;
   if (!proto || typeof proto.getItem !== 'function' || proto.__wocIntroSeenShim) return;
