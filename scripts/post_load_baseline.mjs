@@ -28,6 +28,7 @@ import {
   baselineTable,
   expandCells,
   runMatrix,
+  summarizeOutDir,
 } from './profiler/baseline_matrix.mjs';
 import { normalizePostLoadOptions } from './profiler/post_load_run.mjs';
 
@@ -78,8 +79,7 @@ export async function main(argv = process.argv.slice(2)) {
   const outDir = typeof a['out-dir'] === 'string' ? a['out-dir'] : null;
   if (!outDir) throw new Error('post_load_baseline needs --out-dir DIR');
   if (a.table) {
-    const summaryFile = path.join(outDir, 'summary.json');
-    console.log(baselineTable(JSON.parse(fs.readFileSync(summaryFile, 'utf8'))));
+    console.log(baselineTable(summarizeOutDir({ outDir, method: {} })));
     return;
   }
   const { cells, opts, dpr } = planFromArgs(a);

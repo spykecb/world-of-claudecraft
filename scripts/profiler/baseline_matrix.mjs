@@ -265,7 +265,39 @@ const defaultFs = {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   },
+  list: (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []),
 };
+
+/**
+ * The combined summary over EVERY captured cell file in outDir (not just the cells of one
+ * invocation), ordered by capture time, so warm, cold and per-tier runs share one table.
+ * summary.json itself and any unreadable or cell-less file are ignored.
+ */
+export function summarizeOutDir({
+  outDir,
+  method,
+  fsApi = defaultFs,
+  now = () => new Date().toISOString(),
+}) {
+  const found = [];
+  for (const name of fsApi.list(outDir)) {
+    if (!name.endsWith('.json') || name === 'summary.json') continue;
+    try {
+      const parsed = JSON.parse(fsApi.read(path.join(outDir, name)));
+      const result = parsed?.results?.[0];
+      if (parsed?.cell?.id && result) {
+        found.push({ cell: parsed.cell, file: name, result, at: String(parsed.at ?? '') });
+      }
+    } catch {
+      // not a cell file
+    }
+  }
+  found.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.file < b.file ? -1 : 1));
+  return buildBaselineSummary({
+    method: { ...method, generatedAt: now() },
+    cells: found.map(({ cell, file, result }) => ({ cell, file, result })),
+  });
+}
 
 /**
  * Run (or resume) the matrix. For every cell: skip when `<outDir>/<id>.json` already holds a
@@ -319,13 +351,7 @@ export async function runMatrix({
       log(`baseline: ${cell.id} failed: ${error?.message ?? error}`);
     }
   }
-  const done = [];
-  for (const cell of cells) {
-    const file = path.join(outDir, `${cell.id}.json`);
-    const result = load(file);
-    if (result) done.push({ cell, file: path.basename(file), result });
-  }
-  const summary = buildBaselineSummary({ method: { ...method, generatedAt: now() }, cells: done });
+  const summary = summarizeOutDir({ outDir, method, fsApi, now });
   fsApi.write(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
   return { ran, skipped, failed, summary };
 }

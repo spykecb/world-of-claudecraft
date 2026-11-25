@@ -14,6 +14,7 @@ import {
   expandCells,
   parseCellSpec,
   runMatrix,
+  summarizeOutDir,
 } from '../scripts/profiler/baseline_matrix.mjs';
 import { withValidity } from '../scripts/profiler/post_load_run.mjs';
 
@@ -382,6 +383,51 @@ describe('compactCell and the table', () => {
   });
 });
 
+describe('summarizeOutDir (one table over every captured file)', () => {
+  const file = (id, at, extra = {}) =>
+    JSON.stringify({
+      cell: { id, mode: 'online', path: 'login', lookAround: false, tier: 'high', ...extra },
+      at,
+      results: [resultFor('login', [1, 2, 3])],
+    });
+  const files = new Map([
+    [
+      'out/online-login-high-cold.json',
+      file('online-login-high-cold', '2026-11-26T02:00:00Z', { profile: 'cold' }),
+    ],
+    ['out/online-login-high.json', file('online-login-high', '2026-11-25T12:00:00Z')],
+    [
+      'out/online-login-low.json',
+      file('online-login-low', '2026-11-25T18:00:00Z', { tier: 'low' }),
+    ],
+    ['out/summary.json', JSON.stringify({ cells: [{ id: 'stale' }] })],
+    ['out/notes.json', '{not json'],
+    ['out/other.json', JSON.stringify({ hello: 1 })],
+  ]);
+  const fsApi = {
+    list: (dir) =>
+      [...files.keys()].filter((k) => k.startsWith(`${dir}/`)).map((k) => k.slice(dir.length + 1)),
+    read: (f) => files.get(f.replaceAll('\\', '/')),
+  };
+
+  it('keeps warm, cold and per-tier cells together in capture order and ignores non-cell files', () => {
+    const summary = summarizeOutDir({ outDir: 'out', method: { a: 1 }, fsApi, now: () => 'T' });
+    expect(summary.cells.map((c) => c.id)).toEqual([
+      'online-login-high',
+      'online-login-low',
+      'online-login-high-cold',
+    ]);
+    expect(summary.generatedAt).toBe('T');
+    expect(summary.method).toEqual({ a: 1, generatedAt: 'T' });
+    expect(summary.cells[2].cellProfile).toBe('cold');
+    expect(baselineTable(summary).split('\n')).toHaveLength(5);
+  });
+
+  it('is empty for a directory with no cell files', () => {
+    expect(summarizeOutDir({ outDir: 'nowhere', method: {}, fsApi }).cells).toEqual([]);
+  });
+});
+
 describe('runMatrix (resumable)', () => {
   const memFs = (initial = {}) => {
     const files = new Map(Object.entries(initial));
@@ -390,6 +436,10 @@ describe('runMatrix (resumable)', () => {
       exists: (f) => files.has(f.replaceAll('\\', '/')),
       read: (f) => files.get(f.replaceAll('\\', '/')),
       write: (f, text) => files.set(f.replaceAll('\\', '/'), text),
+      list: (dir) =>
+        [...files.keys()]
+          .filter((k) => k.startsWith(`${dir}/`))
+          .map((k) => k.slice(dir.length + 1)),
     };
   };
   const cells = expandCells({
@@ -431,7 +481,16 @@ describe('runMatrix (resumable)', () => {
 
   it('resumes: a cell whose JSON parses is skipped, a corrupt one is rerun', async () => {
     const fsApi = memFs({
-      'out/online-login-high.json': JSON.stringify({ results: [resultFor('login', [1])] }),
+      'out/online-login-high.json': JSON.stringify({
+        cell: {
+          id: 'online-login-high',
+          mode: 'online',
+          path: 'login',
+          lookAround: false,
+          tier: 'high',
+        },
+        results: [resultFor('login', [1])],
+      }),
       'out/online-teleport-high.json': '{not json',
     });
     const runCell = vi.fn(async (cell) => resultFor(cell.path, [2]));
@@ -455,7 +514,16 @@ describe('runMatrix (resumable)', () => {
 
   it('resume skips only the matching profile: a cold cell is not served by a warm capture', async () => {
     const fsApi = memFs({
-      'out/online-login-high.json': JSON.stringify({ results: [resultFor('login', [1])] }),
+      'out/online-login-high.json': JSON.stringify({
+        cell: {
+          id: 'online-login-high',
+          mode: 'online',
+          path: 'login',
+          lookAround: false,
+          tier: 'high',
+        },
+        results: [resultFor('login', [1])],
+      }),
     });
     const runCell = vi.fn(async (cell) => resultFor(cell.path, [2]));
     const plan = (profile) =>
@@ -474,8 +542,13 @@ describe('runMatrix (resumable)', () => {
       profile: 'cold',
       id: 'online-login-high-cold',
     });
-    // the summary of the cold plan holds only its own cell, never the warm file's result
-    expect(cold.summary.cells.map((c) => c.id)).toEqual(['online-login-high-cold']);
+    // the summary covers every captured file in the dir (the warm file first, it has no
+    // timestamp), each cell keeping its own profile and result
+    expect(cold.summary.cells.map((c) => c.id)).toEqual([
+      'online-login-high',
+      'online-login-high-cold',
+    ]);
+    expect(cold.summary.cells[1].cellProfile).toBe('cold');
     // the same cold plan again skips its own file, and the warm plan still skips the warm one
     expect((await run('cold')).skipped).toEqual(['online-login-high-cold']);
     expect((await run('warm')).skipped).toEqual(['online-login-high']);
