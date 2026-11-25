@@ -116,7 +116,9 @@ describe('progressive terrain build', () => {
 
     expect(terrain.group.children.length).toBeGreaterThan(0);
     expect(terrain.isZoneLoaded(zone.id)).toBe(true);
-  });
+    // The first test pays the cold import of three + terrain; on a loaded box that alone has
+    // overrun the 20 s default, so this one gets 60 s.
+  }, 60_000);
 
   it('unloadZone releases every cell a zone owns (including gap cells outside its rectangle), leaves a neighbouring zone untouched, and a later ensureZone rebuilds it identically', async () => {
     vi.resetModules();
@@ -731,6 +733,86 @@ describe('progressive terrain build', () => {
       expect(chunksWhenPlayerGroundLanded).toBeLessThanOrEqual(chunksWhenPlayerMoved + 2);
     });
   }
+
+  // The far band merges 2x2 cells into one super-chunk, claimed only from the block's
+  // even/even corner while all four cells are unbuilt. A player focus that lands on an ODD
+  // cell of such a block mid-build must not split it into four meshes: createCellBuildQueue
+  // detours through the corner, so the zone ends with exactly the chunks of a build nobody
+  // walked into.
+  it('a mid-build focus move onto an odd cell of a mergeable block keeps the 2x2 merge', async () => {
+    vi.resetModules();
+    mockEmptyAssetLoads();
+    const { buildTerrain, CHUNK_SIZE } = await import('../src/render/terrain');
+    const { ZONES: zones } = await import('../src/sim/data');
+    // The Drakelands own several far-band super-chunks (the start zone owns none).
+    const zone = zones.find((z) => z.id === 'drakelands');
+    if (!zone) throw new Error('fixture zone drakelands is missing');
+
+    // Control: no focus at all, so the fixed (row-major) order claims every corner first.
+    const control = buildTerrain(20061);
+    const controlTask = control.ensureZone(zone, undefined, { pace: 'fast' });
+    await vi.runAllTimersAsync();
+    await controlTask;
+    const { grid } = control.groundResidency({ x: 0, z: 0 });
+    const boxOf = (mesh: THREE.Object3D): THREE.Box3 => {
+      const geo = (mesh as THREE.Mesh).geometry as THREE.BufferGeometry;
+      geo.computeBoundingBox();
+      return geo.boundingBox as THREE.Box3;
+    };
+    const mergedBlocks = control.group.children.filter(
+      (mesh) => boxOf(mesh).max.x - boxOf(mesh).min.x > CHUNK_SIZE * 1.5,
+    );
+    // Fixture precondition: this zone really has far-band super-chunks.
+    expect(mergedBlocks.length).toBeGreaterThan(0);
+    // The block the fixed order attaches LAST is surely still unbuilt after the first chunk.
+    const target = boxOf(mergedBlocks[mergedBlocks.length - 1]);
+    const cx = Math.round((target.min.x - grid.originX) / grid.size);
+    const cz = Math.round((target.min.z - grid.originZ) / grid.size);
+    expect([cx % 2, cz % 2]).toEqual([0, 0]);
+    const odd = {
+      x: grid.originX + (cx + 1.5) * grid.size,
+      z: grid.originZ + (cz + 1.5) * grid.size,
+    };
+
+    const moved = buildTerrain(20061);
+    const { isPending } = moved.groundResidency({ x: 0, z: 0 });
+    let chunksWhenMoved = -1;
+    let blockPendingWhenMoved = false;
+    let chunksWhenBlockLanded = -1;
+    const movedTask = moved.ensureZone(
+      zone,
+      () => {
+        const chunks = moved.group.children.length;
+        if (chunksWhenMoved < 0 && chunks > 0) {
+          chunksWhenMoved = chunks;
+          blockPendingWhenMoved =
+            isPending(cx, cz) &&
+            isPending(cx + 1, cz) &&
+            isPending(cx, cz + 1) &&
+            isPending(cx + 1, cz + 1);
+          // the player now stands on the block's odd/odd cell
+          moved.update(odd.x, odd.z, 10_000, odd.x, odd.z);
+        }
+        if (chunksWhenMoved >= 0 && chunksWhenBlockLanded < 0 && !isPending(cx + 1, cz + 1)) {
+          chunksWhenBlockLanded = chunks;
+        }
+      },
+      { pace: 'fast' },
+    );
+    await vi.runAllTimersAsync();
+    await movedTask;
+
+    expect(moved.isZoneLoaded(zone.id)).toBe(true);
+    expect(blockPendingWhenMoved).toBe(true);
+    // the build followed the focus: the block came next, not last
+    expect(chunksWhenBlockLanded).toBeGreaterThan(chunksWhenMoved);
+    expect(chunksWhenBlockLanded).toBeLessThanOrEqual(chunksWhenMoved + 2);
+    // and it landed as ONE merged mesh: same chunk count and the same chunks as the control
+    expect(moved.group.children.length).toBe(control.group.children.length);
+    expect(chunkFingerprints(moved.group)).toEqual(chunkFingerprints(control.group));
+    control.cancelStreaming();
+    moved.cancelStreaming();
+  }, 60_000);
 
   it('northern zones build although the zone list ends with a southern column', async () => {
     vi.resetModules();
