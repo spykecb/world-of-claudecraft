@@ -43,6 +43,13 @@ Phase 2 QA: PASS-WITH-FOLLOWUPS (2026-11-26). Next: recapture the 4 walk-blocked
    - `curtainUpMs` stays within the cap (10 s desktop, 15 s constrained);
    - the transfer-window >50 count is printed for information only.
    Every comparison is online on a production bundle at one recorded commit, per cell.
+8. Same-session A/B (Phase 2 QA, 2026-11-26). The frozen baseline in
+   `docs/perf/post-load/` gives magnitude only. A login cell drifted from 28 to 14 frames over
+   50 ms between sessions with the harness proven neutral, because the machine's state moved it.
+   So every claim compares the phase-start build against the new build, captured INTERLEAVED in
+   one session on an idle machine (alternate cells or runs A, B, A, B). Build the phase-start
+   bundle into its own dir (for example `dist-a/`, served by a second `vite preview` port) so
+   both are served at once. Never claim a win from the frozen numbers alone.
 
 ## Non-negotiable constraints
 - **Determinism** (Phase 8): transfer-pending lives in `src/sim/` behind `SimContext`. It is

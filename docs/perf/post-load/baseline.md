@@ -198,6 +198,38 @@ recapturing (each cell's `metadata.rederived` names the rules and what could not
 - **Machine noise:** another application on this box can move a cell. Re-run a cell, never mix
   builds or commits, and re-capture the whole baseline if the machine, browser or driver changes.
 
+## QA recapture (2026-11-26, code `c5cec4c9e7`, same bundle `main-BsIFgQC2`)
+
+Raw JSON in `qa2-recapture/`. Same machine, browser and flags as above, warm profile, one
+warm-up plus 7 runs per cell, and every measured run valid (42 of 42).
+
+**Walk-blocked look cells, recaptured with the walk fix.** These REPLACE the four invalid look
+cells above. The walk now covers about 60 yd (60.1 to 61.2) on both leave paths.
+
+| cell | visible >50 median (min-max) | observed >50 | settle (settled/N) | reveal frame |
+|---|---|---|---|---|
+| online-delve-leave-look-high | 4 (4-7) | 3 | 11.5 s (7/7) | 218 ms |
+| online-delve-leave-look-low | 1 (0-2) | 1 | 3.1 s (7/7) | 38 ms |
+| online-dungeon-leave-look-high | 4 (4-5) | 4 | 0.5 s (7/7) | 227 ms |
+| online-dungeon-leave-look-low | 1 (1-1) | 0 | 0 (7/7) | 25 ms |
+
+**Reproducibility check (QA, flag drift over 15%):**
+- `online-dungeon-leave-high` REPRODUCES: visible 4 (baseline 4), observed 3 (3), and a reveal
+  frame of 213 ms (about 210).
+- `online-login-high` does NOT reproduce. The recapture gives 14 (13 to 20) frames over 50 ms
+  against the baseline's 28 (18 to 35), settle 8.6 s against 5.6 s, and a reveal frame of 80 ms
+  against 311 ms.
+- **Cause: the machine's state, not the harness.** Running the OLD harness (`2e168a51f4`, from a
+  separate worktree) right after the recapture, with the same bundle and server, gives 27, 12, 15
+  and 12 (median about 13.5). The refactored harness is therefore neutral, and the baseline
+  login cell was captured while the box was busier: an evening session, other applications.
+  The reveal frame was already bimodal inside the baseline (about 115, 315 and 680 ms).
+
+**Consequence (locked as state.md decision 8):** the frozen numbers in this file give the
+magnitude only. They are NOT an A/B partner across sessions. Every later claim is a
+same-session A/B: the phase-start build and the new build, captured interleaved in ONE
+session on an idle machine, each at its recorded commit.
+
 ## Reproduce
 
 ```

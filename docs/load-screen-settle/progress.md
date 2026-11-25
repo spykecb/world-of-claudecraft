@@ -348,10 +348,13 @@ combinations gave identical records, key order and logs.
 - **Not re-derivable** (stated in baseline.md): `nearDungeonExit`, and FPS and p99 re-anchored
   on the stall (raw frames were not stored).
 
-**Still to capture** (needs about 75 min of headed browser time; leave the machine alone during it):
-- A live proof that the walk fix moves the character on the leave paths.
-- A recapture of the four walk-blocked cells at the new commit.
-- The QA reproducibility check: rerun 2 cells, flag drift over 15%.
+**Captured after the QA fixes** (`docs/perf/post-load/qa2-recapture/`, 42 of 42 runs valid):
+- The walk fix works live: about 60 yd on both leave paths. The four leave look cells are
+  recaptured and replace the invalid ones.
+- Reproducibility: `dungeon-leave-high` reproduces exactly. `login-high` does NOT (28 -> 14 over
+  50 ms). The OLD harness, run in the same session, also gives a median of about 13.5, so the
+  harness is neutral and the drift is machine state. This is locked as state.md decision 8:
+  every later claim is a same-session interleaved A/B; the frozen numbers give magnitude only.
 
 **Deferred:**
 - The error run in `online-dungeon-enter-high-cold` (run 3) was a real game failure: "Asset
