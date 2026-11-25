@@ -98,6 +98,9 @@ hand-edit generated files.
   - Every phase from 4 on re-runs the post-load bench (Phase 1/2 harness) on the scenarios it
     touches and records uncapped FPS (vsync and the frame limit off) plus busy ms. A phase
     that makes any post-load metric worse is not done.
+  - Wins are judged by the state.md comparison rule (decision 7) in a SAME-SESSION interleaved
+    A/B against the phase-start build (decision 8), never against the frozen baseline numbers
+    from another session; the machine's state alone moved a login cell from 28 to 14.
   - The settle work runs behind the curtain. After the reveal, the per-frame budgets stay as
     they are.
   - There are no per-tick allocations in sim or server hot paths.
