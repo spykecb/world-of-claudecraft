@@ -10,7 +10,7 @@
 //   ALLOW_DEV_COMMANDS=1 npm run server         # :8787  (crowd or --mode online)
 //   node scripts/profile.mjs <scenario> [opts]
 //
-// Scenarios:  fps | tour | combat | freeze | tiers | crowd | walk | play | post-load
+// Scenarios:  fps | tour | combat | freeze | tiers | crowd | walk | play | post-load | arrival
 //   play = walk + RMB camera look + jump + cast every ability (finds first-cast
 //          ability VFX compiles and camera-reveal hitches a plain walk misses)
 //   post-load = what the first 10 s after the loading curtain lifts feel like: a FRESH browser
@@ -21,7 +21,17 @@
 //          profiler capability.
 //          e.g. node scripts/profile.mjs post-load --mode offline --tier high --repeat 5 \
 //            --out tmp/pl.json
+//   arrival = post-load for every entry path, not just login: the first 10 s after a teleport,
+//          a Drowned Litany delve enter or leave, or a Hollow Crypt dungeon enter or leave, plus an
+//          optional look-around (camera orbit, then a 60 yd walk). Same protocol and flags as
+//          post-load; both the observed (curtain reveal or detected change) and the transfer
+//          (command) anchored windows are reported. Needs a LOCAL ALLOW_DEV_COMMANDS=1 server
+//          online, and --allow-dev against a vite dev server (smoke only).
+//          e.g. node scripts/profile.mjs arrival --path delve-enter --mode online --look-around //            --tier high --repeat 7 --out tmp/arrival.json
+//          (matrix capture: node scripts/post_load_baseline.mjs)
 // Options:
+//   --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave   arrival only
+//   --look-around                  arrival only: orbit the camera 360 deg in 3 s, then walk 60 yd
 //   --tier low|medium|high|ultra|insane   force a tier (default: auto-detect; post-load records
 //                                  it, and cross-machine comparisons need it explicit)
 //   --dpr 1|2                       device pixel ratio (default 1)
@@ -51,6 +61,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolveProfileMode } from './lib/profile_mode.mjs';
+import { formatArrivalResult } from './profiler/arrival_format.mjs';
+import { runArrival } from './profiler/arrival_run.mjs';
 import { Profiler } from './profiler/harness.mjs';
 import { diffMetrics } from './profiler/metrics.mjs';
 import {
@@ -212,8 +224,45 @@ export async function scenarioPostLoad(
   return results;
 }
 
+/** The arrival CLI flags: the post-load flags plus the path and the look-around switch. */
+export const arrivalFlagsFrom = (a) => {
+  if (typeof a.path !== 'string') {
+    throw new Error(
+      'arrival needs --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave',
+    );
+  }
+  const look = a.lookAround ?? a['look-around'];
+  return {
+    ...postLoadFlagsFrom(a),
+    path: a.path,
+    lookAround: look === true || look === 'true' || look === '1',
+  };
+};
+
+export async function scenarioArrival(
+  _p,
+  mode = PROFILE_MODE,
+  { runArrival: run = runArrival, ...overrides } = {},
+) {
+  const flags = arrivalFlagsFrom({ ...args, ...overrides });
+  const { results } = await run({
+    mode,
+    path: flags.path,
+    lookAround: flags.lookAround,
+    tier: flags.tier,
+    dpr: DPR,
+    repeat: flags.repeat,
+    warmup: flags.warmup,
+    profile: flags.profile,
+    intro: flags.intro,
+    allowDev: flags.allowDev,
+    launchOpts: { shotDir: null },
+  });
+  return results;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SELF_LAUNCHING = new Set(['post-load']);
+const SELF_LAUNCHING = new Set(['post-load', 'arrival']);
 
 /** A self-launching scenario opens its own browsers and receives no Profiler. */
 export const isSelfLaunching = (name) => SELF_LAUNCHING.has(name);
@@ -227,6 +276,7 @@ const SCENARIOS = {
   walk: scenarioWalk,
   play: scenarioPlay,
   'post-load': scenarioPostLoad,
+  arrival: scenarioArrival,
 };
 
 function printWalk(s) {
@@ -314,7 +364,8 @@ export async function main() {
   }
 
   console.log('\n========== RESULTS ==========');
-  for (const s of results) console.log(selfLaunching ? formatPostLoadResult(s) : fmtRow(s));
+  const formatSelfLaunching = scenario === 'arrival' ? formatArrivalResult : formatPostLoadResult;
+  for (const s of results) console.log(selfLaunching ? formatSelfLaunching(s) : fmtRow(s));
   if (scenario === 'walk' || scenario === 'play') for (const s of results) printWalk(s);
 
   const payload = {
@@ -325,7 +376,9 @@ export async function main() {
     label: args.label ?? '',
     at: new Date().toISOString(),
     results,
-    ...(selfLaunching ? { flags: postLoadFlagsFrom(args) } : {}),
+    ...(selfLaunching
+      ? { flags: scenario === 'arrival' ? arrivalFlagsFrom(args) : postLoadFlagsFrom(args) }
+      : {}),
   };
   if (args.out) {
     fs.mkdirSync(path.dirname(args.out) || '.', { recursive: true });

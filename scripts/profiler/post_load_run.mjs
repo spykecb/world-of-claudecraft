@@ -85,6 +85,9 @@ export const POST_LOAD_COMPARABLE_KEYS = Object.freeze([
   'fpsCap',
   'input',
   'tier',
+  // arrival runs (arrival_run.mjs): the path and the look-around switch are part of the cell
+  'path',
+  'lookAround',
 ]);
 
 // ---------------------------------------------------------------------------------------
@@ -167,9 +170,13 @@ const round1 = (x) => Math.round(x * 10) / 10;
  * curtain) document start is the lower bound and curtainUpFromDocStart is true.
  * laterCoverUps: cover-ups strictly AFTER the anchor and within laterWindowMs of it (every
  * later one when the window is omitted): a graphics-apply or arrival curtain inside the
- * measured window would count covered frames as live, which makes the run invalid.
+ * measured window would count covered frames as live, which makes the run invalid. For an
+ * ARRIVAL run the anchor is the arrival's own reveal, so its own curtain precedes the anchor and
+ * is never counted; only later ones are. fromMs (arrival runs: the transfer mark) drops every
+ * cover-up at or before it from curtainUpMs, so a curtain-less arrival has curtainUpMs null
+ * instead of the age of the login curtain (curtainUpFromDocStart stays false then).
  */
-export function summarizeCurtain(transitions, anchorAtMs, startedAtMs, laterWindowMs) {
+export function summarizeCurtain(transitions, anchorAtMs, startedAtMs, laterWindowMs, fromMs) {
   const list = transitions ?? [];
   const coverUps = list.filter((t) => t.event === 'cover-up').map((t) => round1(t.atMs));
   const reveals = list
@@ -187,10 +194,17 @@ export function summarizeCurtain(transitions, anchorAtMs, startedAtMs, laterWind
       (t) => t.event === 'cover-up' && t.atMs > anchorAtMs && t.atMs <= until,
     ).length;
     const preceding = list
-      .filter((t) => t.event === 'cover-up' && t.atMs <= anchorAtMs)
+      .filter(
+        (t) =>
+          t.event === 'cover-up' &&
+          t.atMs <= anchorAtMs &&
+          (typeof fromMs !== 'number' || t.atMs > fromMs),
+      )
       .map((t) => t.atMs);
     if (preceding.length > 0) {
       curtainUpMs = round1(anchorAtMs - preceding[preceding.length - 1]);
+    } else if (typeof fromMs === 'number') {
+      curtainUpMs = null; // an arrival with no curtain of its own
     } else {
       curtainUpMs = round1(anchorAtMs - (startedAtMs ?? 0));
       curtainUpFromDocStart = true;
@@ -499,7 +513,10 @@ const introMismatch = (run) => {
  * short-series (seriesEnd < horizon + quiet), vite-dev-build (unless policy.allowDev),
  * intro-mismatch (introPlayed disagrees with policy.intro), possibly-vsynced (a tight interval
  * distribution on a refresh period), not-comparable (comparability.differs is non-empty; see
- * applyComparability). Fields a record does not carry are not failures.
+ * applyComparability). An arrival run (run.arrival, arrival_summary.mjs) also fails with the
+ * NAMED reasons in run.arrival.invalidReasons (arrival-not-observed, teleport-not-taken,
+ * delve-not-entered, ...), in the no-reveal branch too, so a path that did not take is never
+ * measured as a quiet window. Fields a record does not carry are not failures.
  */
 export function runValidity(run) {
   const invalidReasons = [];
@@ -507,6 +524,7 @@ export function runValidity(run) {
     invalidReasons.push('error');
   } else if (run.noReveal || !run.metrics) {
     invalidReasons.push('no-reveal');
+    for (const reason of run.arrival?.invalidReasons ?? []) invalidReasons.push(reason);
   } else {
     const m = run.metrics;
     if ((run.counts?.framesDropped ?? 0) > 0) invalidReasons.push('frames-dropped');
@@ -522,6 +540,7 @@ export function runValidity(run) {
       invalidReasons.push('vite-dev-build');
     }
     if (introMismatch(run)) invalidReasons.push('intro-mismatch');
+    for (const reason of run.arrival?.invalidReasons ?? []) invalidReasons.push(reason);
     if (possiblyVsynced(m.medianFrameMs, m.iqrFrameMs)) invalidReasons.push('possibly-vsynced');
     if ((run.comparability?.differs?.length ?? 0) > 0) invalidReasons.push('not-comparable');
   }

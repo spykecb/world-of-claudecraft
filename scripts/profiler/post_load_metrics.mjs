@@ -211,6 +211,42 @@ export function median(values) {
 }
 
 /**
+ * Linear-interpolation quantile (the "type 7" rule: position (n - 1) p of the ascending sort) of
+ * the finite values; null when none. quantile(v, 0.5) equals median(v).
+ */
+export function quantile(values, p) {
+  const v = (values ?? []).filter((x) => typeof x === 'number' && Number.isFinite(x));
+  if (v.length === 0 || !(p >= 0 && p <= 1)) return null;
+  v.sort((a, b) => a - b);
+  const pos = (v.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return v[lo] + (v[hi] - v[lo]) * (pos - lo);
+}
+
+/**
+ * Across-run spread of the finite values: n, min, q1, median, q3, max and iqr (q3 - q1, linear
+ * interpolation, see quantile). Every field but n is null when there is no finite value.
+ */
+export function spreadSummary(values) {
+  const v = (values ?? []).filter((x) => typeof x === 'number' && Number.isFinite(x));
+  if (v.length === 0) {
+    return { n: 0, min: null, q1: null, median: null, q3: null, max: null, iqr: null };
+  }
+  const q1 = quantile(v, 0.25);
+  const q3 = quantile(v, 0.75);
+  return {
+    n: v.length,
+    min: Math.min(...v),
+    q1,
+    median: median(v),
+    q3,
+    max: Math.max(...v),
+    iqr: q3 - q1,
+  };
+}
+
+/**
  * Censored median: +Infinity entries (a run that never settled) RANK above every finite value
  * instead of being dropped, so unsettled runs pull the median up. null, undefined and NaN are
  * ignored. When the median lands on (or averages with) an Infinity it is not a number of ms:

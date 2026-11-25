@@ -84,6 +84,68 @@ metrics. Needs `npm run dev` (:5173); every `--mode online` run also needs
   capability (`capability.mjs`). The scenario launches its own browsers (`SELF_LAUNCHING` in
   `profile.mjs`), it never receives a `Profiler`.
 
+- `arrival_core.mjs` / `arrival_probe.mjs` / `arrival_summary.mjs` / `arrival_run.mjs` /
+  `arrival_format.mjs` - the arrival bench behind `node scripts/profile.mjs arrival --path
+  login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave [--look-around] [--mode
+  offline|online] [post-load flags]`: the post-load protocol (warm-up, warm/cold profile, validity,
+  comparability, loopback and capability guards) for every entry path, built by handing
+  `runPostLoad` its own `runOnce`. Per run (every path but login): fresh headed browser, login with
+  `enter({ postEntry: false })`, wait 13 s after the login reveal so login is not measured, level 14
+  and invulnerability, the unmeasured setup steps (each followed by a 13 s quiet wait), then ONE
+  evaluate takes the mark (`transferAt`), resets `perf` and issues the command. Anchors: `transferAt`
+  (the mark) and `observedAt` (the first curtain reveal after a cover-up after the mark, else the
+  first detected change: delveRun identity, `dungeonEntrySeq`, a position jump over 30 yd; login is the
+  load reveal). Metrics are reported for BOTH windows (`metrics` observed-anchored, `transferMetrics`
+  transfer-anchored, curtain time included). `arrival_core.mjs` is **pure** (path table,
+  `chooseArrivalAnchor`, per-path `arrivalProof`, look-around plan and `windowMetrics`, gpuPrep event
+  windows); `arrival_probe.mjs` is the self-contained page half (`window.__wocArrival`: run, begin,
+  per-frame change watcher, look-around, gpuPrep reads at segment boundaries only);
+  `arrival_summary.mjs` folds a run and the cross-run min/median/max/IQR. A run that did not take is
+  invalid with a NAMED reason (`arrival-not-observed`, `teleport-not-taken`, `delve-not-entered`,
+  `delve-not-left`, `dungeon-not-entered`, `dungeon-not-left`, `setup-not-inside`,
+  `command-failed`, `short-transfer-series`, `look-around-not-run|blocked|incomplete`); `path` and
+  `lookAround` are comparability keys. `--look-around` starts at the anchor: camera yaw 360 deg in 3 s
+  standing still, then a forward walk of 60 yd (capped at 12 s), segments back to back; the run
+  waits until the walk ended plus 3 s, so every segment is covered even past the primary 10 s horizon,
+  while `metrics` stays the frozen (0, 10 s] window and CONTAINS the look-around. Per segment
+  (orbit, walk, lookAround): >50/>100 ms, max, p99, fps, long tasks, busy ms and the `live-program`
+  events from `renderer.perfStats().gpuPrep.events` whose `atMs` falls inside it. Online dev
+  commands (`dev_level`, `dev_teleport`, `dev_profiler_invulnerable`) reach only a LOOPBACK
+  `ALLOW_DEV_COMMANDS=1` server. `baseline_matrix.mjs` (+ `scripts/post_load_baseline.mjs`) plans and
+  resumably runs the path x look-around x tier matrix, one raw JSON per cell plus `summary.json`, and
+  `baselineTable(summary)` formats the markdown table (it never writes `baseline.md`). Tests:
+  `tests/arrival_{core,probe,summary,run}.test.mjs`, `tests/baseline_matrix.test.mjs`.
+
+- `arrival_*.mjs` + `baseline_matrix.mjs` - the Phase 2 arrival bench behind `node scripts/profile.mjs
+  arrival --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave [--look-around]
+  [--mode offline|online] [same flags as post-load]` and the resumable matrix driver
+  `node scripts/post_load_baseline.mjs --out-dir DIR [--mode] [--paths] [--look both|on|off]
+  [--tiers high,low] [--cells path[+look][@tier][:mode],...] [--runs 7] [--warmup 1] [--profile]
+  [--intro] [--allow-dev] [--table]` (one raw JSON per cell plus `summary.json`; a cell whose JSON
+  exists is skipped; `baselineTable(summary)` is the markdown table, `baseline.md` is written by
+  hand). `arrival_core.mjs` (**pure**: path table, `chooseArrivalAnchor`, `arrivalProof`, look-around
+  plan and segment windows, `windowMetrics`, gpuPrep event windows; `tests/arrival_core.test.mjs`),
+  `arrival_probe.mjs` (the page half, stringified into the page with the anchor rule passed in;
+  `tests/arrival_probe.test.mjs` runs it in a vm), `arrival_summary.mjs` (pure: one run record in
+  the post-load shape plus the cross-run min / median / max / IQR summary), `arrival_format.mjs`,
+  `arrival_run.mjs` (`runArrivalOnce`, and `runArrival`, a thin wrapper that hands `runPostLoad` its
+  own `runOnce`, so warm-up, profile, capability and loopback guards are shared). Per run: fresh
+  headed browser, `enter({ postEntry: false })`, wait 13 s after the login reveal, level 14 and the
+  profiler invulnerability, unmeasured setup steps (each followed by a 13 s quiet wait), then ONE
+  evaluate takes the mark (`transferAt`), resets `perf`, and issues the command. TWO anchors are
+  recorded: `transferAt` and `observedAt` (the first curtain reveal after the mark when a curtain
+  rose, else the first detected change: delveRun identity, `dungeonEntrySeq`, a position jump over
+  30 yd), and the metrics are reported for both windows (the transfer one includes curtain time).
+  Validity adds NAMED reasons (`arrival-not-observed`, `teleport-not-taken`, `delve-not-entered`,
+  `delve-not-left`, `dungeon-not-entered`, `dungeon-not-left`, `setup-not-inside`,
+  `short-transfer-series`, `look-around-not-run|blocked|incomplete`, `command-failed`); `path` and
+  `lookAround` are comparability keys; a cover-up counts as later only AFTER the arrival anchor.
+  `--look-around` orbits the camera 360 degrees in 3 s then walks 60 yd; segments (orbit, walk,
+  lookAround) report the same metrics plus the `gpuPrep` live-program events read only at the
+  boundaries; the run lasts until the walk ended plus the 3 s quiet window, while the primary
+  window stays (0, 10 s]. Online dungeon-leave needs a `dungeon_exit` entity within 8 yd, so its
+  setup walks beside the mirrored exit. A vite dev server run is smoke only (`--allow-dev`).
+
 ## Conventions
 - Reads the world only through `window.__game` (sim/world/renderer/input/perf) +
   `renderer.webgl.info` / `renderer.views` for the collector. Never mutates sim

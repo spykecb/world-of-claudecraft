@@ -1277,6 +1277,8 @@ describe('per-run comparability', () => {
       'fpsCap',
       'input',
       'tier',
+      'path',
+      'lookAround',
     ]);
   });
 
