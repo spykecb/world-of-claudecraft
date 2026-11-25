@@ -106,8 +106,9 @@ STEP 5 - ACCEPTANCE:
 - [ ] debt runs under the settle cover only after the arrival keys; tested
 - [ ] online login and blocking teleports wait for settle, up to the cap; offline too
 - [ ] the progress bar moves through the settle band
-- [ ] the bench beats the baseline on post-reveal hitches at login, and the curtain
-      duration is within the cap
+- [ ] the bench beats the baseline at login and on the blocking teleport by the state.md
+      comparison rule (locked decision 7: visible hitches, transferToSettledMs with
+      settled/N, curtainUpMs within the cap), not by the post-reveal count alone
 
 STEP 6: progress.md (bench deltas); state.md registry row 4 + locked numbers.
 STEP 7: standard final response.

@@ -5,8 +5,8 @@
 |---|---|---|---|---|
 | 1 | Foundation + post-curtain bench | DONE | cherry-picks `e4dbe61710` `8760c0aa18` `f646386cfc` `d33129a42d`; bench `d8b12259fb`; tests `c85f343ec8` | offline + online runs done, first numbers and deferrals in the notes below |
 | 1 QA | | PASS-WITH-FOLLOWUPS | `e7b6aa4466` `697aba289d` `cee5ce9415` `b5b66a47b0` | settle redefined; protocol hardened; production evidence and deferrals in the notes |
-| 2 | Instance + look-around bench, baseline | DONE, QA pending | bench `30a7717722` `2e168a51f4` `c39d47b4f9`; baseline docs commit below | 6 paths x look-around, High + Low warm and High cold, 7 runs each, production bundle; `docs/perf/post-load/baseline.md` |
-| 2 QA | | NOT STARTED | | |
+| 2 | Instance + look-around bench, baseline | DONE | bench `30a7717722` `2e168a51f4` `c39d47b4f9`; baseline docs commit below | 6 paths x look-around, High + Low warm and High cold, 7 runs each, production bundle; `docs/perf/post-load/baseline.md` |
+| 2 QA | | PASS-WITH-FOLLOWUPS | `c11680813e` `b4441340ca` `cff533b777` | stall counted; visible-hitch comparison rule locked; walk fixed; 4 leave look cells await recapture |
 | 3 | Readiness signals | NOT STARTED | | |
 | 3 QA | | NOT STARTED | | |
 | 4 | World-entry settle curtain | NOT STARTED | | |
@@ -287,3 +287,79 @@ docs only.
   `post-load-compare`, keeping the raw page state on an error run, a server reset per batch.
 - One cold run threw (`online-dungeon-enter-high-cold`, run 3, kept as an error run): the cause
   is in that cell's JSON; look at it if the cold dungeon-enter cell is used for a verdict.
+
+### Phase 2 QA (2026-11-26): PASS-WITH-FOLLOWUPS
+Audits run on `f77ee1cecc..5d00719657`: a correctness and anchor pass (`tmp/qa2/correctness.md`) and
+`test-coverage-auditor` (`tmp/qa2/coverage.md`). Both were short and read-only, two at a time,
+with vitest at `--maxWorkers=2`. No browser capture ran in this QA (see "Still to capture").
+
+**Handoff question (skipping the session-code dedupe during the capture): sound.** Refactoring
+the runner mid-capture would have changed the code being measured. The baseline is frozen now,
+so the extraction landed here, before Phases 4 to 7 edit both runners. It was proven
+behavior-neutral against the `2e168a51f4` code with one fake Profiler: 36 runner and option
+combinations gave identical records, key order and logs.
+
+**Found and fixed** (commits `c11680813e`, `b4441340ca`, `cff533b777`):
+- **The arrival stall was clipped out of the count.**
+  - Curtain-less anchors (position jump, delveRun change) are stamped on the stalled frame itself,
+    so the straddler clip cut a 120 to 210 ms frame the player SEES down to under 1 ms.
+  - Non-reveal anchors now count the straddler unclipped; reveal anchors keep the clip.
+- **A win could appear by construction once a curtain is added.**
+  - Leave counts had an IQR of 0, so a new curtain absorbing 3 frames would have "passed".
+  - New `visibleOver50` / `visibleOver100` / `visibleMaxMs`: frames from the command mark to
+    the cover-up, plus 10 s after the reveal, with the stall unclipped.
+  - `transferToSettledMs` is now censored, with settled/N.
+  - Locked as state.md decision 7; the Phase 4, 5 and 7 acceptance points at it.
+- **The look-around walk barely walked on leave paths** (delve leave 0.7 yd, dungeon leave
+  25 yd of 60).
+  - The walk now faces away from the nearest door, exit or portal within 40 yd, and turns up to
+    3 times when stalled. It records `walk {requestedYd, coveredYd, heading, turns}`.
+  - A walk under 50% of the request is invalid (`walk-blocked`, judged on straight-line
+    displacement, since that is what exposes new streaming).
+- **Commit mixing (BLOCKING).**
+  - The table and a resume could silently mix captures from different commits.
+  - Rows now carry `gitHead`/`dirty`/`dirtyPaths`, and the summary flags `mixedCommits` and
+    duplicate cell ids. Resume reruns a cell captured at another commit.
+  - The dirty check ignores the capture out dir. This explains the baseline's `dirty: true`
+    (29 of 30 cells): the run's own output files. After `2e168a51f4` only the table tooling
+    changed, so the measured code was unchanged.
+- **Dungeon-enter proof was movement-only.**
+  - `dungeonEntrySeq` is not mirrored to the client online, so the seq watch was dead online and
+    baseline.md wrongly claimed it.
+  - Runs now record `nearDungeonExit` (and the yards to it); the proof is `dungeon-exit` or
+    `movement-only`.
+- **Smaller fixes:**
+  - `flags.tierExplicit` was false at the top level.
+  - `LOGIN_LOOK_DELAY_MS` only sized a timeout, so it was raised to 6000 and documented.
+  - Every coverage gap is closed: the `--table` CLI path, the summary.json exclusion fixture,
+    the anchor freezing once ready, small steps never adding up to a jump, the no-reveal
+    look-around record, a hitch that tells the transfer and observed windows apart, the
+    tie-break, and the skip cases.
+- **Validation:** `tsc` is clean; 498 bench tests pass in 12 files; biome has no errors; no
+  dashes.
+
+**Re-derived baseline** (from the stored JSON, no recapture; `--rederive`). Visible >50 at High:
+- **dungeon-leave and delve-leave: 3 -> 4.** The arrival stall is now counted.
+- **dungeon-enter: a 325 to 430 ms frame between the command and its cover-up in 4 of 7 runs**,
+  which the old count never saw. Phase 7 owns it.
+- **login-high: 28 (unchanged).**
+- **Invalid until recaptured:** the four leave look-around cells (delve-leave-look and
+  dungeon-leave-look, High and Low), all `walk-blocked`.
+- **Not re-derivable** (stated in baseline.md): `nearDungeonExit`, and FPS and p99 re-anchored
+  on the stall (raw frames were not stored).
+
+**Still to capture** (needs about 75 min of headed browser time; leave the machine alone during it):
+- A live proof that the walk fix moves the character on the leave paths.
+- A recapture of the four walk-blocked cells at the new commit.
+- The QA reproducibility check: rerun 2 cells, flag drift over 15%.
+
+**Deferred:**
+- The error run in `online-dungeon-enter-high-cold` (run 3) was a real game failure: "Asset
+  loading failed", 4 KTX2 textures on a cold profile. It is not a harness bug, and the cell
+  stays at 6 of 7 valid. File an issue if it repeats.
+- JSON size: 4.3 MB per full capture, plus the re-derive rewrite. Slim the per-run records
+  before the next full recapture.
+- No offline cells exist. Any offline comparison is dev smoke only (Phase 7 updated).
+- The Phase 1 and 2 deferrals still stand: phone or tablet, Low cold, cold look-around, the
+  login curtain attribution, a returning-character cell, a rank-test compare, and a server
+  reset per batch.

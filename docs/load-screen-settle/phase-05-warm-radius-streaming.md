@@ -92,8 +92,9 @@ STEP 4 - COMMITS:
 STEP 5 - ACCEPTANCE:
 - [ ] the resolver is tested per preset, with the memory guard decided and recorded
 - [ ] every system reaches its ring under the cover, and worldSettle waits for it
-- [ ] look-around + walk after login beats Phase 4 on post-reveal hitches; the curtain
-      stays within the cap on desktop; constrained-tier numbers are recorded
+- [ ] look-around + walk after login beats Phase 4 by the state.md comparison rule
+      (locked decision 7); the curtain stays within the cap on desktop; constrained-tier
+      numbers are recorded
 
 STEP 6: progress.md; state.md registry row 5 + resolve the memory OPEN item.
 STEP 7: standard final response.

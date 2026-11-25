@@ -84,8 +84,10 @@ Out of scope: transfer-pending (Phases 8-9); any delve content or layout change.
 
 STEP 3 - VALIDATION + REVIEW DISPATCH:
 - state.md "Render" + "Game / curtain" rows; tsc; ci:changed.
-- The bench: Litany enter + leave and dungeon enter + leave, offline + online, vs the
-  baseline.
+- The bench: Litany enter + leave and dungeon enter + leave, ONLINE on a production bundle
+  (the baseline has no offline cells; offline runs are dev smoke only), vs the baseline,
+  judged by the comparison rule in state.md (locked decision 7), never by the observed
+  post-reveal count alone.
 - Reviewers: render-performance-reviewer, frontend-seam-reviewer, cross-platform-sync
   (online delveRun ordering). COVERAGE prompts.
 
@@ -98,8 +100,10 @@ STEP 5 - ACCEPTANCE:
 - [ ] Litany enter raises the curtain and lifts only after all modules are built + linked
 - [ ] online waits for delveRun; the offline path is the same
 - [ ] leave and static dungeon enter/leave are settle-driven
-- [ ] the bench shows Litany post-reveal hitches well below the baseline, with the curtain
-      within the cap
+- [ ] by the state.md comparison rule: visible hitches (command to cover-up, plus 10 s after
+      the reveal, arrival stall unclipped) drop beyond both IQRs or a rank test agrees;
+      transferToSettledMs is no worse beyond its IQR (with settled/N); curtainUpMs is within
+      the cap; transfer >50 is reported for information only
 
 STEP 6: progress.md; state.md registry row 7.
 STEP 7: standard final response.

@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 2 (instance bench + baseline): done, Phase 2 QA next (see progress.md).
+Phase 2 QA: PASS-WITH-FOLLOWUPS (2026-11-26). Next: recapture the 4 walk-blocked leave look cells, then Phase 3 (readiness signals).
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -31,6 +31,18 @@ Phase 2 (instance bench + baseline): done, Phase 2 QA next (see progress.md).
    with vsync AND the frame-rate limit off (`--disable-gpu-vsync --disable-frame-rate-limit`,
    in-game cap `display`), plus busy-ms attribution, with the flags stated in the capture
    metadata.
+7. Comparison rule for any arrival path whose curtain behavior changes (Phase 2 QA,
+   2026-11-26). Moving work under a new curtain must not count as a win by construction, so
+   a claim needs ALL of:
+   - visible hitches drop beyond both IQRs, or a rank test agrees. Visible hitches are the
+     `visibleOver50` metric: frames over 50 ms ending between the command mark and the
+     cover-up, plus those in the 10 s after the reveal, with the arrival stall counted
+     unclipped (for a curtain-less baseline run: command mark to observed anchor + 10 s);
+   - `transferToSettledMs` is no worse than the baseline beyond its IQR, reported with
+     settled/N (censored median);
+   - `curtainUpMs` stays within the cap (10 s desktop, 15 s constrained);
+   - the transfer-window >50 count is printed for information only.
+   Every comparison is online on a production bundle at one recorded commit, per cell.
 
 ## Non-negotiable constraints
 - **Determinism** (Phase 8): transfer-pending lives in `src/sim/` behind `SimContext`. It is
