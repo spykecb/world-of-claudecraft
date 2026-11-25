@@ -469,6 +469,15 @@ export class Profiler {
     return tier ? `&gfx=${tier}` : '';
   }
 
+  // postEntry (default true): after the world boots, settle, re-dismiss the tutorial and camera
+  // prompts, inject the sample() collector, read the spawn center and arm invulnerability, which
+  // every scenario relies on. A MEASURING caller (the post-load bench) passes false: entry stops
+  // the moment the boot wait resolves, so no harness work lands inside the frames it times. Only
+  // the navigation, the pre-curtain entry clicks and a 500 ms boot poll remain (offline also
+  // skips enterOfflineGame's overlay dismissal and its desktop-only preflight wait, which on a
+  // non-touch Profiler window never finds the gate and only ran out its timeout across the
+  // load). With postEntry false the scenario primitives that need `center`, `__prof` or
+  // invulnerability are not usable.
   async enter({
     mode = 'offline',
     cls = 'warrior',
@@ -477,6 +486,7 @@ export class Profiler {
     gameBootTimeoutMs,
     extraQuery = '',
     onlineFixture = null,
+    postEntry = true,
   } = {}) {
     this.mode = mode;
     const page = this.page;
@@ -495,6 +505,9 @@ export class Profiler {
         settleMs: 0,
         selectorTimeoutMs,
         gameBootTimeoutMs,
+        ...(postEntry
+          ? {}
+          : { dismissOverlays: false, dismissMobilePreflight: false, bootPolling: 500 }),
       });
     } else {
       await requireOnlineProfilerCapability(this.server);
@@ -563,7 +576,7 @@ export class Profiler {
           // prewarm/shader compile on a cold cache; keep 30s the default and let
           // slow-boot callers widen it, matching perf_tour's PERF_BOOT_TIMEOUT_MS.
           timeout: Number(process.env.PROF_BOOT_TIMEOUT_MS ?? 30000),
-          polling: 300,
+          polling: postEntry ? 300 : 500,
         },
       );
     } catch (err) {
@@ -588,6 +601,7 @@ export class Profiler {
         cause: err,
       });
     }
+    if (!postEntry) return this;
     await sleep(1500);
     // The camera-choice prompt is scheduled after the loading fade. With a
     // zero-settle canonical entry there can be a brief overlay-free gap where

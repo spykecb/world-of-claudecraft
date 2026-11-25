@@ -19,19 +19,31 @@
 //     real change).
 //
 // Raw shape (plain JSON): { startedAtMs, nowMs, frames, framesDropped, transitions,
-// longTasks, longTasksDropped, samples, samplerMs, samplerCalls, cadence, gameAtMs }.
+// curtain: { fadeEnds }, ui: { hiddenAtReveal, shownAtMs }, longTasks, longTasksDropped,
+// samples, samplerMs, samplerCalls, cadence, gameAtMs }.
+//   - curtain.fadeEnds: every time the curtain finished hiding (both `visible` and `fade` gone)
+//     after a RECORDED reveal. A curtain already fading when the observer attached has no
+//     recorded reveal, so its end is not listed.
+//   - ui: `#ui` read once at the anchor-candidate reveal (every reveal before `__game` is first
+//     seen overwrites it; after that only the first one if none was recorded, matching the run
+//     side's anchor pick). hiddenAtReveal is null when `#ui` is absent at that reveal;
+//     shownAtMs is the first sampler tick that found it shown (the reveal time itself when it
+//     was not hidden), null while it is still hidden.
+//   - samplerCalls: one { atMs, ms } per sampler call that actually invoked perf.report()
+//     (early returns before the game exists are not listed), capped at maxSamples. samplerMs
+//     stays the total cost of EVERY call.
 // `snapshot()` returns the live arrays by reference; treat them as read-only. `anchorState()`
 // is the cheap poll for waitForFunction: { transitions, gameAtMs, nowMs } with no cadence clone.
 //
 // COST: the sampler runs on the page main thread, so every sample() call is timed with
-// performance.now and shipped as `samplerMs` (total) and `samplerCalls`, so a reader can
-// subtract the observer's own footprint. maxFrames must cover the WHOLE run (the newest
+// performance.now and shipped as `samplerMs` (total) and `samplerCalls` (per report call), so
+// a reader can subtract the observer's own footprint per window. maxFrames must cover the WHOLE run (the newest
 // frames are the measured ones, a full buffer drops them): 400000 is more than an hour at
 // 100 fps, far above any real run.
 
 export const POST_LOAD_COLLECTOR_DEFAULTS = Object.freeze({
   maxFrames: 400000,
-  sampleEveryMs: 250,
+  sampleEveryMs: 500,
   maxLongTasks: 2000,
   maxSamples: 4000,
 });
@@ -43,7 +55,7 @@ export function installPostLoadCollector(options) {
   const positive = (value, fallback) =>
     typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
   const maxFrames = positive(opts.maxFrames, 400000);
-  const sampleEveryMs = positive(opts.sampleEveryMs, 250);
+  const sampleEveryMs = positive(opts.sampleEveryMs, 500);
   const maxLongTasks = positive(opts.maxLongTasks, 2000);
   const maxSamples = positive(opts.maxSamples, 4000);
   const now = () => g.performance.now();
@@ -56,6 +68,10 @@ export function installPostLoadCollector(options) {
   let longTasksDropped = 0;
   const samples = [];
   let gameAtMs = null;
+  const fadeEnds = [];
+  const ui = { hiddenAtReveal: null, shownAtMs: null };
+  let uiRecorded = false;
+  let uiWatching = false;
   let running = true;
   let stopped = false;
 
@@ -76,7 +92,34 @@ export function installPostLoadCollector(options) {
   // Curtain observer: cover-up on the `visible` rising edge, reveal on the `fade` rising edge
   // while visible (plus a fallback when `visible` drops with no fade seen). The observer stays
   // attached, so a later raise (teleport warmup) records a second cover-up and reveal.
-  const record = (event) => transitions.push({ atMs: now(), event });
+  const record = (event) => {
+    const atMs = now();
+    transitions.push({ atMs, event });
+    return atMs;
+  };
+  // `#ui` hidden? Inline display first (the spawn intro writes it), computed style only when the
+  // inline value does not already answer. null when the element (or the DOM) is missing.
+  const readUiHidden = () => {
+    try {
+      const el = g.document?.querySelector?.('#ui');
+      if (!el) return null;
+      if (el.style && el.style.display === 'none') return true;
+      if (typeof g.getComputedStyle === 'function') {
+        return g.getComputedStyle(el).display === 'none';
+      }
+      return false;
+    } catch {
+      return null;
+    }
+  };
+  const onReveal = (atMs) => {
+    if (uiRecorded && gameAtMs !== null) return;
+    uiRecorded = true;
+    const hidden = readUiHidden();
+    ui.hiddenAtReveal = hidden;
+    ui.shownAtMs = hidden === false ? atMs : null;
+    uiWatching = hidden === true;
+  };
   let rootObserver = null;
   let curtainObserver = null;
   let attachTimer = null;
@@ -104,7 +147,10 @@ export function installPostLoadCollector(options) {
     }
     let visible = curtain.classList.contains('visible');
     let fading = curtain.classList.contains('fade');
-    let phase = visible ? 'cover' : 'live';
+    // Already fading at attach: the reveal happened before we could see it, so the page is live
+    // (a later drop of `visible` must not read as a fallback reveal).
+    let phase = visible && !fading ? 'cover' : 'live';
+    let awaitingFadeEnd = false;
     curtainObserver = new g.MutationObserver(() => {
       const nextVisible = curtain.classList.contains('visible');
       const nextFading = curtain.classList.contains('fade');
@@ -117,11 +163,17 @@ export function installPostLoadCollector(options) {
         phase = 'cover';
       }
       if (nextVisible && nextFading && !fading) {
-        record('reveal');
+        onReveal(record('reveal'));
         phase = 'live';
+        awaitingFadeEnd = true;
       } else if (!nextVisible && visible && phase === 'cover') {
-        record('reveal'); // fallback: the curtain went away without a fade being seen
+        onReveal(record('reveal')); // fallback: the curtain went away without a fade being seen
         phase = 'live';
+        awaitingFadeEnd = true;
+      }
+      if (awaitingFadeEnd && !nextVisible && !nextFading) {
+        fadeEnds.push(now());
+        awaitingFadeEnd = false;
       }
       visible = nextVisible;
       fading = nextFading;
@@ -162,17 +214,28 @@ export function installPostLoadCollector(options) {
   // game object exists; the first sighting also stamps gameAtMs.
   const buckets = ['renderer', 'hud', 'events', 'sim'];
   let samplerMs = 0;
-  let samplerCalls = 0;
-  const sampleOnce = () => {
-    const at = now();
+  const samplerCalls = [];
+  // Returns whether perf.report() was actually invoked (a throwing report still counts).
+  const sampleOnce = (at) => {
     if (gameAtMs === null && g.__game) gameAtMs = at;
+    if (uiWatching && readUiHidden() === false) {
+      ui.shownAtMs = at;
+      uiWatching = false;
+    }
+    let report = null;
+    try {
+      report = g.__game?.perf?.report;
+    } catch {
+      report = null;
+    }
+    if (typeof report !== 'function') return false;
     let mainMs = null;
     try {
-      mainMs = g.__game?.perf?.report?.()?.mainMs ?? null;
+      mainMs = report.call(g.__game.perf)?.mainMs ?? null;
     } catch {
       mainMs = null;
     }
-    if (!mainMs || typeof mainMs !== 'object' || samples.length >= maxSamples) return;
+    if (!mainMs || typeof mainMs !== 'object' || samples.length >= maxSamples) return true;
     const compact = {};
     let any = false;
     for (const bucket of buckets) {
@@ -185,15 +248,19 @@ export function installPostLoadCollector(options) {
       any = true;
     }
     if (any) samples.push({ atMs: at, mainMs: compact });
+    return true;
   };
-  // Every call is timed (including the early returns), so samplerMs is the sampler's whole cost.
+  // Every call is timed (including the early returns), so samplerMs is the sampler's whole cost;
+  // samplerCalls lists only the calls that reached perf.report().
   const sample = () => {
     const t0 = now();
+    let reported = false;
     try {
-      sampleOnce();
+      reported = sampleOnce(t0);
     } finally {
-      samplerMs += now() - t0;
-      samplerCalls++;
+      const ms = now() - t0;
+      samplerMs += ms;
+      if (reported && samplerCalls.length < maxSamples) samplerCalls.push({ atMs: t0, ms });
     }
   };
   const intervalId =
@@ -213,6 +280,8 @@ export function installPostLoadCollector(options) {
     frames,
     framesDropped,
     transitions,
+    curtain: { fadeEnds },
+    ui,
     longTasks,
     longTasksDropped,
     samples,
@@ -254,4 +323,66 @@ export function installPostLoadCollector(options) {
     return snapshot();
   };
   g.__wocPostLoad = { snapshot, anchorState, stop };
+}
+
+// ---------------------------------------------------------------------------------------
+// Pre-navigation seed: makes every run open on the same scene, whatever character it gets.
+//
+// A fresh level-1 character plays the first-spawn cinematic (src/game/spawn_intro_seen.ts gates
+// it per character in localStorage). Offline the old harness skipped it with an Escape press
+// after the reveal while online it played in full, so the two modes measured different scenes.
+// `buildPreNavigationSeed({ intro })` returns a function for `page.evaluateOnNewDocument(fn)`:
+//   - always: marks the (now removed) first-run camera prompt as shown, exactly as
+//     scripts/enter_offline_game.mjs and src/game/boss_test_drive.ts do;
+//   - intro 'seen': wraps Storage.prototype.getItem so every `woc_spawn_intro_seen:<scope>` key
+//     reads as seen. A shim instead of a setItem because the online key carries a character id
+//     not known before navigation. Every other key passes through untouched;
+//   - intro 'play': no shim, the cinematic plays as it would for a real new player.
+// The returned function is self-contained (the intro choice is baked into its source text), so
+// stringifying it into the page loses nothing. The literals are pinned against the game source
+// by tests/post_load_collector.test.mjs.
+
+export const SPAWN_INTRO_SEEN_PREFIX = 'woc_spawn_intro_seen:';
+export const SPAWN_INTRO_SEEN_VALUE = '1';
+export const CAMERA_PROMPT_SHOWN_KEY = 'woc.cameraModePrompt.shown';
+export const CAMERA_PROMPT_SHOWN_VALUE = '1';
+export const PRE_NAVIGATION_INTRO_MODES = Object.freeze(['seen', 'play']);
+
+export function installPreNavigationSeed(config) {
+  const g = globalThis;
+  const intro = config?.intro === 'seen' ? 'seen' : 'play';
+  try {
+    g.localStorage.setItem('woc.cameraModePrompt.shown', '1');
+  } catch {
+    // storage unavailable: nothing to seed
+  }
+  if (intro !== 'seen') return;
+  const proto = g.Storage?.prototype;
+  if (!proto || typeof proto.getItem !== 'function' || proto.__wocIntroSeenShim) return;
+  const prefix = 'woc_spawn_intro_seen:';
+  const original = proto.getItem;
+  const getItem = function getItem(key) {
+    if (typeof key === 'string' && key.startsWith(prefix)) return '1';
+    return original.call(this, key);
+  };
+  try {
+    Object.defineProperty(proto, 'getItem', {
+      value: getItem,
+      configurable: true,
+      writable: true,
+      enumerable: false,
+    });
+    Object.defineProperty(proto, '__wocIntroSeenShim', { value: true, configurable: true });
+  } catch {
+    // a sealed prototype keeps the real intro behavior
+  }
+}
+
+export function buildPreNavigationSeed({ intro } = {}) {
+  if (!PRE_NAVIGATION_INTRO_MODES.includes(intro)) {
+    throw new Error(`buildPreNavigationSeed: intro must be 'seen' or 'play', got ${intro}`);
+  }
+  // `new Function` keeps only global scope, exactly like the page: the body is the installer's
+  // own source called with a JSON literal, so it references nothing from this module.
+  return new Function(`(${installPreNavigationSeed.toString()})(${JSON.stringify({ intro })});`);
 }

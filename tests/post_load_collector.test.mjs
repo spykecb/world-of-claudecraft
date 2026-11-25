@@ -1,8 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buildPreNavigationSeed,
+  CAMERA_PROMPT_SHOWN_KEY,
+  CAMERA_PROMPT_SHOWN_VALUE,
   installPostLoadCollector,
+  installPreNavigationSeed,
   POST_LOAD_COLLECTOR_DEFAULTS,
+  SPAWN_INTRO_SEEN_PREFIX,
+  SPAWN_INTRO_SEEN_VALUE,
 } from '../scripts/profiler/post_load_collector.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Every global the collector touches is stubbed through one helper that remembers the original
 // property descriptor, so afterEach restores even accessor properties such as `performance`.
@@ -43,7 +54,12 @@ function installFakeBrowser({ curtain = makeCurtain(), documentElement = {} } = 
   env.document = {
     documentElement,
     curtain,
-    querySelector: (selector) => (selector === '#loading-screen' ? env.document.curtain : null),
+    ui: null,
+    querySelector: (selector) => {
+      if (selector === '#loading-screen') return env.document.curtain;
+      if (selector === '#ui') return env.document.ui;
+      return null;
+    },
   };
   class FakeMutationObserver {
     constructor(callback) {
@@ -159,7 +175,7 @@ describe('installPostLoadCollector frames', () => {
   it('pins the whole defaults object, and a no-options install uses exactly those values', () => {
     expect(POST_LOAD_COLLECTOR_DEFAULTS).toEqual({
       maxFrames: 400000,
-      sampleEveryMs: 250,
+      sampleEveryMs: 500,
       maxLongTasks: 2000,
       maxSamples: 4000,
     });
@@ -391,10 +407,10 @@ describe('installPostLoadCollector sampler', () => {
 });
 
 describe('installPostLoadCollector sampler cost', () => {
-  it('times every sample() call and ships samplerMs and samplerCalls', () => {
+  it('times every sample() call: samplerMs totals them, samplerCalls lists each report call', () => {
     const env = installFakeBrowser();
     installPostLoadCollector({});
-    expect(raw()).toMatchObject({ samplerMs: 0, samplerCalls: 0 });
+    expect(raw()).toMatchObject({ samplerMs: 0, samplerCalls: [] });
     stub('__game', {
       perf: {
         report: () => {
@@ -403,21 +419,59 @@ describe('installPostLoadCollector sampler cost', () => {
         },
       },
     });
+    env.clock = 100;
     env.sample();
+    env.clock = 600;
     env.sample();
-    expect(raw().samplerCalls).toBe(2);
+    expect(raw().samplerCalls).toEqual([
+      { atMs: 100, ms: 3 },
+      { atMs: 600, ms: 3 },
+    ]);
     expect(raw().samplerMs).toBe(6);
-    // the stop() sample is counted too
+    // the stop() sample is listed too
+    env.clock = 1000;
     globalThis.__wocPostLoad.stop();
-    expect(raw().samplerCalls).toBe(3);
+    expect(raw().samplerCalls).toEqual([
+      { atMs: 100, ms: 3 },
+      { atMs: 600, ms: 3 },
+      { atMs: 1000, ms: 3 },
+    ]);
     expect(raw().samplerMs).toBe(9);
   });
 
-  it('counts a sample that returns early (no game yet) as a call with zero cost', () => {
+  it('lists no call for a sample that returns early (no game yet), and costs it in samplerMs', () => {
     const env = installFakeBrowser();
     installPostLoadCollector({});
     env.sample();
-    expect(raw()).toMatchObject({ samplerCalls: 1, samplerMs: 0 });
+    expect(raw()).toMatchObject({ samplerCalls: [], samplerMs: 0 });
+    stub('__game', {}); // the game exists but has no perf.report yet: still an early return
+    env.sample();
+    expect(raw().samplerCalls).toEqual([]);
+  });
+
+  it('lists a call whose report throws (the report was still invoked)', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    stub('__game', {
+      perf: {
+        report: () => {
+          env.clock += 2;
+          throw new Error('report failed');
+        },
+      },
+    });
+    env.clock = 50;
+    env.sample();
+    expect(raw().samplerCalls).toEqual([{ atMs: 50, ms: 2 }]);
+    expect(raw().samples).toEqual([]);
+  });
+
+  it('caps samplerCalls at maxSamples', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({ maxSamples: 2 });
+    stub('__game', { perf: { report: () => ({ mainMs: { sim: { count: 1, avg: 1 } } }) } });
+    for (let i = 0; i < 5; i++) env.sample();
+    expect(raw().samplerCalls).toHaveLength(2);
   });
 });
 
@@ -572,7 +626,353 @@ describe('installPostLoadCollector snapshot, stop and install', () => {
       { startMs: 9, durationMs: 80 },
     ]);
     expect(stopped.cadence).toEqual({ intent: 0, targetIntervalMs: 0, skipped: 0 });
-    expect(stopped.samplerCalls).toBe(2);
+    expect(stopped.samplerCalls).toHaveLength(2);
     expect(globalThis.__wocPostLoad.anchorState().transitions).toHaveLength(1);
+  });
+});
+
+describe('installPostLoadCollector option and compaction edges', () => {
+  it('keeps the events bucket through compaction', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    stub('__game', {
+      perf: {
+        report: () => ({
+          mainMs: {
+            events: { count: 7, avg: 0.75, p95: 2, max: 4 },
+            sim: { count: 7, avg: 1 },
+          },
+        }),
+      },
+    });
+    env.clock = 10;
+    env.sample();
+    expect(raw().samples).toEqual([
+      { atMs: 10, mainMs: { events: { count: 7, avg: 0.75 }, sim: { count: 7, avg: 1 } } },
+    ]);
+  });
+
+  for (const bad of [0, -5, Number.NaN, '2']) {
+    it(`falls back to the defaults for ${typeof bad} ${String(bad)} on every option`, () => {
+      const env = installFakeBrowser();
+      installPostLoadCollector({
+        maxFrames: bad,
+        sampleEveryMs: bad,
+        maxLongTasks: bad,
+        maxSamples: bad,
+      });
+      expect(env.intervals[0].ms).toBe(POST_LOAD_COLLECTOR_DEFAULTS.sampleEveryMs);
+      // Used raw, every bad value would cap at 2 or fewer (0, negative and NaN at zero).
+      for (let i = 1; i <= 3; i++) env.frame(i);
+      expect(raw().frames).toEqual([1, 2, 3]);
+      expect(raw().framesDropped).toBe(0);
+      env.perfObserver.callback({
+        getEntries: () => [1, 2, 3].map((startTime) => ({ startTime, duration: 60 })),
+      });
+      expect(raw().longTasks).toHaveLength(3);
+      expect(raw().longTasksDropped).toBe(0);
+      stub('__game', { perf: { report: () => ({ mainMs: { sim: { count: 1, avg: 1 } } }) } });
+      for (let i = 0; i < 3; i++) env.sample();
+      expect(raw().samples).toHaveLength(3);
+      expect(raw().samplerCalls).toHaveLength(3);
+    });
+  }
+});
+
+describe('installPostLoadCollector curtain batches, attach state and fade ends', () => {
+  it('one mutation batch from none to visible+fade records cover-up then reveal at one time', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    env.clock = 420;
+    env.mutateCurtain((c) => {
+      c.add('visible');
+      c.add('fade');
+    });
+    expect(raw().transitions).toEqual([
+      { atMs: 420, event: 'cover-up' },
+      { atMs: 420, event: 'reveal' },
+    ]);
+  });
+
+  it('attaching to a curtain already visible+fade starts live: no spurious reveal later', () => {
+    const env = installFakeBrowser({ curtain: makeCurtain(['visible', 'fade']) });
+    installPostLoadCollector({});
+    env.clock = 300; // the running fade-out ends
+    env.mutateCurtain((c) => {
+      c.delete('visible');
+      c.delete('fade');
+    });
+    expect(raw().transitions).toEqual([]);
+    expect(raw().curtain.fadeEnds).toEqual([]); // no recorded reveal, so no listed end
+    // still armed for a real raise afterwards
+    env.clock = 900;
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 950;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().transitions).toEqual([
+      { atMs: 900, event: 'cover-up' },
+      { atMs: 950, event: 'reveal' },
+    ]);
+  });
+
+  it('re-arms after a fallback reveal: the next raise records cover-up and reveal again', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    env.clock = 10;
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 90;
+    env.mutateCurtain((c) => c.delete('visible')); // fallback reveal
+    env.clock = 500;
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 650;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().transitions).toEqual([
+      { atMs: 10, event: 'cover-up' },
+      { atMs: 90, event: 'reveal' },
+      { atMs: 500, event: 'cover-up' },
+      { atMs: 650, event: 'reveal' },
+    ]);
+  });
+
+  it('records when the curtain finishes hiding after each reveal', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    expect(raw().curtain).toEqual({ fadeEnds: [] });
+    env.clock = 100;
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 200;
+    env.mutateCurtain((c) => c.add('fade'));
+    env.clock = 550;
+    env.mutateCurtain((c) => {
+      c.delete('visible');
+      c.delete('fade');
+    });
+    // a second raise that ends in a fallback reveal: that same edge is its end
+    env.clock = 1000;
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 1100;
+    env.mutateCurtain((c) => c.delete('visible'));
+    expect(raw().curtain.fadeEnds).toEqual([550, 1100]);
+  });
+
+  it('does not list a fade end while the curtain is only half hidden', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 200;
+    env.mutateCurtain((c) => c.add('fade'));
+    env.clock = 300;
+    env.mutateCurtain((c) => c.delete('visible')); // fade still on
+    expect(raw().curtain.fadeEnds).toEqual([]);
+    env.clock = 400;
+    env.mutateCurtain((c) => c.delete('fade'));
+    expect(raw().curtain.fadeEnds).toEqual([400]);
+  });
+});
+
+describe('installPostLoadCollector ui at reveal', () => {
+  const makeUi = (display = '') => ({ style: { display } });
+
+  it('starts null on both fields before any reveal', () => {
+    installFakeBrowser();
+    installPostLoadCollector({});
+    expect(raw().ui).toEqual({ hiddenAtReveal: null, shownAtMs: null });
+  });
+
+  it('records #ui hidden at the reveal, then the first sampler tick that finds it shown', () => {
+    const env = installFakeBrowser();
+    env.document.ui = makeUi('none');
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 200;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().ui).toEqual({ hiddenAtReveal: true, shownAtMs: null });
+    env.clock = 700;
+    env.sample();
+    expect(raw().ui.shownAtMs).toBeNull();
+    env.document.ui.style.display = '';
+    env.clock = 1200;
+    env.sample();
+    env.clock = 1700;
+    env.sample();
+    expect(raw().ui).toEqual({ hiddenAtReveal: true, shownAtMs: 1200 });
+  });
+
+  it('treats a computed display none as hidden when the inline style is clear', () => {
+    const env = installFakeBrowser();
+    env.document.ui = makeUi('');
+    let computed = 'none';
+    stub('getComputedStyle', () => ({ display: computed }));
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 200;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().ui).toEqual({ hiddenAtReveal: true, shownAtMs: null });
+    computed = 'block';
+    env.clock = 900;
+    env.sample();
+    expect(raw().ui).toEqual({ hiddenAtReveal: true, shownAtMs: 900 });
+  });
+
+  it('a #ui shown at the reveal is shown at the reveal time', () => {
+    const env = installFakeBrowser();
+    env.document.ui = makeUi('');
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 250;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().ui).toEqual({ hiddenAtReveal: false, shownAtMs: 250 });
+  });
+
+  it('is null when #ui is absent at the reveal', () => {
+    const env = installFakeBrowser();
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.mutateCurtain((c) => c.add('fade'));
+    env.sample();
+    expect(raw().ui).toEqual({ hiddenAtReveal: null, shownAtMs: null });
+  });
+
+  it('a later reveal after the game exists does not overwrite the load reveal reading', () => {
+    const env = installFakeBrowser();
+    env.document.ui = makeUi('none');
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 200;
+    env.mutateCurtain((c) => c.add('fade'));
+    env.mutateCurtain((c) => {
+      c.delete('visible');
+      c.delete('fade');
+    });
+    stub('__game', {});
+    env.document.ui.style.display = '';
+    env.clock = 700;
+    env.sample(); // stamps gameAtMs and sees #ui shown
+    env.clock = 2000; // a teleport re-raise while #ui is hidden again
+    env.document.ui.style.display = 'none';
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 2100;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().ui).toEqual({ hiddenAtReveal: true, shownAtMs: 700 });
+  });
+
+  it('a second reveal before the game exists overwrites the reading (the run anchors on it)', () => {
+    const env = installFakeBrowser();
+    env.document.ui = makeUi('');
+    installPostLoadCollector({});
+    env.mutateCurtain((c) => c.add('visible'));
+    env.clock = 100;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().ui).toEqual({ hiddenAtReveal: false, shownAtMs: 100 });
+    env.document.ui.style.display = 'none';
+    env.clock = 300;
+    env.mutateCurtain((c) => c.delete('fade')); // re-raised mid fade-out
+    env.clock = 400;
+    env.mutateCurtain((c) => c.add('fade'));
+    expect(raw().ui).toEqual({ hiddenAtReveal: true, shownAtMs: null });
+  });
+});
+
+// A minimal Web Storage: getItem/setItem on the prototype, like the browser's Storage.
+function installFakeStorage(initial = {}) {
+  class FakeStorage {
+    constructor(entries) {
+      this.map = new Map(Object.entries(entries));
+    }
+  }
+  FakeStorage.prototype.getItem = function getItem(key) {
+    return this.map.has(key) ? this.map.get(key) : null;
+  };
+  FakeStorage.prototype.setItem = function setItem(key, value) {
+    this.map.set(key, String(value));
+  };
+  const storage = new FakeStorage(initial);
+  stub('Storage', FakeStorage);
+  stub('localStorage', storage);
+  return storage;
+}
+
+describe('buildPreNavigationSeed', () => {
+  it('pins the intro key prefix and seen value to src/game/spawn_intro_seen.ts', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'src/game/spawn_intro_seen.ts'), 'utf8');
+    const prefix = source.match(/return `([^`$]+)\$\{keybindScope\}`;/);
+    expect(prefix?.[1]).toBe(SPAWN_INTRO_SEEN_PREFIX);
+    const seen = source.match(/getItem\(spawnIntroSeenKey\(keybindScope\)\) === '([^']*)'/);
+    expect(seen?.[1]).toBe(SPAWN_INTRO_SEEN_VALUE);
+    const marked = source.match(/setItem\(spawnIntroSeenKey\(keybindScope\), '([^']*)'\)/);
+    expect(marked?.[1]).toBe(SPAWN_INTRO_SEEN_VALUE);
+    // the self-contained installer repeats the literals inline
+    const installer = installPreNavigationSeed.toString();
+    expect(installer).toContain(`'${SPAWN_INTRO_SEEN_PREFIX}'`);
+    expect(installer).toContain(`return '${SPAWN_INTRO_SEEN_VALUE}'`);
+    expect(installer).toContain(`'${CAMERA_PROMPT_SHOWN_KEY}', '${CAMERA_PROMPT_SHOWN_VALUE}'`);
+  });
+
+  it('pins the camera prompt key and value to the game source that seeds it', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'src/game/boss_test_drive.ts'), 'utf8');
+    expect(source).toContain(
+      `localStorage.setItem('${CAMERA_PROMPT_SHOWN_KEY}', '${CAMERA_PROMPT_SHOWN_VALUE}')`,
+    );
+  });
+
+  it('rejects an unknown intro mode', () => {
+    expect(() => buildPreNavigationSeed({ intro: 'skip' })).toThrow(/intro must be/);
+    expect(() => buildPreNavigationSeed()).toThrow(/intro must be/);
+  });
+
+  it("'seen' shims getItem: every intro key reads seen, other keys pass through", () => {
+    const storage = installFakeStorage({ other: 'x', [`${SPAWN_INTRO_SEEN_PREFIX}abc`]: '0' });
+    buildPreNavigationSeed({ intro: 'seen' })();
+    expect(storage.getItem(CAMERA_PROMPT_SHOWN_KEY)).toBe(CAMERA_PROMPT_SHOWN_VALUE);
+    expect(storage.getItem(`${SPAWN_INTRO_SEEN_PREFIX}offline:warrior`)).toBe('1');
+    expect(storage.getItem(`${SPAWN_INTRO_SEEN_PREFIX}abc`)).toBe('1');
+    expect(storage.getItem(`${SPAWN_INTRO_SEEN_PREFIX}char-1234`)).toBe(SPAWN_INTRO_SEEN_VALUE);
+    expect(storage.getItem('other')).toBe('x');
+    expect(storage.getItem('missing')).toBeNull();
+    expect(storage.getItem(`x${SPAWN_INTRO_SEEN_PREFIX}`)).toBeNull(); // prefix, not substring
+    // a second install does not wrap twice
+    const shimmed = globalThis.Storage.prototype.getItem;
+    buildPreNavigationSeed({ intro: 'seen' })();
+    expect(globalThis.Storage.prototype.getItem).toBe(shimmed);
+  });
+
+  it("'play' seeds only the camera prompt and leaves getItem untouched", () => {
+    const storage = installFakeStorage();
+    const original = globalThis.Storage.prototype.getItem;
+    buildPreNavigationSeed({ intro: 'play' })();
+    expect(globalThis.Storage.prototype.getItem).toBe(original);
+    expect(storage.getItem(CAMERA_PROMPT_SHOWN_KEY)).toBe(CAMERA_PROMPT_SHOWN_VALUE);
+    expect(storage.getItem(`${SPAWN_INTRO_SEEN_PREFIX}offline:warrior`)).toBeNull();
+  });
+
+  for (const intro of ['seen', 'play']) {
+    it(`survives serialization (${intro}): its source text alone installs the same seed`, () => {
+      const stripComments = (text) =>
+        text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      const source = buildPreNavigationSeed({ intro }).toString();
+      const code = stripComments(source);
+      expect(code).not.toMatch(/\bimport\b/);
+      for (const name of [
+        'SPAWN_INTRO_SEEN_PREFIX',
+        'SPAWN_INTRO_SEEN_VALUE',
+        'CAMERA_PROMPT_SHOWN_KEY',
+        'PRE_NAVIGATION_INTRO_MODES',
+      ]) {
+        expect(code).not.toContain(name);
+      }
+      // What evaluateOnNewDocument does with a function: `(${fn})()` in global scope only.
+      const detached = new Function(`return (${source});`)();
+      const storage = installFakeStorage({ keep: 'y' });
+      detached();
+      expect(storage.getItem(CAMERA_PROMPT_SHOWN_KEY)).toBe(CAMERA_PROMPT_SHOWN_VALUE);
+      expect(storage.getItem(`${SPAWN_INTRO_SEEN_PREFIX}c42`)).toBe(intro === 'seen' ? '1' : null);
+      expect(storage.getItem('keep')).toBe('y');
+    });
+  }
+
+  it('tolerates a host without storage', () => {
+    stub('localStorage', undefined);
+    stub('Storage', undefined);
+    expect(() => buildPreNavigationSeed({ intro: 'seen' })()).not.toThrow();
   });
 });

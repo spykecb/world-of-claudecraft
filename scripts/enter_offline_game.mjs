@@ -22,9 +22,17 @@
 //   charClass  data-class of the class card to pick (default 'warrior')
 //   charName   name typed into #char-name when that field is present (default 'Adventurer')
 //   settleMs   pause after Enter World for the world to load (default 2500; 0 to skip)
-//   dismissMobilePreflight  wait for and dismiss the touch-only gate (default true)
+//   dismissMobilePreflight  wait for and dismiss the touch-only gate (default true). The gate
+//                      only exists on a phone touch device; on desktop the wait simply runs
+//                      out its timeout, in parallel with the world load.
 //   mobilePreflightTimeoutMs  maximum wait for the touch-only gate (default 5000)
 //   gameBootTimeoutMs  maximum wait for window.__game.sim.player (default 30000)
+//   bootPolling        puppeteer `polling` for that boot wait (default: puppeteer's own,
+//                      rAF). A measuring caller passes a slow interval (e.g. 500) so the wait
+//                      does not run a callback every frame of the load it is timing.
+//   dismissOverlays    run dismissEntryOverlays before returning (default true). A measuring
+//                      caller passes false: the overlay poll and its Escape press would land
+//                      inside the frames it measures.
 //   selectorTimeoutMs  maximum wait for the class card to become visible (default
 //                      15000; the cards get their box only after the procedural
 //                      icons render, which under SwiftShader or CPU contention
@@ -39,6 +47,8 @@ export async function enterOfflineGame(page, opts = {}) {
     mobilePreflightTimeoutMs = 5000,
     gameBootTimeoutMs = 30000,
     selectorTimeoutMs = 15000,
+    bootPolling,
+    dismissOverlays = true,
   } = opts;
   const card = `#offline-select .mini-class[data-class="${charClass}"]`;
   await page.waitForSelector('#btn-offline', { timeout: 30000 });
@@ -80,12 +90,15 @@ export async function enterOfflineGame(page, opts = {}) {
   // rather than guessing with a fixed delay, so post-entry code that reads window.__game.sim
   // does not race the loader. Falls back to the settle delay if the hook never shows.
   const gameBooted = await page
-    .waitForFunction(() => window.__game?.sim?.player, { timeout: gameBootTimeoutMs })
+    .waitForFunction(() => window.__game?.sim?.player, {
+      timeout: gameBootTimeoutMs,
+      ...(bootPolling === undefined ? {} : { polling: bootPolling }),
+    })
     .then(() => true)
     .catch(() => false);
   if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
 
-  await dismissEntryOverlays(page);
+  if (dismissOverlays) await dismissEntryOverlays(page);
   return gameBooted;
 }
 
