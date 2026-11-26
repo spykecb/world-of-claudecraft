@@ -7,7 +7,7 @@
 | 1 QA | | PASS-WITH-FOLLOWUPS | `e7b6aa4466` `697aba289d` `cee5ce9415` `b5b66a47b0` | settle redefined; protocol hardened; production evidence and deferrals in the notes |
 | 2 | Instance + look-around bench, baseline | DONE | bench `30a7717722` `2e168a51f4` `c39d47b4f9`; baseline docs commit below | 6 paths x look-around, High + Low warm and High cold, 7 runs each, production bundle; `docs/perf/post-load/baseline.md` |
 | 2 QA | | PASS-WITH-FOLLOWUPS | `c11680813e` `b4441340ca` `cff533b777` | stall counted; visible-hitch comparison rule locked; walk fixed; 4 leave look cells await recapture |
-| 3 | Readiness signals | NOT STARTED | | |
+| 3 | Readiness signals | DONE (bench not run) | see git log (`feat(render)` x3 + `test(render)`) | read-only `worldSettle` verdict; the bench A/B is deferred to Phase 4, see the notes |
 | 3 QA | | NOT STARTED | | |
 | 4 | World-entry settle curtain | NOT STARTED | | |
 | 4 QA | | NOT STARTED | | |
@@ -40,9 +40,13 @@
 - [x] baseline captured (desktop High + Low warm, High cold) in `docs/perf/post-load/baseline.md` + JSON. Phone or tablet: NOT captured (no device available to the harness; recorded in baseline.md)
 
 ### Phase 3
-- [ ] per-lane pending counts on the GPU queue; load-queue active/waiting counts exported
-- [ ] `world_settle_core` pure verdict + progress + blockers, registered as a pure core, with tests
-- [ ] renderer `worldSettleSnapshot()` assembled through the core; no behavior change (bench numbers unchanged)
+- [x] per-lane pending counts on the GPU queue; load-queue active/waiting counts exported
+- [x] `world_settle_core` pure verdict + progress + blockers, registered as a pure core, with tests
+- [x] renderer `worldSettleSnapshot()` assembled through the core; no behavior change
+- [ ] bench numbers unchanged: NOT RUN. Decision 8 asks for a same-session interleaved A/B of two
+      production bundles (about 2 h of headed browser time). The change adds no per-frame work
+      (the probe runs only when polled, and `perfStats().worldSettle` is cached for 1 s), so
+      Phase 4's login A/B, which must be run anyway, is the first real comparison.
 
 ### Phase 4
 - [ ] settle admission arm admits debt lanes under a settle cover AFTER the arrival keys drain; tests
@@ -366,3 +370,49 @@ combinations gave identical records, key order and logs.
 - The Phase 1 and 2 deferrals still stand: phone or tablet, Low cold, cold look-around, the
   login curtain attribution, a returning-character cell, a rank-test compare, and a server
   reset per batch.
+
+### Phase 3 (readiness signals, 2026-11-26)
+Read-only signals, no behavior change. What landed:
+- **Queue:** `pendingByLane(out)` on `BackgroundGpuQueue` fills a caller-owned `GpuLanePending`.
+  A lane counts what is waiting PLUS the unit running (a lane must not read drained while its
+  last unit executes); admission-refused units stay counted. `waitingTails` counts released
+  tails except those of the cosmetic lanes (BACKGROUND, BOOT_RESUME), which never end.
+- **Counters:** `LoadQueue` getters + `assetLoadCounts(out)` (loader.ts) +
+  `characterStreamPending()` (boot set and creature stream; the crowd prefetch asks the loader
+  directly and has no counter); `RevealGateCore.heldKeys` / `arrivalHeldKeys`;
+  `EntryDetailHorizonAdmission.isActive` / `currentHoldReason`; `DelveInteriorTracker.pendingCount`;
+  `StaticInteriorTracker.inFlightCount`.
+- **Core:** `src/render/world_settle_core.ts` (registered pure core): `judgeWorldSettle(inputs, out)`
+  into a caller-owned verdict, 15 ordered blocker kinds, stated weights, progress against a run
+  peak that lives in the caller's verdict. Cosmetic lanes ignored with reasons in the header.
+- **Probe:** `src/render/world_settle_probe.ts` (assembler, fakes in its test),
+  `renderer.worldSettleSnapshot(radius)` (a thin delegate over a lazy probe),
+  `perfStats().worldSettle` via `probe.stats(80)` (own verdict, cached 1 s, fresh copy) and a
+  `settle ...` line on the `?perf` overlay (`src/game/world_settle_overlay_line.ts`).
+- **Monolith:** `renderer.ts` was already 5 lines OVER its ceiling at the phase start (12181 vs
+  12176, `monolith_budget` red). Two behavior-neutral extractions (`quality_buckets_stats.ts`,
+  `perf_frame_readouts.ts`) paid that and the delegation; the ceiling is lowered to the exact
+  12173. Four source-scan wiring tests were repointed at the new modules.
+
+**Review (render-performance-reviewer, frontend-seam-reviewer; both resumed once after a turn
+limit):** fixed: running unit uncounted in its lane, cosmetic tails leaking into `waitingTails`,
+only one of the four view gate flags read, perf reads sharing the curtain's progress peak,
+perfStats cost (now cached), the wrong max-rule comment, the four broken wiring tests, missing
+tests for the extracted readouts and the overlay line.
+
+**Handoff to Phase 4 (must read):**
+- `compile-debt` blocks under an arrival cover (`gpuPrepCoverAdmits` refuses BOOT_DEBT and a
+  refused unit stays pending). The settle curtain needs its own admission arm that runs debt once
+  the arrival keys drain, or it idles to its cap. Written in the core header.
+- Nothing calls `probe.reset()` yet; the curtain owns the progress peak and must reset it per
+  load or teleport (expose a renderer accessor when the first consumer lands).
+- Inputs that can outlast real readiness (failed view builds, the world-wide far bake lane, the
+  horizon `frame` hold, a failed vista bake, a paused queue) are listed in the core header; the
+  curtain cap is their backstop.
+
+**Deferred:**
+- Interiors not yet scheduled read 0 (`pendingCount` / `inFlightCount` count started builds
+  only). A "the player's interior is built" bit (`isDungeonSettled`, the delve equivalent) belongs
+  to Phase 7 with the instance arrival curtain.
+- A zone the Drakelands kit lane holds counts as pending until prepared (Phase 5 open item).
+- The bench A/B, as above.

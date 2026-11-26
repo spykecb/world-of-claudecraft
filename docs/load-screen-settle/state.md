@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 2 QA: PASS-WITH-FOLLOWUPS (2026-11-26). Next: recapture the 4 walk-blocked leave look cells, then Phase 3 (readiness signals).
+Phase 3 done (2026-11-26, read-only signals; bench A/B deferred to Phase 4). Next: Phase 3 QA (a fresh session), then Phase 4.
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -114,7 +114,7 @@ Phase 2 QA: PASS-WITH-FOLLOWUPS (2026-11-26). Next: recapture the 4 walk-blocked
 |---|---|---|---|---|---|
 | 1 | `scripts/profiler/post_load_metrics.mjs` (pure), `post_load_collector.mjs` (page side, `evaluateOnNewDocument`), `post_load_run.mjs` (one run + `--repeat` median); `tests/post_load_{metrics,collector,run}.test.mjs` | `post-load` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs post-load --mode offline\|online --repeat N --out f.json`); `POST_LOAD_*` constants; JSON carries `metadata` (flags, url, fpscap proof, `desktopUi`), `runs`, `median` | none | none | the three new test files, plus `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` |
 | 2 | `scripts/profiler/arrival_{core,probe,summary,run,format}.mjs`, `baseline_matrix.mjs`, `scripts/post_load_baseline.mjs`; `tests/arrival_{core,probe,summary,run}.test.mjs`, `tests/baseline_matrix.test.mjs`; `docs/perf/post-load/` (baseline.md + raw JSON) | `arrival` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs arrival --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave [--look-around] --mode offline|online`); matrix driver `node scripts/post_load_baseline.mjs --out-dir docs/perf/post-load [--cells ...] [--runs 7] [--profile warm|cold] [--table]`; JSON carries `metrics` (observed window), `transferMetrics`, `anchors`, `lookAround` segments | none | none | the five new test files (the arrival scripts reach the network only through `runPostLoad`, so its loopback guard and `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` cover them) |
-| 3 | | | | | |
+| 3 | `src/render/world_settle_core.ts` (pure), `world_settle_probe.ts`, `quality_buckets_stats.ts` + `perf_frame_readouts.ts` (extractions), `src/game/world_settle_overlay_line.ts`; `tests/world_settle_{core,probe}.test.ts`, `tests/asset_load_counts.test.ts`, `tests/perf_stats_readouts.test.ts` | `judgeWorldSettle(inputs, out)`, `createWorldSettleVerdict`, `resetWorldSettle`, `worldSettleProgress`, `WORLD_SETTLE_KINDS` / `WORLD_SETTLE_WEIGHTS`; blocker kinds in order: actionable-view, view-missing, live-view-gate, reveal-keys, visible-prewarm, tail-piece, compile-debt, far-bake, asset-demand, character-stream, zones, horizon, far-vista, delve-interior, static-interior; `createWorldSettleProbe(sources)` (`snapshot`, `reset`, `stats`); `renderer.worldSettleSnapshot(radius)`; `perfStats().worldSettle`; `GpuLanePending` / `pendingByLane`; `assetLoadCounts`, `characterStreamPending`, `arrivalHeldKeys`, `heldKeys`, `isActive` / `currentHoldReason`, `pendingCount`, `inFlightCount` | none | none (dev overlay English) | the four new test files, plus additions in `background_gpu_queue`, `load_queue_core`, `arrival_cover`, `reveal_gate_core`, `entry_detail_horizon_core`, the two tracker tests; the monolith ceiling for `renderer.ts` is now 12173 |
 | 4 | | | | | |
 | 5 | | | | | |
 | 6 | | | | | |
@@ -134,6 +134,9 @@ Phase 2 QA: PASS-WITH-FOLLOWUPS (2026-11-26). Next: recapture the 4 walk-blocked
 - OPEN (Phase 8): does instance entry already require being out of combat? If not, transfer-
   pending must not become a combat escape. It is not one, because the player is inert, but
   mob threat/leash rules on the old map must be checked.
+- OPEN (Phase 4): `compile-debt` blocks the verdict under an arrival cover (the cover refuses BOOT_DEBT). The settle curtain must add its debt admission arm; see the core header.
+- OPEN (Phase 5): a zone held by the Drakelands kit lane counts as pending in the ring until prepared.
+- OPEN (Phase 7): interiors not yet scheduled read 0 in the verdict; add the player's-interior-built bit.
 - OPEN (Phase 5): the memory headroom for the full draw set on constrained tiers. If the full
   set would exceed the tier's memory profile, the static preset decides the radius, never the
   governor.
