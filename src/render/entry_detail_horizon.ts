@@ -170,6 +170,16 @@ export class EntryDetailHorizonAdmission {
     return this.active ? entrySceneryCullFar(cullFar, this.state) : cullFar;
   }
 
+  /** Whether the horizon is still holding the open ring (O(1), no allocation). */
+  isActive(): boolean {
+    return this.active;
+  }
+
+  /** Why the horizon last held or moved (O(1), no allocation). */
+  currentHoldReason(): EntryDetailHorizonHoldReason {
+    return this.holdReason;
+  }
+
   snapshot(): EntryDetailHorizonSnapshot {
     return {
       active: this.active,

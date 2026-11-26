@@ -128,6 +128,57 @@ describe('entry detail horizon admission', () => {
     });
   });
 
+  it('exposes O(1) getters that track arm, hold reasons and completion', () => {
+    const admission = new EntryDetailHorizonAdmission(700);
+    expect(admission.isActive()).toBe(false);
+    expect(admission.currentHoldReason()).toBe('inactive');
+
+    admission.arm(700, true);
+    expect(admission.isActive()).toBe(true);
+    expect(admission.currentHoldReason()).toBe('stabilizing');
+
+    admission.advanceFromFrame(
+      true,
+      700,
+      [{ submittedAtMs: 1, settledAtMs: null, failedAtMs: null }],
+      700,
+      10,
+    );
+    expect(admission.isActive()).toBe(true);
+    expect(admission.currentHoldReason()).toBe('compile-debt');
+
+    // Terrain behind the next ring holds it for the terrain reason.
+    admission.advanceFromFrame(true, 700, [], 0, 10);
+    expect(admission.currentHoldReason()).toBe('terrain');
+
+    // Healthy frames walk the rings out until the horizon completes.
+    for (
+      let i = 0;
+      i < ENTRY_DETAIL_HORIZON_STABLE_FRAMES * ENTRY_DETAIL_HORIZON_STEPS.length;
+      i++
+    ) {
+      admission.advanceFromFrame(true, 700, [], 700, 10);
+    }
+    expect(admission.isActive()).toBe(false);
+    // The final ring opening is what completed it, so the last reason stays 'advanced'.
+    expect(admission.currentHoldReason()).toBe('advanced');
+    expect(admission.isActive()).toBe(admission.snapshot().active);
+    expect(admission.currentHoldReason()).toBe(admission.snapshot().holdReason);
+
+    // A disarm (feature off) returns both to the inactive reading.
+    admission.arm(700, true);
+    expect(admission.isActive()).toBe(true);
+    admission.arm(700, false);
+    expect(admission.isActive()).toBe(false);
+    expect(admission.currentHoldReason()).toBe('inactive');
+
+    // A target no wider than the first ring completes at arm time.
+    const narrow = new EntryDetailHorizonAdmission(ENTRY_DETAIL_HORIZON_STEPS[0]);
+    narrow.arm(ENTRY_DETAIL_HORIZON_STEPS[0], true);
+    expect(narrow.isActive()).toBe(false);
+    expect(narrow.currentHoldReason()).toBe('complete');
+  });
+
   it('does not inspect compile lifecycle records after the entry horizon is inactive', () => {
     const admission = new EntryDetailHorizonAdmission(700);
     const records = new Proxy([] as never[], {

@@ -31,6 +31,8 @@ import { gpuPrepNow, recordGpuPrepEvent } from './gpu_prep_events';
 export interface ArrivalRevealGate {
   /** Keys an imminent consult marked that have not warmed yet. */
   heldImminentKeys(): number;
+  /** Every key that has not warmed yet, imminent or not. */
+  heldKeys(): number;
 }
 
 /** How often the arrival wait re-reads the gates. Fine enough that a settle
@@ -109,6 +111,14 @@ export function arrivalEstablishingShotActive(): boolean {
 export function arrivalHeldImminentKeys(): number {
   let held = 0;
   for (const gate of liveGates()) held += gate.heldImminentKeys();
+  return held;
+}
+
+/** Every key still held (imminent or not) across every registered gate. The
+ *  twin of `arrivalHeldImminentKeys`, read-only, for telemetry. */
+export function arrivalHeldKeys(): number {
+  let held = 0;
+  for (const gate of liveGates()) held += gate.heldKeys();
   return held;
 }
 

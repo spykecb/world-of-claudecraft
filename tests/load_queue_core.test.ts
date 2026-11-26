@@ -249,3 +249,81 @@ describe('LoadQueue', () => {
     expect(started).toEqual(['running', 'plain', 'far', 'near', 'bulk']);
   });
 });
+
+describe('LoadQueue read-only counts', () => {
+  const counts = (queue: LoadQueue) => ({
+    waitingDemand: queue.waitingDemand,
+    waitingBackground: queue.waitingBackground,
+    activeDemand: queue.activeDemandCount,
+    activeBackground: queue.activeBackgroundCount,
+  });
+  const idle = { waitingDemand: 0, waitingBackground: 0, activeDemand: 0, activeBackground: 0 };
+
+  it('starts at zero', () => {
+    const { queue } = harness(2);
+    expect(counts(queue)).toEqual(idle);
+  });
+
+  it('separates waiting from active, and demand from background', () => {
+    const { queue, push, release } = harness(2);
+    push('d1');
+    push('d2');
+    push('d3');
+    push('b1', 'background');
+    push('b2', 'background');
+    expect(counts(queue)).toEqual({
+      waitingDemand: 1,
+      waitingBackground: 2,
+      activeDemand: 2,
+      activeBackground: 0,
+    });
+    release('d1');
+    // the freed slot goes to the waiting demand, never the background line
+    expect(counts(queue)).toEqual({
+      waitingDemand: 0,
+      waitingBackground: 2,
+      activeDemand: 2,
+      activeBackground: 0,
+    });
+    release('d2');
+    // the one background slot of a two-slot queue opens
+    expect(counts(queue)).toEqual({
+      waitingDemand: 0,
+      waitingBackground: 1,
+      activeDemand: 1,
+      activeBackground: 1,
+    });
+    release('b1');
+    release('d3');
+    release('b2');
+    expect(counts(queue)).toEqual(idle);
+  });
+
+  it('moves a promoted load to the demand line, and counts it a demand once it runs', () => {
+    const { queue, push, release } = harness(1);
+    push('running');
+    push('bulk-1', 'background');
+    push('bulk-2', 'background');
+    expect(counts(queue)).toMatchObject({ waitingDemand: 0, waitingBackground: 2 });
+    queue.promote('bulk-2');
+    expect(counts(queue)).toMatchObject({ waitingDemand: 1, waitingBackground: 1 });
+    // promoting a key nobody waits under changes nothing
+    queue.promote('nobody');
+    expect(counts(queue)).toMatchObject({ waitingDemand: 1, waitingBackground: 1 });
+    release('running');
+    // bulk-2 started as a demand
+    expect(counts(queue)).toEqual({
+      waitingDemand: 0,
+      waitingBackground: 1,
+      activeDemand: 1,
+      activeBackground: 0,
+    });
+  });
+
+  it('settles back to idle after every load ends', () => {
+    const { queue, push, release } = harness(3);
+    for (let i = 0; i < 6; i++) push(`l${i}`, i % 2 === 0 ? 'background' : 'demand');
+    for (let i = 0; i < 6; i++) release();
+    expect(counts(queue)).toEqual(idle);
+  });
+});

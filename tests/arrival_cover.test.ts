@@ -2,13 +2,14 @@
 // (src/render/arrival_cover.ts): who reads the flag is tested where they read
 // it (gpu_prep_admission), so these cases pin the flag's own contract, the
 // aggregate held-key view, and the bounded wait.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ARRIVAL_REVEAL_POLL_MS,
   type ArrivalRevealGate,
   arrivalCoverActive,
   arrivalEstablishingShotActive,
   arrivalHeldImminentKeys,
+  arrivalHeldKeys,
   awaitArrivalReveals,
   ENTRY_WAIT_ESTABLISHING_EVENT_KEY,
   ENTRY_WAIT_EVENT_KEY,
@@ -22,11 +23,18 @@ import {
 import { gpuPrepEventsSnapshot, resetGpuPrepEventsForTest } from '../src/render/gpu_prep_events';
 
 /** A gate whose held count the test drives. */
-function fakeGate(held: number): ArrivalRevealGate & { held: number } {
+function fakeGate(
+  held: number,
+  heldAll: number = held,
+): ArrivalRevealGate & { held: number; heldAll: number } {
   return {
     held,
+    heldAll,
     heldImminentKeys(): number {
       return this.held;
+    },
+    heldKeys(): number {
+      return this.heldAll;
     },
   };
 }
@@ -135,6 +143,39 @@ describe('arrival cover flag', () => {
     props.held = 0;
     town.held = 0;
     expect(arrivalHeldImminentKeys()).toBe(0);
+  });
+
+  it('sums every held key, imminent or not, across every gate', () => {
+    const props = fakeGate(1, 5);
+    const town = fakeGate(0, 2);
+    registerRevealGateForArrival(props);
+    registerRevealGateForArrival(town);
+    expect(arrivalHeldKeys()).toBe(7);
+    // The imminent twin is untouched by the wider count.
+    expect(arrivalHeldImminentKeys()).toBe(1);
+    props.heldAll = 0;
+    expect(arrivalHeldKeys()).toBe(2);
+    town.heldAll = 0;
+    expect(arrivalHeldKeys()).toBe(0);
+  });
+
+  it('ignores a collected gate, as the imminent twin does', () => {
+    const live = fakeGate(1, 3);
+    const dead = fakeGate(2, 4);
+    const RealWeakRef = globalThis.WeakRef;
+    // A ref whose target has been collected: deref() answers undefined.
+    class CollectedRef {
+      deref(): undefined {
+        return undefined;
+      }
+    }
+    vi.stubGlobal('WeakRef', CollectedRef);
+    registerRevealGateForArrival(dead);
+    vi.stubGlobal('WeakRef', RealWeakRef);
+    registerRevealGateForArrival(live);
+    expect(arrivalHeldKeys()).toBe(3);
+    expect(arrivalHeldImminentKeys()).toBe(1);
+    vi.unstubAllGlobals();
   });
 });
 

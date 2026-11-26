@@ -794,6 +794,13 @@ const characterLoadTasks = new Map<string, Promise<void>>();
 /** The urls in flight as background loads (the boot set and the post-entry stream): a
  *  demand for one is asked of the loader once more, which promotes it. */
 const streamQueuedUrls = new Set<string>();
+/** Background character loads outstanding (queued or on the wire): the boot set and the
+ *  post-entry creature stream, not yet landed and not yet demanded. The crowd prefetch asks the
+ *  loader directly and is not counted here. Read-only, O(1). */
+export function characterStreamPending(): number {
+  return streamQueuedUrls.size;
+}
+
 /** Body files a host is waiting on (visualAssetsResident), until each lands. */
 const hostAwaitedUrls = new Set<string>();
 /** The awaited files whose fetch failed and whose next ask is already scheduled. */

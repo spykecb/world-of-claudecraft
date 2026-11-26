@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createBackgroundGpuQueue,
+  createGpuLanePending,
   GPU_QUEUE_SHUTDOWN_ERROR_NAME,
   GPU_WORK_PRIORITY,
+  type GpuLanePending,
   type GpuWorkAdmission,
   type GpuWorkAdmissionCandidate,
   isGpuQueueShutdown,
@@ -2160,5 +2162,234 @@ describe('createBackgroundGpuQueue admission', () => {
 
     await expect(parked).rejects.toThrow('renderer shut down');
     await expect(stopped).resolves.toBeUndefined();
+  });
+});
+
+describe('createBackgroundGpuQueue pendingByLane', () => {
+  const settle = async (rounds = 12): Promise<void> => {
+    for (let index = 0; index < rounds; index++) await Promise.resolve();
+  };
+
+  const LANES: [keyof GpuLanePending, number][] = [
+    ['bootResume', GPU_WORK_PRIORITY.BOOT_RESUME],
+    ['background', GPU_WORK_PRIORITY.BACKGROUND],
+    ['tailPiece', GPU_WORK_PRIORITY.TAIL_PIECE],
+    ['bootDebt', GPU_WORK_PRIORITY.BOOT_DEBT],
+    ['visiblePrewarm', GPU_WORK_PRIORITY.VISIBLE_PREWARM],
+    ['liveView', GPU_WORK_PRIORITY.LIVE_VIEW],
+    ['actionableView', GPU_WORK_PRIORITY.ACTIONABLE_VIEW],
+  ];
+
+  /** A unit that holds the serial queue until `release` is called. */
+  const blocker = (queue: ReturnType<typeof createBackgroundGpuQueue>) => {
+    let release!: () => void;
+    const done = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+      GPU_WORK_PRIORITY.ACTIONABLE_VIEW,
+      'blocker',
+    );
+    return { release: () => release(), done };
+  };
+
+  it('starts zeroed', () => {
+    expect(createGpuLanePending()).toEqual({
+      bootResume: 0,
+      background: 0,
+      tailPiece: 0,
+      bootDebt: 0,
+      visiblePrewarm: 0,
+      liveView: 0,
+      actionableView: 0,
+      waitingTails: 0,
+    });
+  });
+
+  it.each(LANES)(
+    'counts a pending unit of the %s lane in that lane alone',
+    async (field, priority) => {
+      const queue = createBackgroundGpuQueue();
+      const hold = blocker(queue);
+      await settle();
+      const unit = queue.run(() => undefined, priority, 'unit:one');
+      const counts = queue.pendingByLane(createGpuLanePending());
+      // The held blocker is the running unit and counts in its own lane (ACTIONABLE_VIEW).
+      const expected = createGpuLanePending();
+      expected[field]++;
+      expected.actionableView++;
+      expect(counts).toEqual(expected);
+      hold.release();
+      await Promise.all([hold.done, unit]);
+      expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+    },
+  );
+
+  it('counts several units per lane and ignores a priority outside the known lanes', async () => {
+    const queue = createBackgroundGpuQueue();
+    const hold = blocker(queue);
+    await settle();
+    const units = [
+      queue.run(() => undefined, GPU_WORK_PRIORITY.LIVE_VIEW, 'a:1'),
+      queue.run(() => undefined, GPU_WORK_PRIORITY.LIVE_VIEW, 'a:2'),
+      queue.run(() => undefined, GPU_WORK_PRIORITY.BACKGROUND, 'b:1'),
+      queue.run(() => undefined, 77, 'odd:1'),
+    ];
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      liveView: 2,
+      background: 1,
+      actionableView: 1, // the blocker, running
+    });
+    // the odd unit is still pending in the queue, only the lane readout skips it
+    expect(queue.stats().pending).toBe(4);
+    hold.release();
+    await Promise.all([hold.done, ...units]);
+  });
+
+  it('keeps an admission-refused unit counted as pending', async () => {
+    const queue = createBackgroundGpuQueue({
+      admission: { admit: () => false, spend: () => undefined },
+    });
+    queue.noteFrame(0);
+    const refused = queue.run(() => undefined, GPU_WORK_PRIORITY.BOOT_DEBT, 'debt:one');
+    await settle();
+    expect(queue.stats().admission.parks).toBeGreaterThan(0);
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      bootDebt: 1,
+    });
+    void queue.shutdown(new Error('done'));
+    await expect(refused).rejects.toThrow('done');
+  });
+
+  it('keeps a unit in its lane while it runs and counts nothing once it settles', async () => {
+    const queue = createBackgroundGpuQueue();
+    const hold = blocker(queue);
+    await settle();
+    let finish!: () => void;
+    const unit = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      GPU_WORK_PRIORITY.VISIBLE_PREWARM,
+      'warm:one',
+    );
+    expect(queue.pendingByLane(createGpuLanePending()).visiblePrewarm).toBe(1);
+    hold.release();
+    await hold.done;
+    await settle();
+    // started: it left `pending` but has not finished, so its lane still reads 1. A lane that
+    // read 0 here would let a verdict settle while the last unit of the lane executes.
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      visiblePrewarm: 1,
+    });
+    finish();
+    await unit;
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+  });
+
+  it('counts a released tail in waitingTails only, never in a lane field', async () => {
+    const queue = createBackgroundGpuQueue();
+    let settleTail!: () => void;
+    const tail = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          settleTail = resolve;
+        }),
+      GPU_WORK_PRIORITY.LIVE_VIEW,
+      'gate:tail',
+      { releaseTail: true },
+    );
+    await settle();
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      waitingTails: 1,
+    });
+    // a unit that starts past the released tail leaves the tail count alone
+    await queue.run(() => undefined, GPU_WORK_PRIORITY.LIVE_VIEW, 'gate:next');
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      waitingTails: 1,
+    });
+    settleTail();
+    await tail;
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+  });
+
+  it('leaves the released tails of the cosmetic lanes out of waitingTails', async () => {
+    const queue = createBackgroundGpuQueue();
+    const settlers: (() => void)[] = [];
+    const tails = [
+      GPU_WORK_PRIORITY.BACKGROUND,
+      GPU_WORK_PRIORITY.BOOT_RESUME,
+      GPU_WORK_PRIORITY.VISIBLE_PREWARM,
+    ].map((priority, index) =>
+      queue.run(
+        () =>
+          new Promise<void>((resolve) => {
+            settlers.push(resolve);
+          }),
+        priority,
+        `tail:${index}`,
+        { releaseTail: true },
+      ),
+    );
+    await settle(40);
+    // BACKGROUND and BOOT_RESUME refill forever (the preview and spirit-veil lanes release
+    // tails), so only the visible-prewarm tail is outstanding work.
+    expect(queue.pendingByLane(createGpuLanePending()).waitingTails).toBe(1);
+    // The tail cap holds the third unit back until a tail settles, so keep settling.
+    let drained = false;
+    void Promise.all(tails).then(() => {
+      drained = true;
+    });
+    for (let round = 0; round < 20 && !drained; round++) {
+      for (const resolve of settlers.splice(0)) resolve();
+      await settle(40);
+    }
+    await Promise.all(tails);
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+  });
+
+  it('refills and returns the caller-owned object, zeroing stale values', async () => {
+    const queue = createBackgroundGpuQueue();
+    const out = createGpuLanePending();
+    out.bootResume = 9;
+    out.background = 9;
+    out.tailPiece = 9;
+    out.bootDebt = 9;
+    out.visiblePrewarm = 9;
+    out.liveView = 9;
+    out.actionableView = 9;
+    out.waitingTails = 9;
+    const returned = queue.pendingByLane(out);
+    expect(returned).toBe(out);
+    expect(out).toEqual(createGpuLanePending());
+    const hold = blocker(queue);
+    await settle();
+    const unit = queue.run(() => undefined, GPU_WORK_PRIORITY.TAIL_PIECE, 'piece:one');
+    expect(queue.pendingByLane(out)).toBe(out);
+    expect(out.tailPiece).toBe(1);
+    hold.release();
+    await Promise.all([hold.done, unit]);
+    expect(queue.pendingByLane(out)).toBe(out);
+    expect(out.tailPiece).toBe(0);
+  });
+
+  it('does not change the queue stats', async () => {
+    const queue = createBackgroundGpuQueue({ now: () => 0 });
+    const hold = blocker(queue);
+    await settle();
+    const unit = queue.run(() => undefined, GPU_WORK_PRIORITY.LIVE_VIEW, 'view:one');
+    const before = JSON.stringify(queue.stats());
+    const out = createGpuLanePending();
+    for (let index = 0; index < 5; index++) queue.pendingByLane(out);
+    expect(JSON.stringify(queue.stats())).toBe(before);
+    hold.release();
+    await Promise.all([hold.done, unit]);
   });
 });

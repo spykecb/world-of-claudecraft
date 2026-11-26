@@ -75,6 +75,9 @@ export interface RevealGateCore {
    *  cover polls it to know whether anything the camera landed among is still
    *  held. */
   heldImminentKeys(): number;
+  /** Every key that has not warmed yet (cold or compiling), imminent or not.
+   *  A read-only count: it walks the key map once and allocates nothing. */
+  heldKeys(): number;
   /** The context every key was proved (or half proved) on is gone (a WebGL
    *  context restore): forget every key, warm or still compiling, so the next
    *  consult holds and compiles again on the restored context. The host stops
@@ -168,6 +171,13 @@ export function createRevealGateCore(
       for (const entry of keys.values()) {
         if (entry.state === 'warm' || !entry.imminent) continue;
         held++;
+      }
+      return held;
+    },
+    heldKeys(): number {
+      let held = 0;
+      for (const entry of keys.values()) {
+        if (entry.state !== 'warm') held++;
       }
       return held;
     },

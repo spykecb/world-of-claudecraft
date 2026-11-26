@@ -277,6 +277,55 @@ describe('reveal gate core imminent holds', () => {
   });
 });
 
+describe('reveal gate core heldKeys', () => {
+  it('counts cold and compiling keys, imminent or not, and excludes warm ones', () => {
+    const gate = createRevealGateCore(() => {});
+    expect(gate.heldKeys()).toBe(0);
+    gate.allow('compiling');
+    gate.allow('imminent', true);
+    // A bare noteRoots on an unknown key leaves it cold with roots outstanding.
+    gate.noteRoots('cold', [{}]);
+    expect(gate.state('cold')).toBe('cold');
+    gate.settle('done');
+    expect(gate.state('done')).toBe('warm');
+    expect(gate.heldKeys()).toBe(3);
+  });
+
+  it('counts the non-imminent keys heldImminentKeys leaves out', () => {
+    const gate = createRevealGateCore(() => {});
+    gate.allow('a', true);
+    gate.allow('b');
+    gate.allow('c');
+    expect(gate.heldImminentKeys()).toBe(1);
+    expect(gate.heldKeys()).toBe(3);
+  });
+
+  it('drops as keys warm, by whole-key settle or by the last root settling', () => {
+    const gate = createRevealGateCore(() => {});
+    const root = {};
+    gate.allow('a');
+    gate.allow('b', true);
+    gate.allow('c');
+    gate.noteRoots('c', [root]);
+    expect(gate.heldKeys()).toBe(3);
+    gate.settle('a');
+    expect(gate.heldKeys()).toBe(2);
+    gate.settleRoot('c', root);
+    expect(gate.heldKeys()).toBe(1);
+    gate.settle('b');
+    expect(gate.heldKeys()).toBe(0);
+  });
+
+  it('is empty again after a context restore forgets every key', () => {
+    const gate = createRevealGateCore(() => {});
+    gate.allow('a');
+    gate.allow('b');
+    expect(gate.heldKeys()).toBe(2);
+    gate.reset();
+    expect(gate.heldKeys()).toBe(0);
+  });
+});
+
 describe('reveal gate core after a WebGL context restore', () => {
   it('forgets every key, warm or still compiling, so the next consult compiles again', () => {
     const requested: string[] = [];

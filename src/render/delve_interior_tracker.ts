@@ -30,6 +30,11 @@ export class DelveInteriorTracker {
     private readonly built: Set<string>,
   ) {}
 
+  /** Module builds scheduled and not yet resolved or rejected (O(1)). */
+  pendingCount(): number {
+    return this.pending.size;
+  }
+
   private schedule(key: string, moduleId: DelveModuleId, ox: number, oz: number): void {
     const placement: DelveInteriorPlacement = { moduleId, ox, oz };
     const action = delveInteriorBuildAction(

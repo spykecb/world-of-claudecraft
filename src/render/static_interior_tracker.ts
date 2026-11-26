@@ -14,6 +14,11 @@ export class StaticInteriorTracker {
     private readonly failed: (error: unknown) => void,
   ) {}
 
+  /** Interior builds started and not yet settled (O(1)). */
+  inFlightCount(): number {
+    return this.inFlight.size;
+  }
+
   isDungeonSettled(dungeon: { id: string }, z: number): boolean {
     const key = `${dungeon.id}:${instanceSlotForZ(z)}`;
     return this.settled.has(key) && this.built.has(key);

@@ -28,6 +28,34 @@ describe('static interior loading', () => {
     expect(built.has('crypt:0')).toBe(true);
   });
 
+  it('inFlightCount rises on schedule and falls on a resolved and on a rejected build', async () => {
+    const built = new Set<string>();
+    const resolvers: Array<{ ok: () => void; fail: (e: Error) => void }> = [];
+    const build = vi.fn(
+      () =>
+        new Promise<void>((ok, fail) => {
+          resolvers.push({ ok, fail });
+        }),
+    );
+    const failed = vi.fn();
+    const tracker = new StaticInteriorTracker(built, build, () => 0, failed);
+    expect(tracker.inFlightCount()).toBe(0);
+
+    tracker.schedule('crypt:0', 'crypt', 1, 2);
+    tracker.schedule('arena:0', 'arena', 3, 4);
+    // A duplicate schedule shares the in-flight build rather than counting twice.
+    tracker.schedule('crypt:0', 'crypt', 1, 2);
+    expect(tracker.inFlightCount()).toBe(2);
+
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2));
+    resolvers[0]?.ok();
+    await vi.waitFor(() => expect(tracker.inFlightCount()).toBe(1));
+
+    resolvers[1]?.fail(new Error('asset failure'));
+    await vi.waitFor(() => expect(tracker.inFlightCount()).toBe(0));
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
+
   it('holds dungeon readiness until prepareDungeon settles and shares in-flight builds with schedule', async () => {
     const built = new Set<string>();
     let resolveBuild!: () => void;

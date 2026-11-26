@@ -59,6 +59,26 @@ export class LoadQueue {
     this.backgroundLimit = Math.max(1, limit - 1);
   }
 
+  /** Read-only counts for a sampler (O(1), no allocation). Waiting loads have not started. */
+  get waitingDemand(): number {
+    return this.demand.length;
+  }
+
+  get waitingBackground(): number {
+    return this.background.length;
+  }
+
+  /** Running loads that started as demands (a promoted load counts here). Named `...Count`
+   *  because the private `active`/`activeBackground` fields own the bare names. */
+  get activeDemandCount(): number {
+    return this.active - this.activeBackground;
+  }
+
+  /** Running loads that started as background work. */
+  get activeBackgroundCount(): number {
+    return this.activeBackground;
+  }
+
   /** Queue one load. `start` runs once, when a slot is free and nothing ahead of it waits;
    *  the load calls `release` when it ends, with the class `start` was told. `key` names a
    *  background load (its file), so a later demand for the same file can promote it.

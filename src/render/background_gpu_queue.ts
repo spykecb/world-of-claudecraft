@@ -423,6 +423,64 @@ export function isGpuQueueShutdown(error: unknown): boolean {
   return error instanceof Error && error.name === GPU_QUEUE_SHUTDOWN_ERROR_NAME;
 }
 
+/** Unfinished units per GPU_WORK_PRIORITY lane (waiting in `pending` PLUS the one running),
+ *  filled by `pendingByLane` into a caller-owned object so a per-frame or per-sample reader
+ *  allocates nothing. */
+export interface GpuLanePending {
+  bootResume: number;
+  background: number;
+  tailPiece: number;
+  bootDebt: number;
+  visiblePrewarm: number;
+  liveView: number;
+  actionableView: number;
+  /** Released tails still settling, except those of the cosmetic lanes (BACKGROUND,
+   *  BOOT_RESUME), which never end. Counted separately and NOT folded into the lane fields: a
+   *  released tail has started, so it is no longer pending in any lane. */
+  waitingTails: number;
+}
+
+/** A zeroed `GpuLanePending`, the object a reader keeps and refills. */
+export function createGpuLanePending(): GpuLanePending {
+  return {
+    bootResume: 0,
+    background: 0,
+    tailPiece: 0,
+    bootDebt: 0,
+    visiblePrewarm: 0,
+    liveView: 0,
+    actionableView: 0,
+    waitingTails: 0,
+  };
+}
+
+/** Bump the lane counter for one unit's priority; an unknown priority is not a lane. */
+function countLanePriority(out: GpuLanePending, priority: number): void {
+  switch (priority) {
+    case GPU_WORK_PRIORITY.BOOT_RESUME:
+      out.bootResume++;
+      break;
+    case GPU_WORK_PRIORITY.BACKGROUND:
+      out.background++;
+      break;
+    case GPU_WORK_PRIORITY.TAIL_PIECE:
+      out.tailPiece++;
+      break;
+    case GPU_WORK_PRIORITY.BOOT_DEBT:
+      out.bootDebt++;
+      break;
+    case GPU_WORK_PRIORITY.VISIBLE_PREWARM:
+      out.visiblePrewarm++;
+      break;
+    case GPU_WORK_PRIORITY.LIVE_VIEW:
+      out.liveView++;
+      break;
+    case GPU_WORK_PRIORITY.ACTIONABLE_VIEW:
+      out.actionableView++;
+      break;
+  }
+}
+
 export interface BackgroundGpuQueue {
   run<T>(
     work: () => T | Promise<T>,
@@ -438,6 +496,12 @@ export interface BackgroundGpuQueue {
   /** Per-unit timing plus the running unit: names which lane's units block the
    *  main thread, and which one is currently blocking the whole queue. */
   stats(): BackgroundGpuQueueStats;
+  /** Fill `out` with the count of not-yet-started units per priority lane plus
+   *  the released tails still settling, and return it. Read-only and
+   *  non-allocating (one pass over the pending list, no copies), so a sampler
+   *  may call it every frame. A unit the admission refused stays counted: it is
+   *  still pending. A priority outside the known lanes is ignored. */
+  pendingByLane(out: GpuLanePending): GpuLanePending;
   /** Reject queued work, stop accepting more, and await the active unit plus
    *  any released tails still settling. */
   shutdown(reason?: Error): Promise<void>;
@@ -1109,6 +1173,32 @@ export function createBackgroundGpuQueue(opts?: {
         },
         recent: recent.stats(now()),
       };
+    },
+    pendingByLane(out: GpuLanePending): GpuLanePending {
+      out.bootResume = 0;
+      out.background = 0;
+      out.tailPiece = 0;
+      out.bootDebt = 0;
+      out.visiblePrewarm = 0;
+      out.liveView = 0;
+      out.actionableView = 0;
+      out.waitingTails = 0;
+      for (let index = 0; index < pending.length; index++)
+        countLanePriority(out, pending[index].priority);
+      // The unit that is running has left `pending` but not finished: it still belongs to its
+      // lane, or the last unit of a lane would read as drained while it executes. A unit that
+      // released its tail is in `waitingTails` instead, never both.
+      if (running && !waitingTails.has(running)) countLanePriority(out, running.entry.priority);
+      for (const tail of waitingTails) {
+        // The tails of the cosmetic lanes (BACKGROUND, BOOT_RESUME) are as endless as the lanes
+        // themselves (the preview and spirit-veil lanes release tails), so they stay out.
+        if (
+          tail.entry.priority !== GPU_WORK_PRIORITY.BACKGROUND &&
+          tail.entry.priority !== GPU_WORK_PRIORITY.BOOT_RESUME
+        )
+          out.waitingTails++;
+      }
+      return out;
     },
     setPaused(next: boolean): void {
       if (paused === next) return;

@@ -90,6 +90,38 @@ const textureQueue = new LoadQueue(constrained ? 3 : 6, launchLoad);
 // that serialization was there to prevent.
 const largeTextureQueue = new LoadQueue(1, launchLoad);
 
+/** Loads outstanding across the glTF, texture and large-texture queues, by class. */
+export interface AssetLoadCounts {
+  demandWaiting: number;
+  demandActive: number;
+  backgroundWaiting: number;
+  backgroundActive: number;
+}
+
+export function createAssetLoadCounts(): AssetLoadCounts {
+  return { demandWaiting: 0, demandActive: 0, backgroundWaiting: 0, backgroundActive: 0 };
+}
+
+/** Fill `out` with the summed queue depths and return it. Read-only and non-allocating, so a
+ *  sampler may call it every frame. */
+export function assetLoadCounts(out: AssetLoadCounts): AssetLoadCounts {
+  out.demandWaiting =
+    gltfQueue.waitingDemand + textureQueue.waitingDemand + largeTextureQueue.waitingDemand;
+  out.demandActive =
+    gltfQueue.activeDemandCount +
+    textureQueue.activeDemandCount +
+    largeTextureQueue.activeDemandCount;
+  out.backgroundWaiting =
+    gltfQueue.waitingBackground +
+    textureQueue.waitingBackground +
+    largeTextureQueue.waitingBackground;
+  out.backgroundActive =
+    gltfQueue.activeBackgroundCount +
+    textureQueue.activeBackgroundCount +
+    largeTextureQueue.activeBackgroundCount;
+  return out;
+}
+
 function scheduleLoad<T>(
   q: LoadQueue,
   run: () => Promise<T>,

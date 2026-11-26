@@ -83,6 +83,39 @@ describe('DelveInteriorTracker', () => {
     warnSpy.mockRestore();
   });
 
+  it('pendingCount rises on schedule and falls on resolve and on reject', async () => {
+    const builds = [deferredGroup(), deferredGroup()];
+    const queue = [...builds];
+    buildDelveModuleMock.mockImplementation(() => {
+      const build = queue.shift();
+      if (!build) throw new Error('unexpected delve build');
+      return build.promise;
+    });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const tracker = new DelveInteriorTracker(
+      () => ({}) as DungeonInteriors,
+      () => undefined,
+      new Set<string>(),
+    );
+    expect(tracker.pendingCount()).toBe(0);
+
+    tracker.buildAll('run', 0, { x: 10, z: 20 }, ['litany_ring', 'litany_sluice']);
+    expect(tracker.pendingCount()).toBe(2);
+    // Re-scheduling the same pending placement does not double count.
+    tracker.buildAll('run', 0, { x: 10, z: 20 }, ['litany_ring', 'litany_sluice']);
+    expect(tracker.pendingCount()).toBe(2);
+
+    builds[0]?.resolve(group('a'));
+    await flushBuilds();
+    expect(tracker.pendingCount()).toBe(1);
+
+    builds[1]?.reject(new Error('boom'));
+    await flushBuilds();
+    expect(tracker.pendingCount()).toBe(0);
+
+    warnSpy.mockRestore();
+  });
+
   it('rebuilds the same litany_apse index when earlier modules change its computed z', async () => {
     const retire = vi.fn();
     const built = new Set<string>();
