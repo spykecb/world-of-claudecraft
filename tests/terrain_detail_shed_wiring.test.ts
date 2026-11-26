@@ -76,8 +76,12 @@ describe('terrain-detail shed renderer wiring', () => {
     // tier high with raised dials is admitted, and the applied level reaches
     // the telemetry bucket readout beside the other governed buckets.
     expect(rendererSource).toMatch(/new RenderBudgetGovernor\(\{[^}]*terrainDetail: GFX,[^}]*\}\)/);
-    const buckets = methodBody('private graphicsBucketLevels(');
-    expect(buckets).toContain('detail: state.levels.detail,');
+    // (The bucket readout moved to quality_buckets_stats.ts; the renderer hands it the live
+    // governor levels, and the module reports the detail level from them.)
+    expect(methodBody('perfStats(): RendererPerfStats {')).toContain(
+      'levels: renderBudget.levels,',
+    );
+    expect(read('src', 'render', 'quality_buckets_stats.ts')).toContain('detail: levels.detail,');
     expect(worn).toMatch(/`p\$\{parallaxTierTaps\(\)\}c\$\{parallaxTierClampK\(\)\}`/);
     expect(worn).not.toMatch(/customProgramCacheKey[\s\S]{0,600}uWornDetail/);
     expect(terrain).not.toMatch(/customProgramCacheKey[\s\S]{0,600}uReliefSteps/);

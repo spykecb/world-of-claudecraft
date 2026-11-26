@@ -1373,6 +1373,8 @@ const RENDER_PURE_CORES = [
   'src/render/gpu_queue_window_core.ts',
   'src/render/compile_priority_core.ts',
   'src/render/view_create_budget_core.ts',
+  // the "is the world around the player ready" verdict, blockers and progress
+  'src/render/world_settle_core.ts',
   'src/render/gpu_prep_budget_core.ts',
   'src/render/evil_eye_marker_core.ts',
   'src/render/kit_uv_surface_core.ts',

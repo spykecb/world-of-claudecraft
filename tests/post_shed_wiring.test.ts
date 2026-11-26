@@ -63,8 +63,10 @@ describe('post shed renderer wiring', () => {
   it('surfaces the applied rung in perfStats and the level in the quality buckets', () => {
     const stats = methodBody(rendererSource, 'perfStats(): RendererPerfStats {');
     expect(stats).toContain("postShedRung: this.post?.shedRung() ?? 'full',");
-    const buckets = methodBody(rendererSource, 'private graphicsBucketLevels(');
-    expect(buckets).toContain('post: state.levels.post,');
+    // The bucket readout lives in quality_buckets_stats.ts; the renderer hands it the
+    // governor's live levels, and the module reports the post level from them.
+    expect(stats).toContain('levels: renderBudget.levels,');
+    expect(read('src', 'render', 'quality_buckets_stats.ts')).toContain('post: levels.post,');
   });
 
   it('prints the rung on the ?perf overlay and carries the level in the fleet report', () => {

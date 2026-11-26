@@ -540,6 +540,7 @@ function snapshot(): PerfSnapshot {
       buildLedger: { kinds: {}, worstFrame: { ms: 0, count: 0, atMs: 0 }, slowest: [] },
       lookPieces: { pending: 0, completedPieces: 0, bandsRun: 0, deferred: 0, attached: 0 },
       zoneStreaming: { prepared: 1, pending: 0, last: null },
+      worldSettle: { radius: 80, settled: true, progress: 1, blockers: [] },
       autoGovernor: true,
       budget: {
         targetFps: 60,

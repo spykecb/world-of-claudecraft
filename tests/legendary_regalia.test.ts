@@ -569,7 +569,13 @@ describe('legendary regalia graphics fairness (sheddable prestige cosmetic)', ()
     // the matching pattern stops firing HERE, which is the signal that its ban
     // has gone dead. The wiring slice cannot be what satisfies this: every
     // pattern is asserted absent from it directly above.
-    const bannedVocabulary = `${read('src/sim/types.ts')}\n${renderer}`;
+    // (`graphicsBucketLevels` moved out of renderer.ts into quality_buckets_stats.ts, so that
+    // module is part of the shipped vocabulary too.)
+    const bannedVocabulary = [
+      read('src/sim/types.ts'),
+      renderer,
+      read('src/render/quality_buckets_stats.ts'),
+    ].join('\n');
     for (const banned of bannedWiringReads) {
       expect(banned.test(bannedVocabulary), `${banned} matches no shipped identifier`).toBe(true);
     }

@@ -180,17 +180,24 @@ describe('dynamic resolution renderer wiring', () => {
     // backed-off session at full size. Nothing downstream can recover the
     // difference: supportsDynamicResolution comes from the post chain's pass
     // list, not from the tier the report carries.
-    expect(renderer).toContain(
-      [
-        'drawingBuffer: {',
-        '  width: this.webgl.domElement.width,',
-        '  height: this.webgl.domElement.height,',
-        '  cssWidth: this.viewport.width,',
-        '  cssHeight: this.viewport.height,',
-        '  dynamicResolution: this.post?.supportsDynamicResolution === true,',
-        '},',
-      ].join('\n      '),
+    // The readout was extracted from perfStats (perf_frame_readouts.ts): the renderer call site
+    // names the cached viewport and the flag predicate, the module maps the five fields.
+    expect(renderer).toMatch(
+      /drawingBuffer: drawingBufferStats\(\s*this\.webgl\.domElement,\s*this\.viewport,\s*this\.post\?\.supportsDynamicResolution === true,\s*\),/,
     );
+    const readouts = readFileSync(
+      new URL('../src/render/perf_frame_readouts.ts', import.meta.url),
+      'utf8',
+    );
+    for (const line of [
+      'width: canvas.width,',
+      'height: canvas.height,',
+      'cssWidth: viewport.width,',
+      'cssHeight: viewport.height,',
+      'dynamicResolution,',
+    ]) {
+      expect(readouts).toContain(line);
+    }
     // The same predicate the allocation branches on, so the flag cannot drift
     // from the path it describes.
     expect(methodSource('private applyRenderRegion(): void')).toContain(

@@ -1072,7 +1072,7 @@ const MONOLITHS: MonolithRow[] = [
     // Lowered again when the deferred link pacing moved into the queue
     // admission (link_frame_ledger.ts) and the arms lost their lane argument.
     // Exact count.
-    ceiling: 12176,
+    ceiling: 12173,
     seam: 'a new src/render/<thing>.ts module the renderer calls (src/render/CLAUDE.md)',
   },
   {

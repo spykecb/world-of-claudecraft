@@ -1,0 +1,312 @@
+// World settle verdict: the pure answer to "is the world around the player
+// ready?". The load screen, the arrival curtain and the post-load probe each
+// need the same question answered from the same evidence, and the evidence is
+// scattered across the GPU work queue, the reveal gates, the view candidate
+// scan, the asset load queues, zone streaming, the entry horizon, the far
+// vista and the interior builds. This core takes ONE flat snapshot of those
+// counts (`WorldSettleInputs`, filled by a host adapter that owns the reads)
+// and returns a verdict: settled or not, which blockers remain in pipeline
+// order, and a 0..1 progress figure.
+//
+// SETTLE RULE. The world is settled iff the blocker list is empty. Two inputs
+// are IGNORED ON PURPOSE and never become blockers:
+//   - `gpu.background`: a cosmetic lane that legitimately never ends. The
+//     background shader corpus record starts 25 s after the reveal and refills
+//     the BACKGROUND lane, and the preview, spirit and scenery detail lanes
+//     ride it too, so waiting on it would never return.
+//   - `gpu.bootResume`: the arrival cover refuses BOOT_RESUME and BACKGROUND
+//     by design (`cover-not-arrival`), so a curtain that waited on them would
+//     deadlock behind work it forbids itself to run.
+// Crowd prefetch is not an input at all: it is background work that is never
+// awaited by design and can take minutes.
+//
+// COMPILE DEBT IS A BLOCKER THE COVER REFUSES. `gpuPrepCoverAdmits` also refuses
+// BOOT_DEBT under an arrival cover (`cover-not-arrival`), and a refused unit stays
+// pending, so `compile-debt` cannot reach 0 while only the arrival cover is up.
+// That is deliberate: draining the post-reveal debt wave behind the curtain is the
+// whole point of the feature, so the verdict must see it. The curtain that waits on
+// `settled` (Phase 4) therefore MUST bring its own admission arm that runs debt once
+// the arrival keys have drained (state.md "Known gotchas"); a curtain that waits on
+// this verdict without that arm would idle to its cap. This core cannot know the
+// cover state, so it does not hide the lane.
+//
+// INPUTS THAT CAN OUTLAST THE WORLD'S OWN READINESS. None of these is excluded here
+// (an exclusion would be a false settle); the host's curtain cap is the backstop:
+//   - 'view-missing': a candidate whose build keeps failing sits out its retry
+//     cooldown and stays in the ranked list.
+//   - 'far-bake': the far bake lane is world-wide, not radius-limited, and refills
+//     as bodies cross the far band in a crowded hub.
+//   - 'character-stream': the post-entry creature stream is bulk on constrained
+//     profiles and can take minutes.
+//   - 'horizon': a 'frame' hold on slow hardware lasts until frame time recovers.
+//   - 'far-vista': never ready if the vista bake fails.
+//   - 'reveal-keys': counts every held key across every gate, with no radius.
+//   - a paused GPU queue drains no lane.
+// 'delve-interior' and 'static-interior' count builds already scheduled or in
+// flight; an interior whose builds have not been scheduled yet reads 0 (Phase 7
+// owns that readiness bit, with the instance arrival curtain).
+//
+// HORIZON RULE. The entry horizon blocks (as one work unit) iff it is active
+// AND its hold reason is not 'inactive' or 'complete'. Every other reason
+// ('compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced', and any
+// reason string this core has not heard of) blocks while the horizon is
+// active: an unknown reason means the horizon has not said it is done, and the
+// safe direction is to keep waiting, never to settle early. An inactive
+// horizon never blocks whatever its reason string says.
+//
+// BAD READINGS. Every count is clamped on the way in: a negative, NaN or
+// infinite reading is treated as 0. A bad probe therefore never invents a
+// blocker (a negative count cannot cancel another kind's work either, since
+// each kind is judged alone) and never reports negative progress. The price is
+// that a broken probe reads as "no work here"; the host's own timeout is the
+// backstop for a world that never settles, not this core.
+//
+// PROGRESS and the peak. The core keeps no history and takes no clock. All
+// running state lives in the CALLER-OWNED verdict: `weightedRemaining` is the
+// sum of weight * remaining over the current blockers, and `peakWeighted` is
+// the largest `weightedRemaining` any `judgeWorldSettle` call has seen on that
+// verdict since `resetWorldSettle`. Progress is
+// `worldSettleProgress(weightedRemaining, peakWeighted)`, a pure function of
+// those two numbers: 1 when settled or when the peak is 0, otherwise
+// 1 - remaining / peak, clamped to 0..1. For a fixed peak, draining work never
+// lowers progress. When NEW work arrives the peak rises with it, so progress
+// may drop (honest: there is more to do than there was); it never exceeds 1.
+// The probe or curtain that owns the verdict decides when to reset the peak
+// (a new load, a new teleport).
+//
+// The verdict is allocation-free after `createWorldSettleVerdict`: the
+// blockers array and one blocker object per kind are reused across calls.
+// A blocker object read from a previous call is overwritten by the next, so a
+// reader copies what it needs before judging again.
+//
+// Pure core contract: no three import, no DOM, no clocks, no randomness.
+// Registered in RENDER_PURE_CORES (tests/architecture.test.ts); tested by
+// tests/world_settle_core.test.ts.
+
+/** Blocker kinds in pipeline-importance order: what the player stands on and
+ *  reacts to first, bulk and cosmetic readiness last. */
+export const WORLD_SETTLE_KINDS = [
+  'actionable-view',
+  'view-missing',
+  'live-view-gate',
+  'reveal-keys',
+  'visible-prewarm',
+  'tail-piece',
+  'compile-debt',
+  'far-bake',
+  'asset-demand',
+  'character-stream',
+  'zones',
+  'horizon',
+  'far-vista',
+  'delve-interior',
+  'static-interior',
+] as const;
+
+export type WorldSettleBlockerKind = (typeof WORLD_SETTLE_KINDS)[number];
+
+/** Relative cost of one work unit of each kind, in plain units where one
+ *  queued GPU piece is 1. They only weigh blockers against each other for the
+ *  progress figure; they are not milliseconds and not a tuned curve. */
+export const WORLD_SETTLE_WEIGHTS: Readonly<Record<WorldSettleBlockerKind, number>> = {
+  // one queued GPU piece, the unit everything else is priced against
+  'actionable-view': 1,
+  // a missing view costs a build plus its compile gate
+  'view-missing': 3,
+  // one queued live unit (a gate is also a view flag: see the max rule below)
+  'live-view-gate': 1,
+  // a held reveal key is a link piece plus its touch tail
+  'reveal-keys': 2,
+  'visible-prewarm': 1,
+  'tail-piece': 1,
+  'compile-debt': 1,
+  // one far bake unit is one queue piece
+  'far-bake': 1,
+  // a demand load is a fetch plus a decode
+  'asset-demand': 2,
+  // a streamed character load is a fetch plus a decode
+  'character-stream': 2,
+  // a zone prepare is a build of a whole zone's features
+  zones: 8,
+  // one horizon step is a ring advance plus its terrain handoff
+  horizon: 2,
+  // the far vista is a bake pass plus its first draw
+  'far-vista': 2,
+  // an interior module is a build plus its attach gate
+  'delve-interior': 4,
+  'static-interior': 4,
+};
+
+export interface WorldSettleInputs {
+  gpu: {
+    bootResume: number;
+    background: number;
+    tailPiece: number;
+    bootDebt: number;
+    visiblePrewarm: number;
+    liveView: number;
+    actionableView: number;
+    waitingTails: number;
+  };
+  /** SerialGateLane.pending. */
+  farBakeLanePending: number;
+  /** ALL non-warm reveal keys. */
+  revealKeysHeld: number;
+  /** Missing view candidates inside the probe radius. */
+  viewsMissing: number;
+  /** Views whose LIVE_VIEW compile gate is unresolved. */
+  liveGatesPending: number;
+  /** Demand-class asset loads waiting plus active. */
+  assetDemandPending: number;
+  /** Background character-stream loads outstanding. */
+  characterStreamPending: number;
+  /** Zones inside the ring not yet prepared. */
+  zonesPending: number;
+  horizonActive: boolean;
+  /** 'inactive' | 'compile-debt' | 'terrain' | 'frame' | 'stabilizing' | 'advanced' | 'complete' */
+  horizonHoldReason: string;
+  farVistaReady: boolean;
+  delveInteriorsPending: number;
+  staticInteriorsInFlight: number;
+}
+
+export interface WorldSettleBlocker {
+  kind: WorldSettleBlockerKind;
+  /** Work units left for this kind (the horizon and the far vista count 1). */
+  remaining: number;
+}
+
+export interface WorldSettleVerdict {
+  settled: boolean;
+  /** 0..1, from `worldSettleProgress(weightedRemaining, peakWeighted)`. */
+  progress: number;
+  /** Blockers in WORLD_SETTLE_KINDS order. Reused: do not hold across calls. */
+  blockers: WorldSettleBlocker[];
+  /** Sum of weight * remaining over the current blockers. */
+  weightedRemaining: number;
+  /** Running peak of weightedRemaining since the last reset (caller-owned state). */
+  peakWeighted: number;
+  /** One reusable blocker object per kind, indexed like WORLD_SETTLE_KINDS. Internal. */
+  pool: WorldSettleBlocker[];
+}
+
+const KIND_WEIGHTS: readonly number[] = WORLD_SETTLE_KINDS.map((k) => WORLD_SETTLE_WEIGHTS[k]);
+
+const IDX_ACTIONABLE = 0;
+const IDX_VIEW_MISSING = 1;
+const IDX_LIVE_GATE = 2;
+const IDX_REVEAL_KEYS = 3;
+const IDX_VISIBLE_PREWARM = 4;
+const IDX_TAIL_PIECE = 5;
+const IDX_COMPILE_DEBT = 6;
+const IDX_FAR_BAKE = 7;
+const IDX_ASSET_DEMAND = 8;
+const IDX_CHARACTER_STREAM = 9;
+const IDX_ZONES = 10;
+const IDX_HORIZON = 11;
+const IDX_FAR_VISTA = 12;
+const IDX_DELVE_INTERIOR = 13;
+const IDX_STATIC_INTERIOR = 14;
+
+/** A fresh, unjudged verdict: not settled, progress 0, no blockers. */
+export function createWorldSettleVerdict(): WorldSettleVerdict {
+  const pool: WorldSettleBlocker[] = [];
+  for (let i = 0; i < WORLD_SETTLE_KINDS.length; i++) {
+    pool.push({ kind: WORLD_SETTLE_KINDS[i], remaining: 0 });
+  }
+  return {
+    settled: false,
+    progress: 0,
+    blockers: [],
+    weightedRemaining: 0,
+    peakWeighted: 0,
+    pool,
+  };
+}
+
+/** Forget the running peak and return the verdict to its unjudged state. */
+export function resetWorldSettle(out: WorldSettleVerdict): WorldSettleVerdict {
+  out.settled = false;
+  out.progress = 0;
+  out.blockers.length = 0;
+  out.weightedRemaining = 0;
+  out.peakWeighted = 0;
+  return out;
+}
+
+/** 1 when settled (no remaining work) or when no work was ever seen (peak 0),
+ *  otherwise 1 - remaining / peak clamped to 0..1. Non-finite readings count
+ *  as 0 work. Pure: the same two numbers always give the same answer. */
+export function worldSettleProgress(
+  weightedRemaining: number,
+  peakWeightedRemaining: number,
+): number {
+  const remaining =
+    weightedRemaining > 0 && Number.isFinite(weightedRemaining) ? weightedRemaining : 0;
+  const peak =
+    peakWeightedRemaining > 0 && Number.isFinite(peakWeightedRemaining) ? peakWeightedRemaining : 0;
+  if (peak === 0 || remaining === 0) return 1;
+  const progress = 1 - remaining / peak;
+  return progress < 0 ? 0 : progress > 1 ? 1 : progress;
+}
+
+function clampCount(n: number): number {
+  return n > 0 && Number.isFinite(n) ? n : 0;
+}
+
+function addBlocker(out: WorldSettleVerdict, kindIndex: number, remaining: number): void {
+  if (remaining <= 0) return;
+  const blocker = out.pool[kindIndex];
+  blocker.remaining = remaining;
+  out.blockers.push(blocker);
+  out.weightedRemaining += KIND_WEIGHTS[kindIndex] * remaining;
+}
+
+/**
+ * Judge one snapshot into the caller-owned verdict. Zero allocation after the
+ * verdict was created. Raises `out.peakWeighted` to the largest weighted
+ * remainder seen (see the PROGRESS note at the top) and returns `out`.
+ */
+export function judgeWorldSettle(
+  inputs: WorldSettleInputs,
+  out: WorldSettleVerdict,
+): WorldSettleVerdict {
+  const gpu = inputs.gpu;
+  out.blockers.length = 0;
+  out.weightedRemaining = 0;
+
+  addBlocker(out, IDX_ACTIONABLE, clampCount(gpu.actionableView));
+  addBlocker(out, IDX_VIEW_MISSING, clampCount(inputs.viewsMissing));
+  // A live-view gate shows up twice: as queued LIVE_VIEW units (gpu.liveView, one per
+  // material group piece, and imminent reveal pieces ride that lane too) and as a flag
+  // on its view (liveGatesPending, one per view). The units and the views are different
+  // units of work, so they cannot be summed or compared exactly; the larger of the two
+  // keeps `settled` honest (either side open blocks) and avoids the worst double count.
+  // Progress still counts some work twice (an imminent reveal piece is also in
+  // `reveal-keys`); `settled` is unaffected, since every input must reach 0 anyway.
+  addBlocker(
+    out,
+    IDX_LIVE_GATE,
+    Math.max(clampCount(gpu.liveView), clampCount(inputs.liveGatesPending)),
+  );
+  addBlocker(out, IDX_REVEAL_KEYS, clampCount(inputs.revealKeysHeld));
+  addBlocker(out, IDX_VISIBLE_PREWARM, clampCount(gpu.visiblePrewarm));
+  addBlocker(out, IDX_TAIL_PIECE, clampCount(gpu.tailPiece) + clampCount(gpu.waitingTails));
+  addBlocker(out, IDX_COMPILE_DEBT, clampCount(gpu.bootDebt));
+  addBlocker(out, IDX_FAR_BAKE, clampCount(inputs.farBakeLanePending));
+  addBlocker(out, IDX_ASSET_DEMAND, clampCount(inputs.assetDemandPending));
+  addBlocker(out, IDX_CHARACTER_STREAM, clampCount(inputs.characterStreamPending));
+  addBlocker(out, IDX_ZONES, clampCount(inputs.zonesPending));
+  const reason = inputs.horizonHoldReason;
+  const horizonBlocks =
+    inputs.horizonActive === true && reason !== 'inactive' && reason !== 'complete';
+  addBlocker(out, IDX_HORIZON, horizonBlocks ? 1 : 0);
+  addBlocker(out, IDX_FAR_VISTA, inputs.farVistaReady === true ? 0 : 1);
+  addBlocker(out, IDX_DELVE_INTERIOR, clampCount(inputs.delveInteriorsPending));
+  addBlocker(out, IDX_STATIC_INTERIOR, clampCount(inputs.staticInteriorsInFlight));
+
+  if (out.weightedRemaining > out.peakWeighted) out.peakWeighted = out.weightedRemaining;
+  out.settled = out.blockers.length === 0;
+  out.progress = out.settled ? 1 : worldSettleProgress(out.weightedRemaining, out.peakWeighted);
+  return out;
+}

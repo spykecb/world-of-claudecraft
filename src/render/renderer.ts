@@ -451,7 +451,6 @@ import { attachSceneGroupGated } from './gated_scene_attach';
 import { buildGatherNodes, type GatherNodesView } from './gather_nodes';
 import {
   GFX,
-  type GfxBucketLevels,
   gfxTierAtLeast,
   initGfxTier,
   SUN_ANCHOR,
@@ -654,6 +653,7 @@ import {
   syncPaladinSunVerdictVisual,
 } from './paladin_sun_verdict_visual';
 import { projectionScalePixels } from './perceptual_lod_core';
+import { drawingBufferStats, perfDrawCounts } from './perf_frame_readouts';
 import { buildPickOnlyObjectBody, isPickOnlyObjectTemplate } from './pick_only_objects';
 import { PlacedAssetsView } from './placed_assets';
 import { type PlayerAuraRingInput, PlayerAuraRings } from './player_aura_rings';
@@ -720,6 +720,7 @@ import { prewarmStandInEntity } from './prewarm_stand_in_entity';
 import { type PriestMarkersVisual, syncPriestMarkersVisual } from './priest_markers_visual';
 import { pieceProgramSettle } from './program_variant_settle';
 import { buildPropMaterialPrewarmGroup, buildProps, propResidencySources } from './props';
+import { qualityBucketsStats } from './quality_buckets_stats';
 import {
   attachEntityViewBody,
   buildQuestCaravanBody,
@@ -964,6 +965,12 @@ import { playWorldCueFx } from './world_cue_fx';
 import { WorldGuidance } from './world_guidance';
 import { WorldPicking } from './world_picking';
 import { syncWorldQuestCarryView, type WorldQuestCarryViewState } from './world_quest_carry_visual';
+import {
+  createWorldSettleProbe,
+  WORLD_SETTLE_PERF_RADIUS,
+  type WorldSettleProbe,
+  type WorldSettleVerdict,
+} from './world_settle_probe';
 import { surfaceDetailPrewarmTextures } from './worn_stone';
 import { buildYumiMaze, type YumiMazeView } from './yumi_maze';
 import { YumiTeamMarkers } from './yumi_team_markers';
@@ -1906,6 +1913,7 @@ export class Renderer {
     0,
   );
   private preparedZones = new Set<string>();
+  private worldSettle: WorldSettleProbe | null = null;
   private pendingZonePrepares = new Map<string, Promise<void>>();
   // Editor zone-isolate mode: when set, only zones intersecting this world
   // rect may become (or stay) resident. prepareZoneAt no-ops outside it, the
@@ -3661,6 +3669,31 @@ export class Renderer {
     };
   }
 
+  /** Is the world within `radius` yards ready? Read-only; the verdict is the probe's reused
+   *  scratch (world_settle_probe.ts), valid until the next call. */
+  worldSettleSnapshot(radius: number): WorldSettleVerdict {
+    return this.worldSettleProbe().snapshot(radius);
+  }
+
+  private worldSettleProbe(): WorldSettleProbe {
+    this.worldSettle ??= createWorldSettleProbe({
+      gpuQueue: this.backgroundGpuWork,
+      farBakeLane: this.farBakeLane,
+      horizon: this.entryDetailHorizon,
+      delveInteriors: this.delveInteriors,
+      staticInteriors: this.staticInteriors,
+      viewCandidates: () => this.viewCandidates,
+      views: () => this.views,
+      zones: () => this.sim.cfg.world?.zones ?? ZONES,
+      zoneSettled: (zone) =>
+        this.preparedZones.has(zone.id) ||
+        !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone as ZoneDef),
+      origin: () => this.sim.player.pos,
+      farVistaReady: () => !this.farVista.enabled || this.vistaLive(),
+    });
+    return this.worldSettle;
+  }
+
   // SkyKey, not BiomeId: envRTs, envBiome and skyView.envTexture are all keyed
   // by the wider sky key. The live callers still pass a zone biome (the two
   // place-keyed skies have never had a prefiltered environment of their own).
@@ -4404,50 +4437,20 @@ export class Renderer {
     }
   }
 
-  private graphicsBucketLevels(state = this.renderBudgetGovernor.state()): GfxBucketLevels {
-    return {
-      ...GFX.bucketBaselines,
-      resolution: Math.round(this.effectiveRenderScale * 100) / 100,
-      grass: state.levels.grass,
-      foliage: state.levels.foliage,
-      vfx: state.levels.vfx,
-      lighting: state.levels.lighting,
-      detail: state.levels.detail,
-      post: state.levels.post,
-      characters: 1,
-      weapons: 1,
-      worldStreaming: this.lowGfx ? GFX.bucketBaselines.worldStreaming : 1,
-      ui: this.isMobileRuntime() ? Math.min(GFX.bucketBaselines.ui, 0.9) : GFX.bucketBaselines.ui,
-    };
-  }
-
   perfStats(): RendererPerfStats {
     const info = this.webgl.info;
     const renderBudget = this.renderBudgetGovernor.state();
-    const drawStatsFrame = this.drawStats ? this.drawStats.currentFrame() : null;
     return {
       graphicsConfigVersion: GFX.graphicsConfigVersion,
       tier: GFX.tier,
       currentZoneId: this.zoneIdAt(this.sim.player.pos.x, this.sim.player.pos.z),
-      qualityBuckets: {
-        version: GFX.graphicsConfigVersion,
-        bands: GFX.bucketBands,
-        baseline: GFX.bucketBaselines,
-        levels: this.graphicsBucketLevels(renderBudget),
-        features: {
-          composer: GFX.composer,
-          ao: GFX.ao,
-          standardMaterials: GFX.standardMaterials,
-          lowPlus: GFX.lowPlus,
-          leanFoliage: GFX.leanFoliage,
-          terrainSplat: GFX.terrainSplat,
-          windSway: GFX.windSway,
-          maxPointLights: GFX.maxPointLights,
-          activePointLights: this.effectivePointLights || GFX.maxPointLights,
-          shadowMap: GFX.shadowMap,
-          iosMemoryProfile: GFX.iosMemoryProfile,
-        },
-      },
+      qualityBuckets: qualityBucketsStats({
+        levels: renderBudget.levels,
+        effectiveRenderScale: this.effectiveRenderScale,
+        lowGfx: this.lowGfx,
+        mobileRuntime: this.isMobileRuntime(),
+        effectivePointLights: this.effectivePointLights,
+      }),
       autoGovernor: GFX.autoGovernor,
       budget: GFX.budget,
       renderScale: this.renderScale,
@@ -4466,28 +4469,16 @@ export class Renderer {
       pixelRatio: this.webgl.getPixelRatio(),
       width: this.viewport.width,
       height: this.viewport.height,
-      // Attribute reads only, no layout: the 1 Hz sampler and the prewarm
-      // headroom poll both take this path (contract in DrawingBufferStats).
-      drawingBuffer: {
-        width: this.webgl.domElement.width,
-        height: this.webgl.domElement.height,
-        cssWidth: this.viewport.width,
-        cssHeight: this.viewport.height,
-        dynamicResolution: this.post?.supportsDynamicResolution === true,
-      },
-      // Composer tiers serve the accumulated per-frame delta (the live counter is
-      // monotonic there, so it already includes the off-screen water-simulation
-      // passes); other profiles keep the live post-frame read, where three's
-      // per-render auto-reset drops those passes, so add them back at 1 draw call
-      // and 2 triangles each. (Since r185 that live read would also include
-      // the shadow pass; empty on every shipped direct profile, which never
-      // enables dynamic shadows, pinned in tests/gfx.test.ts.)
-      calls: drawStatsFrame
-        ? drawStatsFrame.calls
-        : info.render.calls + this.lastWaterSimulationPasses,
-      triangles: drawStatsFrame
-        ? drawStatsFrame.triangles
-        : info.render.triangles + this.lastWaterSimulationPasses * 2,
+      drawingBuffer: drawingBufferStats(
+        this.webgl.domElement,
+        this.viewport,
+        this.post?.supportsDynamicResolution === true,
+      ),
+      ...perfDrawCounts(
+        this.drawStats?.currentFrame() ?? null,
+        info.render,
+        this.lastWaterSimulationPasses,
+      ),
       geometries: info.memory.geometries,
       textures: info.memory.textures,
       programs: info.programs?.length ?? 0,
@@ -4514,6 +4505,7 @@ export class Renderer {
       buildLedger: this.buildLedger.snapshot(),
       lookPieces: lookPiecesStats(),
       zoneStreaming: this.zoneStreamingStats(),
+      worldSettle: this.worldSettleProbe().stats(WORLD_SETTLE_PERF_RADIUS),
     };
   }
 

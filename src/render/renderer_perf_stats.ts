@@ -20,6 +20,7 @@ import type { RendererPrewarmStats } from './prewarm_compile_lifecycle';
 import type { RenderBudgetState } from './render_budget';
 import type { RenderDiagnosticsSnapshot } from './render_diagnostics';
 import type { RendererFramePhaseMs, RendererWorldPhaseMs } from './renderer_frame_telemetry_core';
+import type { WorldSettlePerfStats } from './world_settle_probe';
 import type { ZoneStreamingStats } from './zone_prepare_stats';
 
 export type RendererPhase = 'setup' | 'entities' | 'world' | 'nameplates' | 'submit' | 'total';
@@ -206,4 +207,7 @@ export interface RendererPerfStats {
   lookPieces: LookPiecesStats;
   /** Zone residency counts plus the stage wall-times of the last prepare. */
   zoneStreaming: ZoneStreamingStats;
+  /** Dev readout of the world settle verdict inside the view create range
+   *  (world_settle_probe.ts); a fresh copy, never the probe's live scratch. */
+  worldSettle: WorldSettlePerfStats;
 }

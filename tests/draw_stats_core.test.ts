@@ -80,7 +80,10 @@ describe('draw_stats_core', () => {
       /private contextRestored\(\): void \{[\s\S]{0,400}?this\.surface\.rebindContextReaders\(\);/,
     );
     expect(source.match(/this\.drawStats\.beginFrame\(\)/g)).toHaveLength(1);
-    expect(source.match(/this\.drawStats\.currentFrame\(\)/g)).toHaveLength(2);
+    // perfStats reads the frame through `this.drawStats?.currentFrame()` (perfDrawCounts), the
+    // other reader is the governor path below.
+    expect(source.match(/this\.drawStats\.currentFrame\(\)/g)).toHaveLength(1);
+    expect(source.match(/this\.drawStats\?\.currentFrame\(\)/g)).toHaveLength(1);
     expect(source.match(/this\.drawStats\.governorSignal\(GFX\.tier\)/g)).toHaveLength(1);
     expect(source.match(/this\.drawStats\.discardOutOfBand\(\)/g)).toHaveLength(1);
     // beginFrame re-arms every sync, including skipped presents (a hidden frame
@@ -89,11 +92,18 @@ describe('draw_stats_core', () => {
     expect(source).toMatch(
       /if \(this\.drawStats\) this\.drawStats\.beginFrame\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(present\) this\.updateAdaptiveResolution\(dt\);/,
     );
-    expect(source).toContain(
-      'const drawStatsFrame = this.drawStats ? this.drawStats.currentFrame() : null;',
+    expect(source).toMatch(
+      /\.\.\.perfDrawCounts\(\s*this\.drawStats\?\.currentFrame\(\) \?\? null,\s*info\.render,\s*this\.lastWaterSimulationPasses,\s*\),/,
     );
-    expect(source).toMatch(/calls: drawStatsFrame\s*\? drawStatsFrame\.calls/);
-    expect(source).toMatch(/triangles: drawStatsFrame\s*\? drawStatsFrame\.triangles/);
+    // The frame-or-live fallback itself (perf_frame_readouts.ts): the logical frame wins,
+    // otherwise the live counters plus the water passes three's auto-reset dropped.
+    const readouts = readFileSync(
+      new URL('../src/render/perf_frame_readouts.ts', import.meta.url),
+      'utf8',
+    );
+    expect(readouts).toContain('? { calls: frame.calls, triangles: frame.triangles }');
+    expect(readouts).toContain('calls: live.calls + waterSimulationPasses,');
+    expect(readouts).toContain('triangles: live.triangles + waterSimulationPasses * 2,');
     expect(source).toContain(
       'const drawSignal = this.drawStats ? this.drawStats.governorSignal(GFX.tier) : info.render;',
     );

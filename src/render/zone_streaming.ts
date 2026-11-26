@@ -92,7 +92,11 @@ export function claimZoneStreamRecheck(
 }
 
 /** Squared XZ distance from a point to a zone's exact rectangle. */
-export function distanceSqToZone(zone: ZoneDef, x: number, z: number): number {
+export function distanceSqToZone(
+  zone: Pick<ZoneDef, 'zMin' | 'zMax' | 'xMin' | 'xMax'>,
+  x: number,
+  z: number,
+): number {
   const minX = zone.xMin ?? STRIP_MIN_X;
   const maxX = zone.xMax ?? STRIP_MAX_X;
   const dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
