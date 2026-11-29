@@ -12,10 +12,9 @@ Deliverables:
    - Start: only inside the existing instance transfer paths (`src/sim/delves/runs.ts`
      enter/leave, and the dungeon enter/leave). The time never stacks: a new transfer while
      pending restarts the cap.
-   - While pending:
-     - the player is untargetable;
-     - mob AI ignores them (no aggro acquisition, no threat gain);
-     - they take no damage from new sources;
+   - While pending (AMENDED by the user, 2026-11-29: WoW LOGIN logic, see state.md decision 1):
+     - the player stays in the world, visible, targetable and attackable by players and mobs
+       (mob AI treats them as any other player: aggro, threat, damage, death);
      - they cannot move, cast, use items, loot, interact, or start trades or duels.
    - End:
      - the ready ack command (own player only);
@@ -39,7 +38,8 @@ Deliverables:
    - every end condition;
    - the cap;
    - no stacking;
-   - no immunity exploit (pending players cannot attack and cannot be a combat escape).
+   - no immunity exploit (pending players cannot act, stay attackable, and cannot be a
+     combat escape: a pending player in combat stays in combat).
    Run `tests/architecture.test.ts`.
    - If the HUD or input needs to know (for example to keep movement suspended, or to show
      "Entering..."), add ONE member to the matching `src/world_api/<domain>.ts` facet,
@@ -86,8 +86,8 @@ INVARIANTS THIS PHASE MUST KEEP:
   order unchanged for never-pending players.
 - SERVER AUTHORITY: the ack only ends the state early; it never starts or extends it;
   own player only.
-- NO IMMUNITY EXPLOIT: a pending player is inert; the state cannot be self-started;
-  bounded by the cap.
+- NO IMMUNITY EXPLOIT: a pending player is inert but never protected (visible, targetable,
+  attackable: WoW login logic); the state cannot be self-started; bounded by the cap.
 - Seam: a SimContext module, not a sim.ts method cluster; the monolith ratchet (sim.ts).
 - i18n: any refusal text the sim emits ("You are still arriving") is a stable key or
   English plus a matcher rule in src/ui/sim_i18n.ts in the SAME change
@@ -109,7 +109,7 @@ STEP 4 - COMMITS:
 STEP 5 - ACCEPTANCE:
 - [ ] the module behind SimContext; starts only on instance transfers; every end
       condition works
-- [ ] inert + untargetable + AI-ignored; no combat escape (OPEN item resolved)
+- [ ] inert (no own actions) but visible, targetable and attackable (WoW login logic); no combat escape (OPEN item resolved)
 - [ ] the determinism test is green; env_protocol unchanged with the auto-ack
 - [ ] the facet member (if any) is in both worlds' contracts, with the parity pin updated
 

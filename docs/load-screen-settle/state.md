@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 3 QA done (2026-11-29, PASS-WITH-FOLLOWUPS; the bench A/B is still deferred to Phase 4). Next: Phase 4.
+Phase 4 done (2026-11-29): the login acceptance item is NOT met (every login wait reaches its cap on the horizon's scene-compile debt, handed to Phase 5); see progress.md. Next: Phase 4 QA.
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -16,9 +16,21 @@ Phase 3 QA done (2026-11-29, PASS-WITH-FOLLOWUPS; the bench A/B is still deferre
 1. WoW model online:
    - Login and same-map teleports: settle-driven bounded hold, no server change.
    - Instance enter and leave (delves, static dungeons): plus a server-authoritative
-     transfer-pending state. The player is untargetable, ignored by mob AI, cannot act or move,
-     until a client ready ack or the server cap.
+     transfer-pending state. The player cannot act or move until a client ready ack or the
+     server cap, and (AMENDED below) stays visible, targetable and attackable meanwhile.
    - The headless RL env acks instantly.
+   - AMENDED (user, 2026-11-29), the player-facing sequence for every arrival: (1) the player
+     enters the world or an instance; (2) the loading screen comes up and the server assigns
+     the player to that world; (3) still loading, the character APPEARS for others; (4) the
+     loading finishes and only then is the player controllable. And the bar to meet: once the
+     player is controllable the loading has STOPPED, except what new objects bring as the
+     player moves closer. Login and same-map teleports already match (1) to (3): the
+     character is in the world on the server during the screen. Phase 4 makes (4) hold for
+     every gameplay key, not only movement. The instance transfer-pending state (Phases 8
+     and 9) must keep the pending player VISIBLE to others, and (user, 2026-11-29) it follows
+     WoW LOGIN logic: targetable and attackable by players and mobs while not controllable.
+     It takes damage, gains threat and can die like any other player; only its own actions
+     wait for the ack or the cap. So the state is never protection.
 2. Curtain cap: about 10 s for desktop tiers, about 15 s for constrained/phone tiers
    (`constrainedMemory` / `tightMemory` / mobile profile). The curtain lifts the moment the
    settle verdict is reached; the cap is only the backstop. The bar shows real progress.
@@ -57,7 +69,8 @@ Phase 3 QA done (2026-11-29, PASS-WITH-FOLLOWUPS; the bench A/B is still deferre
   unchanged for players who are never pending.
 - **Server authority.** The client ack can only END a pending state early. The client can never
   start it, extend it, or clear another player's. The server cap always wins.
-- **No immunity exploit.** A pending player cannot act, cast, move, loot, or interact. The
+- **No immunity exploit.** A pending player is NOT protected (visible, targetable, attackable,
+  per the WoW login logic) and cannot act, cast, move, loot, or interact. The
   state ends on the ack, the cap, disconnect, or leaving. Only a real instance transfer starts
   it, and repeated transfers do not stack the time.
 - **Seams.**
@@ -115,7 +128,7 @@ Phase 3 QA done (2026-11-29, PASS-WITH-FOLLOWUPS; the bench A/B is still deferre
 | 1 | `scripts/profiler/post_load_metrics.mjs` (pure), `post_load_collector.mjs` (page side, `evaluateOnNewDocument`), `post_load_run.mjs` (one run + `--repeat` median); `tests/post_load_{metrics,collector,run}.test.mjs` | `post-load` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs post-load --mode offline\|online --repeat N --out f.json`); `POST_LOAD_*` constants; JSON carries `metadata` (flags, url, fpscap proof, `desktopUi`), `runs`, `median` | none | none | the three new test files, plus `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` |
 | 2 | `scripts/profiler/arrival_{core,probe,summary,run,format}.mjs`, `baseline_matrix.mjs`, `scripts/post_load_baseline.mjs`; `tests/arrival_{core,probe,summary,run}.test.mjs`, `tests/baseline_matrix.test.mjs`; `docs/perf/post-load/` (baseline.md + raw JSON) | `arrival` scenario in `scripts/profile.mjs` (`node scripts/profile.mjs arrival --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave [--look-around] --mode offline|online`); matrix driver `node scripts/post_load_baseline.mjs --out-dir docs/perf/post-load [--cells ...] [--runs 7] [--profile warm|cold] [--table]`; JSON carries `metrics` (observed window), `transferMetrics`, `anchors`, `lookAround` segments | none | none | the five new test files (the arrival scripts reach the network only through `runPostLoad`, so its loopback guard and `tests/loopback_guard.test.ts` pin for `post_load_run.mjs` cover them) |
 | 3 | `src/render/world_settle_core.ts` (pure), `world_settle_probe.ts`, `quality_buckets_stats.ts` + `perf_frame_readouts.ts` (extractions), `src/game/world_settle_overlay_line.ts`; `tests/world_settle_{core,probe}.test.ts`, `tests/asset_load_counts.test.ts`, `tests/perf_stats_readouts.test.ts` | `judgeWorldSettle(inputs, out)`, `createWorldSettleVerdict`, `resetWorldSettle`, `worldSettleProgress`, `WORLD_SETTLE_KINDS` / `WORLD_SETTLE_WEIGHTS`; blocker kinds in order: actionable-view, view-missing, live-view-gate, reveal-keys, visible-prewarm, tail-piece, compile-debt, far-bake, asset-demand, character-stream, zones, horizon, far-vista, delve-interior, static-interior; `createWorldSettleProbe(sources)` (`snapshot`, `reset`, `stats`); `renderer.worldSettleSnapshot(radius)`; `perfStats().worldSettle`; `GpuLanePending` / `pendingByLane`; `assetLoadCounts`, `characterStreamPending`, `arrivalHeldKeys`, `heldKeys`, `isActive` / `currentHoldReason`, `pendingCount`, `inFlightCount`; Phase 3 QA: `GpuWorkRunOptions.settleLane` (the lane `pendingByLane` counts a unit in; the touch and upload lanes pass the gate's own lane) | none | none (dev overlay English) | the four new test files, plus additions in `background_gpu_queue`, `load_queue_core`, `arrival_cover`, `reveal_gate_core`, `entry_detail_horizon_core`, the two tracker tests; the `renderer.ts` ceiling in `tests/monolith_budget.test.ts` was lowered to the file's size |
-| 4 | | | | | |
+| 4 | `src/game/load_settle_core.ts` (pure, `UI_PURE_CORES`), `src/game/load_settle.ts` (wiring), `src/render/view_create_budget.ts` (extraction); `tests/load_settle.test.ts` | settle arm: `setArrivalSettle` / `arrivalSettleActive` (depth-counted, inert with the cover down), `gpuPrepSettleCoverAdmits`, `gpuPrepIsDebtLane`, `gpuPrepArrivalDrained(lanes, heldImminentKeys, arrivalTailsInFlight)`, `SETTLE_COVER_FRAME_CEILING_MS`, decision reasons `settle-cover` and `cover-ceiling`; `GpuWorkAdmission.noteFrame(pendingByLane, arrivalTailsInFlight)`; `ViewCreateBudgetInput.covered`; `renderer.worldSettleSnapshot(radius, reset)`; curtain: `worldSettleCapMs`, `WORLD_SETTLE_CAP_MS` / `WORLD_SETTLE_CAP_CONSTRAINED_MS`, `waitForWorldSettle` / `createWorldSettleWait`, `LOAD_SETTLE_RADIUS_YD`, `LOAD_SETTLE_FIRST_TRUSTED_POLL`, `LOGIN_SETTLE_BAND` / `TELEPORT_SETTLE_BAND`, `settleWorldEntryCover({startUnderCover, waitForSettle, afterRevealMs})` returning the curtain-over promise main.ts holds as `zoneWarmup`; `arrival` event key `entry-wait:teleport`; `[load-settle]` dev line. REMOVED: `awaitArrivalReveals`, `ARRIVAL_REVEAL_POLL_MS`, `ARRIVAL_REVEAL_SETTLE_MAX_MS`, `ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS`, `arrivalRevealSettleMaxMs`, `worldEntryGpuSettleCoverMs`, `WORLD_ENTRY_GPU_SETTLE_COVER_MS` | none | none (dev line English) | `tests/load_settle.test.ts`; rewritten pins in `arrival_warmup`, `ui_effects_profile`, `arrival_cover`, `context_restore_core`, `ios_entry_memory`, `prewarm_policy`; additions in `gpu_prep_budget_core`, `gpu_prep_admission`, `background_gpu_queue`, `view_create_budget_core`; ceilings lowered: `renderer.ts` and `main.ts` |
 | 5 | | | | | |
 | 6 | | | | | |
 | 7 | | | | | |
@@ -134,8 +147,14 @@ Phase 3 QA done (2026-11-29, PASS-WITH-FOLLOWUPS; the bench A/B is still deferre
 - OPEN (Phase 8): does instance entry already require being out of combat? If not, transfer-
   pending must not become a combat escape. It is not one, because the player is inert, but
   mob threat/leash rules on the old map must be checked.
-- OPEN (Phase 4): `compile-debt` blocks the verdict under an arrival cover (the cover refuses BOOT_DEBT). The settle curtain must add its debt admission arm; see the core header.
-- OPEN (Phase 4, from Phase 3 QA): the curtain must (a) call `probe.reset()` per load or teleport (expose a renderer accessor), (b) poll only from the second frame at the new origin (THE LANDING FRAME in the core header: reveal keys, the view candidates and the horizon only exist after a frame there), and (c) copy what it needs from `worldSettleSnapshot()` before the next poll (the verdict is reused scratch).
+- RESOLVED (Phase 4): the settle arm drains `compile-debt` behind the arrival keys (`gpuPrepSettleCoverAdmits`).
+- RESOLVED (Phase 4, from Phase 3 QA): the curtain resets the probe on its first poll (`worldSettleSnapshot(radius, true)`), trusts a settled reading from the second poll only (`LOAD_SETTLE_FIRST_TRUSTED_POLL`), and copies `settled` / `weightedRemaining` per poll.
+- OPEN (Phase 5, from Phase 4): the entry detail horizon cannot advance under the curtain (live-frame headroom), so its blocker holds a login to the cap until Phase 5's horizon cover arm lands. The arrival lanes refill while the world streams in, so the debt behind them may not run inside the cap at all (Phase 4 review, render finding 2); a debt trickle under the cap is the knob if the A/B shows the debt still lands live.
+- RESOLVED (user, 2026-11-29): no gameplay key acts from behind the curtain (`gameplay_input_gate.ts` `loadingCurtainUp`); the character stays live and visible on the server for up to the cap, the WoW-model trade the fairness doc records (`docs/design/graphics-settings-fairness.md`, the settle curtain entry).
+- OPEN (Phase 5, from the Phase 4 A/B): the login curtain still reaches its 10 s cap in 5 of 5 runs, on `horizon:1` alone. The horizon holds at its first ring (240 yd, `compile-debt`) until the boot's nine deferred `scene:N` compile units settle. They resume one at a time with a HELD tail, about 2 s each, roughly 20 s live (more than 30 s on the phase-start build, so this predates Phase 4). The horizon cover arm must parallelize or release that scene compile behind the curtain. A frame-gate bypass and a debt trickle were tried and reverted (no measured effect). Until then the user's bar (loading has stopped once the player is controllable) is not met at login.
+- OPEN (Phase 4 QA): one or two units queued at `TAIL_PIECE` in their own right outlive the login wait (unidentified); the look-around A/B cells were not captured.
+- RESOLVED (user, 2026-11-29, for Phases 8 and 9): a pending player follows WoW login logic: visible, targetable and attackable, not controllable. Phases 8 and 9 drop the untargetable / AI-ignored / no-damage rules from their packets.
+- OPEN (Phase 10, from Phase 4 review): the `entry-wait` event does not carry the end reason (`settled` / `cap` / `probe-error`), and its `units` now mean the cap, not the old 3 s / 6 s bound.
 - OPEN (Phase 5, from Phase 3 QA): grass, placed assets, water, decals and terrain chunks have no settle input at all (the brainstorm's "per-frame budgets and NO settle signal"). Phase 5 drains them under the cover, so it must add their counts to `WorldSettleInputs` or its acceptance cannot be judged by the verdict.
 - OPEN (Phase 5): a zone held by the Drakelands kit lane counts as pending in the ring until prepared.
 - OPEN (Phase 7): interiors not yet scheduled read 0 in the verdict; add the player's-interior-built bit.
@@ -164,8 +183,12 @@ Phase 3 QA done (2026-11-29, PASS-WITH-FOLLOWUPS; the bench A/B is still deferre
   draw set at ANY heading needs an explicit all-heading pass (Phase 6).
 - Delve band: `dungeonAt` and `zoneIdAt` are null, so `isZoneReadyAt` is true. Online,
   `prebuildDelveInteriors` waits for `delveRun`.
-- `tests/arrival_warmup.test.ts` and `tests/ui_effects_profile.test.ts` pin "online waits 0".
-  Phase 4 changes them DELIBERATELY, with the WoW rationale in the test names.
+- `tests/arrival_warmup.test.ts` and `tests/ui_effects_profile.test.ts` USED to pin "online waits
+  0"; Phase 4 rewrote them (online login and teleports wait for settle up to the cap). The
+  login curtain is main.ts's in-flight `zoneWarmup` until its fade ends: a teleport landing
+  inside it waits behind it (a second, overlapping chain restored the input flag off for good).
+- A curtain that waits on the verdict must raise the settle arm (`setArrivalSettle`), or the
+  cover refuses the debt and `compile-debt` cannot reach 0 (`load_settle.ts` does).
 - `tests/client_shell.test.ts` regex-pins the shape of `hideLoadingScreen`.
 - A gate's touch and upload pieces RUN at TAIL_PIECE but are COUNTED in their gate's lane (`settleLane`), so `gpu.tailPiece` in the verdict is only work queued at TAIL_PIECE in its own right. A new lane that demotes pieces passes `settleLane` too, or a cosmetic gate's tail leaks into a blocker.
 - `renderer.ts` is at its monolith ceiling, so every renderer addition needs an extraction to

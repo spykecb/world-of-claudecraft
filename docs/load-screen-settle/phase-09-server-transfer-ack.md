@@ -123,8 +123,8 @@ STEP 1: an Explore agent summarizes state.md, progress.md, phase-09 (the promise
   Phase 9 diff.
 STEP 2 - AUDIT (parallel, COVERAGE):
 - Security (privacy-security-review): forged acks, acks for others, ack floods, replay
-  after leave, a modified client that never acks to stay untargetable (the cap and inert
-  rules make it pointless; verify), a reconnect loop.
+  after leave, a modified client that never acks (it stays attackable and inert, and the cap
+  ends it, so withholding the ack buys nothing; verify), a reconnect loop.
 - Parity (cross-platform-sync): offline Sim vs server vs headless; facet implemented in
   both worlds; matchers.
 - Hot path (server-hot-path-reviewer): per-tick cost, self-wire serialization, bandwidth.

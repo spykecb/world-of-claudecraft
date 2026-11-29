@@ -9,7 +9,7 @@
 | 2 QA | | PASS-WITH-FOLLOWUPS | `c11680813e` `b4441340ca` `cff533b777` | stall counted; visible-hitch comparison rule locked; walk fixed; 4 leave look cells await recapture |
 | 3 | Readiness signals | DONE (bench not run) | see git log (`feat(render)` x3 + `test(render)`) | read-only `worldSettle` verdict; the bench A/B is deferred to Phase 4, see the notes |
 | 3 QA | | PASS-WITH-FOLLOWUPS | see git log (`fix(render)` x2 + `test(render)`) | one false-unsettle source fixed (cosmetic tail pieces); test gaps closed; Phase 4 and 5 contracts recorded |
-| 4 | World-entry settle curtain | NOT STARTED | | |
+| 4 | World-entry settle curtain | DONE (acceptance item 4 NOT met at login) | `7e2dce29ce` `5e31e14a49` `28f0a1e1f1` `1882a5bc42` `61f70d0824` `cfc199b7ba` `3d6070a616` `1d6ca99fa8` | login hitches 28 to 1 median, but every login wait reaches its cap on the horizon's scene-compile debt (Phase 5); teleports settle in about 2 s |
 | 4 QA | | NOT STARTED | | |
 | 5 | Warm radius: streaming drain | NOT STARTED | | |
 | 5 QA | | NOT STARTED | | |
@@ -49,10 +49,11 @@
       Phase 4's login A/B, which must be run anyway, is the first real comparison.
 
 ### Phase 4
-- [ ] settle admission arm admits debt lanes under a settle cover AFTER the arrival keys drain; tests
-- [ ] the prewarm resume gate is released under the cover at world entry
-- [ ] `src/game/load_settle.ts` holds the curtain until settled or capped (10 s / 15 s), online login included; the progress bar is real
-- [ ] `arrival_warmup` / `ui_effects_profile` pins updated deliberately; bench shows fewer post-load hitches at login
+- [x] settle admission arm admits debt lanes under a settle cover AFTER the arrival keys drain; tests
+- [x] the prewarm resume gate is released under the cover at world entry
+- [x] `src/game/load_settle.ts` holds the curtain until settled or capped (10 s / 15 s), online login included; the progress bar is real
+- [x] `arrival_warmup` / `ui_effects_profile` pins updated deliberately; bench shows fewer post-load hitches at login (28 to 1 median)
+- [ ] the bench beats the baseline by the comparison rule: login FAILS (transfer to settled 7.5 s worse, every wait reaches its cap on the horizon); teleport passes (hitches tie, settled within the spread)
 
 ### Phase 5
 - [ ] zones prepared to the tier draw ring under the cover
@@ -69,7 +70,7 @@
 - [ ] delve leave and static dungeon enter/leave use the settle curtain; bench shows the Litany improvement
 
 ### Phase 8
-- [ ] `transfer_pending` SimContext module: start/end rules, inert + untargetable + AI-ignored
+- [ ] `transfer_pending` SimContext module: start/end rules, inert (no own actions) but visible, targetable and attackable (WoW login logic)
 - [ ] headless auto-ack; RL observations unchanged for an auto-acked run
 - [ ] determinism test + exploit tests (no stacking, no action while pending, ends on leave/disconnect)
 
@@ -482,3 +483,101 @@ seconds, never per frame.
   `node scripts/gate_select.mjs` (stops at biome on files this program never touched).
 - `tests/asset_load_counts.test.ts` imports the whole character asset tree fresh and timed out at
   20 s once under a loaded parallel run (6 s alone). Its two import-heavy tests now take 60 s.
+
+### Phase 4 (world-entry settle curtain, 2026-11-29)
+Commits `7e2dce29ce` (settle admission arm), `5e31e14a49` (the curtain), `28f0a1e1f1` (its
+suite), review fixes `1882a5bc42` and `61f70d0824`, then `cfc199b7ba` (no gameplay key behind
+the curtain), `3d6070a616` (the bench records each curtain's outcome) and `1d6ca99fa8` (the
+wider released-tail cap under the curtain).
+
+**What landed:**
+- **Settle arm** (`gpu_prep_budget_core.ts`, `gpu_prep_admission.ts`, `arrival_cover.ts`
+  `setArrivalSettle`):
+  - While a settle curtain waits, `BOOT_DEBT` and `BOOT_RESUME` are admitted only once the
+    arrival has drained: no imminent held key; nothing pending at actionable, live,
+    visible-prewarm or tail-piece; no arrival link in flight. `BACKGROUND` stays refused.
+  - Every admission is paced by a 70 ms cover ceiling instead of the live budget. The first
+    unit of a frame always runs, and unmeasured kinds keep their one-per-frame cap.
+  - Nothing ages under the arm, so the cover drop starts no starvation burst.
+  - The released-tail cap widens from 2 to `SETTLE_COVER_TAIL_LIMIT` (6).
+  - The view-create budget drops its hitch rule under the arm (`view_create_budget.ts`, an
+    extraction that also paid for the probe reset and lowered the `renderer.ts` ceiling).
+- **Curtain** (`load_settle_core.ts` pure, `load_settle.ts` wiring):
+  - Login and blocking teleports wait for the verdict or the cap (10 s, 15 s constrained, from
+    the static profile), online and offline alike.
+  - A settled reading counts from the second poll only; a broken probe fails open; the probe
+    resets per run; the verdict is copied per poll.
+  - The bar fills 92 to 100 (login) and 96 to 100 (teleport) from real progress.
+  - The resume gate, the character stream and the far vista now start under the cover.
+  - The login curtain is main.ts's in-flight warmup until its fade ends.
+  - No gameplay key acts behind the curtain (`gameplay_input_gate.ts` `loadingCurtainUp`).
+  - Each outcome is recorded on `window.__wocLoadSettle`, which the bench reads as `loadSettle`.
+- **Removed, not shadowed:** the online 0 wait, the fixed 1.8 s offline cover,
+  `awaitArrivalReveals` and its constants; their pins were rewritten deliberately.
+
+**User decision (2026-11-29):** every arrival follows WoW LOGIN logic. The character is in the
+world, visible, targetable and attackable while loading, and is controllable only when loading
+finishes. The bar to meet: once controllable, loading has stopped, except what approaching new
+objects bring. Phases 8 and 9 were amended (no untargetable, AI-ignored or no-damage rules).
+
+**Review (render-performance-reviewer, frontend-seam-reviewer, cross-platform-sync):**
+- Fixed:
+  - a teleport during the longer login curtain left input off for the session;
+  - a stale stream-order pin (`ios_entry_memory`) was red;
+  - tail pieces and in-flight arrival links read as drained;
+  - unknown kinds bypassed their per-frame cap;
+  - the bar was repainted every frame;
+  - the docs said all input was suspended.
+- Ruled by the user: the online hold length, and the device-gated cap. The fairness doc
+  (settle curtain entry) records the trade.
+
+**Bench: same-session interleaved A/B** (A = `866ef12426`, B = `1d6ca99fa8` code; production
+bundles on :5181 / :5182; local `ALLOW_DEV_COMMANDS=1` server on the throwaway bench DB; online,
+High, warm profile, 5 runs per cell, ABBA; `tmp/p4ab/final/`, not committed):
+
+| cell | visible >50 ms (median, range) | max frame | live links | curtain up | reached settled |
+|---|---|---|---|---|---|
+| login A | 28 (22 to 36) | 328 to 1629 ms | 1 to 2 | 26.9 s | 32.2 s (cover to settled) |
+| login B | **1 (0 to 5)** | 50 to 117 ms | 0 | 36.2 s | 39.7 s |
+| teleport A | 2 (2 to 6) | 59 to 651 ms | 0 | 12.2 s | 16.1 s (12.9 to 22.9) |
+| teleport B | 2 (0 to 2) | 47 to 729 ms | 0 | 14.5 s | 17.4 s (15.1 to 24.3) |
+
+**Comparison rule (state.md decision 7):**
+- **Login:** visible hitches drop far beyond both IQRs (a clear win).
+  - Every B login wait reached its 10 s cap, and time to settled is 7.5 s worse. So the
+    acceptance item FAILS, and the user's bar is not met.
+- **Teleport:** visible hitches tie.
+  - Transfer to settled is within the spread (no worse beyond the IQR).
+  - The settle wait ended settled in all 5 runs, about 2 s.
+  - The curtain stays within the cap.
+- **Look-around cells:** not captured (deferred to Phase 4 QA). They cannot move the verdict.
+
+**Why the login curtain still reaches its cap:**
+- **First batch (tail cap 2):** 0 of 5 settled; the blockers at the lift were large (up to 446
+  visible-prewarm units and 73 reveal keys).
+- **Tail cap 6:** 2 of 3 diagnostic logins settled (at 8.2 s and 9.1 s). In the final batch all 5
+  reached the cap on `horizon:1` alone, sometimes with one tail piece.
+- **The horizon** sits at its first ring (240 yd) with hold reason `compile-debt` until about 20 s
+  after the reveal (more than 30 s on build A, so this predates Phase 4). It waits on nine
+  deferred `scene:N` units of the boot's scene compile. They resume one at a time with a HELD
+  tail, about 2 s each: roughly 20 s of serial driver time, which no admission order fits
+  inside 10 s.
+- **Tried and reverted (no measured effect):** a horizon frame-gate bypass under the arm, and a
+  one-unit-per-4-frames debt trickle.
+- **Handed to Phase 5:** the horizon cover arm must make that scene compile parallel (or release
+  its tail) behind the curtain, or the horizon cannot finish there.
+
+**Validation:**
+- `tsc` clean.
+- Game/curtain and render matrices green (31 files, 1015 tests), plus the touched suites after
+  each fix.
+- Biome: no errors on the changed files.
+- Ceilings lowered: `renderer.ts` and `main.ts`.
+- Not run: `node scripts/gate_select.mjs` (stops at biome on files this program never touched,
+  Phase 3 notes); the browser prewarm suites; `mobile_visual` (no curtain DOM or caption change).
+
+**Deferred:**
+- To Phase 4 QA: the look-around cells; the tail piece that outlives the login wait (two units
+  queued at `TAIL_PIECE` in their own right, unidentified); the end reason in the `entry-wait`
+  event.
+- To Phase 5: the horizon's scene-compile debt behind the curtain (above).
