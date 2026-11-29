@@ -1,5 +1,5 @@
-// The `drawingBuffer`, `calls` and `triangles` fields of `Renderer.perfStats()`, extracted from renderer.ts so
-// the coordinator stays under its monolith ceiling. Read-only arithmetic over values the
+// The `drawingBuffer`, `calls` and `triangles` fields of `Renderer.perfStats()`, extracted from
+// renderer.ts so the coordinator stays under its monolith ceiling. Read-only arithmetic over values the
 // renderer hands in; nothing here touches three.
 import type { DrawingBufferStats } from './renderer_perf_stats';
 

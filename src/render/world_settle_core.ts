@@ -17,6 +17,10 @@
 //   - `gpu.bootResume`: the arrival cover refuses BOOT_RESUME and BACKGROUND
 //     by design (`cover-not-arrival`), so a curtain that waited on them would
 //     deadlock behind work it forbids itself to run.
+// Their touch and upload pieces ride TAIL_PIECE, but the queue counts every
+// gate piece in its GATE's lane (`GpuWorkRunOptions.settleLane`), so a cosmetic
+// gate's tail lands in these two ignored fields and never in `tail-piece`;
+// `gpu.tailPiece` is therefore the work queued at TAIL_PIECE in its own right.
 // Crowd prefetch is not an input at all: it is background work that is never
 // awaited by design and can take minutes.
 //
@@ -40,8 +44,19 @@
 //     profiles and can take minutes.
 //   - 'horizon': a 'frame' hold on slow hardware lasts until frame time recovers.
 //   - 'far-vista': never ready if the vista bake fails.
-//   - 'reveal-keys': counts every held key across every gate, with no radius.
+//   - 'reveal-keys': counts every held key across every gate, with no radius,
+//     and a key still COLD (noted but never requested) counts as held.
+//   - 'live-view-gate': the view flags are read over every live view, with no
+//     radius, and a view gate's timeout is diagnostic only, so a link that never
+//     settles holds its flag.
 //   - a paused GPU queue drains no lane.
+//
+// THE LANDING FRAME. Reveal keys exist only once a cull has consulted them, and
+// the view candidate list and the horizon advance in the renderer's frame, so a
+// poll taken before one frame has run at a new origin can read settled over a
+// world it has not looked at yet. A curtain polls from the second frame at the
+// new origin onward (the same rule `awaitArrivalReveals` keeps by skipping its
+// synchronous first check); this core cannot see frames.
 // 'delve-interior' and 'static-interior' count builds already scheduled or in
 // flight; an interior whose builds have not been scheduled yet reads 0 (Phase 7
 // owns that readiness bit, with the instance arrival curtain).

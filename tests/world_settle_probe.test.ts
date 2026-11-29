@@ -2,6 +2,8 @@
 // through fake sources, so a source wired to the wrong field, the wrong radius or the wrong
 // sign fails here. The pure judgement is pinned in tests/world_settle_core.test.ts; the
 // counters the probe reads are pinned beside the code that owns them.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type ArrivalRevealGate,
@@ -16,6 +18,7 @@ import {
   createWorldSettleProbe,
   type SettleView,
   type SettleZone,
+  WORLD_SETTLE_STATS_CACHE_MS,
   type WorldSettleSources,
   worldSettlePerfStats,
 } from '../src/render/world_settle_probe';
@@ -288,14 +291,35 @@ describe('createWorldSettleProbe', () => {
     expect(kindsOf(probe.snapshot(1000))).toEqual(['view-missing:1', 'zones:1']);
   });
 
+  it('measures the ring and the zones from the origin, on the right axes', () => {
+    const f = fake();
+    f.settledZones.clear();
+    const probe = createWorldSettleProbe(f.sources);
+    // standing inside the far zone, 550 yd down z: only the far zone is in an 80 yd ring
+    f.origin = { x: 0, z: 550 };
+    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
+    f.settledZones.add('far');
+    expect(probe.snapshot(80).settled).toBe(true);
+    // the same 550 yd along x reaches neither zone: an x/z swap would read the far zone
+    f.settledZones.clear();
+    f.origin = { x: 550, z: 0 };
+    expect(probe.snapshot(80).settled).toBe(true);
+    f.origin = { x: 150, z: 0 };
+    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
+  });
+
   it('is behavior-neutral: it writes nothing back to the sources', () => {
     const f = fake();
     f.lanes.actionableView = 2;
     f.candidates.push({ d2: 1 });
-    f.views.set(1, view({ compilePending: true }));
-    const before = JSON.stringify({ ...f, sources: null });
+    const gated = view({ compilePending: true });
+    f.views.set(1, gated);
+    const before = JSON.stringify({ ...f, sources: null, views: null });
     createWorldSettleProbe(f.sources).snapshot(80);
-    expect(JSON.stringify({ ...f, sources: null })).toBe(before);
+    expect(JSON.stringify({ ...f, sources: null, views: null })).toBe(before);
+    // JSON drops a Map, so the views are checked by hand
+    expect([...f.views.entries()]).toEqual([[1, gated]]);
+    expect(gated).toEqual(view({ compilePending: true }));
   });
 
   it('reuses one verdict and keeps progress against the run peak until reset', () => {
@@ -337,6 +361,9 @@ describe('probe counters', () => {
     expect(countZonesPending([NEAR_ZONE, FAR_ZONE], settled, 0, 0, 1000)).toBe(1);
     expect(countZonesPending([NEAR_ZONE, FAR_ZONE], settled, 0, 0, 10)).toBe(0);
     expect(countZonesPending([NEAR_ZONE, FAR_ZONE], () => false, 0, 0, 10)).toBe(1);
+    // the far zone's edge is exactly 400 yd away: inside a 400 yd ring, outside a 399 yd one
+    expect(countZonesPending([FAR_ZONE], () => false, 0, 100, 400)).toBe(1);
+    expect(countZonesPending([FAR_ZONE], () => false, 0, 100, 399)).toBe(0);
   });
 
   it('streams the Proving Shore alone: zones across the water do not count from the island', () => {
@@ -377,6 +404,27 @@ describe('probe stats', () => {
     expect(probe.snapshot(80).progress).toBe(0.75);
   });
 
+  it('reset starts the perf readout on a new run too, cache included', () => {
+    const f = fake();
+    const probe = createWorldSettleProbe(f.sources);
+    let clock = 1000;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    try {
+      // a big boot sets the readout peak
+      f.lanes.visiblePrewarm = 100;
+      expect(probe.stats(80).progress).toBe(0);
+      // a small teleport inside the cache window: reset drops the cached copy and the peak
+      f.lanes.visiblePrewarm = 4;
+      probe.reset();
+      expect(probe.stats(80).progress).toBe(0);
+      clock += WORLD_SETTLE_STATS_CACHE_MS;
+      f.lanes.visiblePrewarm = 2;
+      expect(probe.stats(80).progress).toBe(0.5);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
   it('serves a cached copy for a second and walks again after', () => {
     const f = fake();
     const probe = createWorldSettleProbe(f.sources);
@@ -389,12 +437,57 @@ describe('probe stats', () => {
       expect(probe.stats(80)).toBe(first);
       expect(first.blockers).toEqual([{ kind: 'visible-prewarm', remaining: 2 }]);
       // a different radius is a different question
-      expect(probe.stats(120)).not.toBe(first);
-      clock += 1001;
-      expect(probe.stats(120).settled).toBe(true);
+      const wide = probe.stats(120);
+      expect(wide).not.toBe(first);
+      expect(wide.settled).toBe(true);
+      // the world changes, but the cached copy is served until a full second has passed
+      f.lanes.visiblePrewarm = 3;
+      clock += WORLD_SETTLE_STATS_CACHE_MS - 1;
+      expect(probe.stats(120)).toBe(wide);
+      clock += 1;
+      const fresh = probe.stats(120);
+      expect(fresh).not.toBe(wide);
+      expect(fresh.blockers).toEqual([{ kind: 'visible-prewarm', remaining: 3 }]);
     } finally {
       nowSpy.mockRestore();
     }
+  });
+});
+
+describe('the renderer hands the probe the right sources', () => {
+  // The closures live in renderer.ts (they read renderer-private state), so they are pinned by
+  // source: the method body with comments stripped and whitespace collapsed.
+  const source = readFileSync(
+    fileURLToPath(new URL('../src/render/renderer.ts', import.meta.url)),
+    'utf8',
+  );
+  const start = source.indexOf('private worldSettleProbe(): WorldSettleProbe {');
+  const end = source.indexOf('return this.worldSettle;', start);
+  const body = source
+    .slice(start, end)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .replace(/\s+/g, ' ');
+
+  it('finds the method', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+  });
+
+  it.each([
+    'gpuQueue: this.backgroundGpuWork,',
+    'farBakeLane: this.farBakeLane,',
+    'horizon: this.entryDetailHorizon,',
+    'delveInteriors: this.delveInteriors,',
+    'staticInteriors: this.staticInteriors,',
+    'viewCandidates: () => this.viewCandidates,',
+    'views: () => this.views,',
+    'zones: () => this.sim.cfg.world?.zones ?? ZONES,',
+    'zoneSettled: (zone) => this.preparedZones.has(zone.id) || !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone),',
+    'origin: () => this.sim.player.pos,',
+    'farVistaReady: () => !this.farVista.enabled || this.vistaLive(),',
+  ])('wires %s', (wiring) => {
+    expect(body).toContain(wiring);
   });
 });
 

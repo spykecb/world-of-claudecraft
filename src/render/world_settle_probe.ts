@@ -1,7 +1,12 @@
 // World settle probe: gathers the read-only readiness evidence the renderer already owns
 // into one `WorldSettleInputs`, judges it with the pure core and hands back the verdict.
-// Nothing here mutates the renderer or the world, and nothing runs unless a caller polls:
-// `snapshot(radius)` is the only entry, so there is no per-frame cost while no one asks.
+// Nothing here mutates the renderer or the world, and nothing runs unless a caller polls, so
+// there is no per-frame cost while no one asks. `perfStats()` is one such caller on every
+// session (the forensics sample, the headroom poll): it reads `stats`, cached for
+// WORLD_SETTLE_STATS_CACHE_MS, so even a per-frame reader walks at most once a second.
+//
+// The radius is capped in practice by the view candidate scan: it collects missing views only
+// out to the renderer's view create range, so a radius past that range counts no more of them.
 //
 // Near-zero allocation per poll: the inputs, the verdict and the lane counters are reused
 // scratch owned by the probe, and every count is a loop or a getter over state that already
@@ -47,7 +52,8 @@ export interface SettleView {
   formCompilePending: unknown;
 }
 
-export interface WorldSettleSources {
+/** `Z` is the host's own zone record, so `zoneSettled` reads it with its real type, no cast. */
+export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
   gpuQueue: { pendingByLane(out: GpuLanePending): GpuLanePending };
   farBakeLane: { readonly pending: number };
   horizon: { isActive(): boolean; currentHoldReason(): string };
@@ -58,9 +64,9 @@ export interface WorldSettleSources {
   /** Every live view; a view whose LIVE_VIEW compile gate is unresolved reads `compilePending`. */
   views(): ReadonlyMap<number, SettleView>;
   /** The active world's zone rectangles. */
-  zones(): readonly SettleZone[];
+  zones(): readonly Z[];
   /** Whether a zone no longer needs preparing: prepared, or refused by the residency filter. */
-  zoneSettled(zone: SettleZone): boolean;
+  zoneSettled(zone: Z): boolean;
   /** The point the ring and the view radius are measured from. */
   origin(): { x: number; z: number };
   farVistaReady(): boolean;
@@ -75,13 +81,17 @@ export interface WorldSettleProbe {
    * peak of THIS verdict belongs to the curtain that polls it; `stats` never touches it.
    */
   snapshot(radius: number): WorldSettleVerdict;
-  /** Forget the progress peak (a new load or teleport starts a new run of work). */
+  /** Forget the progress peaks, the curtain's and the perf readout's (a new load or teleport
+   *  starts a new run of work). */
   reset(): void;
   /**
-   * The dev readout `perfStats()` carries: a fresh plain copy, judged on a verdict of its own
+   * The dev readout `perfStats()` carries: a plain copy (one object shared by every caller
+   * while it is cached, so callers treat it as read-only), judged on a verdict of its own
    * (so every perf reader cannot move the curtain's peak) and cached for
    * `WORLD_SETTLE_STATS_CACHE_MS`, because perfStats has several callers (1 Hz sampler,
    * forensics, the headroom poll, a per-frame dev trace) and the walk is wasted at that rate.
+   * `reset` resets that verdict too and drops the cached copy, so its progress follows the
+   * same run as the curtain's.
    */
   stats(radius: number): WorldSettlePerfStats;
 }
@@ -126,9 +136,9 @@ export function countCompilePending(views: ReadonlyMap<number, SettleView>): num
  * Drakelands kit lane is holding is NOT excluded here: it stays pending until prepared, which
  * is honest, and a curtain's own cap is the backstop (recorded as an open item for Phase 5).
  */
-export function countZonesPending(
-  zones: readonly SettleZone[],
-  isSettled: (zone: SettleZone) => boolean,
+export function countZonesPending<Z extends SettleZone>(
+  zones: readonly Z[],
+  isSettled: (zone: Z) => boolean,
   x: number,
   z: number,
   radius: number,
@@ -145,7 +155,9 @@ export function countZonesPending(
   return n;
 }
 
-export function createWorldSettleProbe(sources: WorldSettleSources): WorldSettleProbe {
+export function createWorldSettleProbe<Z extends SettleZone>(
+  sources: WorldSettleSources<Z>,
+): WorldSettleProbe {
   const lanes = createGpuLanePending();
   const loads = createAssetLoadCounts();
   const verdict = createWorldSettleVerdict();
@@ -214,7 +226,11 @@ export function createWorldSettleProbe(sources: WorldSettleSources): WorldSettle
   return {
     snapshot: (radius) => judge(radius, verdict),
     reset() {
+      // Both peaks belong to the run that just ended, the overlay's included: a smaller run after
+      // a big boot would otherwise read near 100% from its first poll.
       resetWorldSettle(verdict);
+      resetWorldSettle(statsVerdict);
+      statsCache = null;
     },
     stats(radius) {
       const at = performance.now();

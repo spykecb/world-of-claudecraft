@@ -208,6 +208,7 @@ export interface RendererPerfStats {
   /** Zone residency counts plus the stage wall-times of the last prepare. */
   zoneStreaming: ZoneStreamingStats;
   /** Dev readout of the world settle verdict inside the view create range
-   *  (world_settle_probe.ts); a fresh copy, never the probe's live scratch. */
+   *  (world_settle_probe.ts): a plain copy, never the probe's live scratch, shared by every
+   *  reader for the 1 s it is cached, so a reader does not mutate it. */
   worldSettle: WorldSettlePerfStats;
 }

@@ -3687,7 +3687,7 @@ export class Renderer {
       zones: () => this.sim.cfg.world?.zones ?? ZONES,
       zoneSettled: (zone) =>
         this.preparedZones.has(zone.id) ||
-        !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone as ZoneDef),
+        !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone),
       origin: () => this.sim.player.pos,
       farVistaReady: () => !this.farVista.enabled || this.vistaLive(),
     });
