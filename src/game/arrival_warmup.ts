@@ -198,10 +198,12 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
  *
  * The returned promise settles once the curtain is OVER: `afterRevealMs` (the
  * fade, after which main.ts re-enables input) past the reveal, however the
- * wait ended. main.ts holds it as its in-flight warmup, so a teleport-sized
- * reposition landing while the login curtain is up waits for it instead of
- * starting a second, overlapping curtain chain (which captured the input flag
- * while it was still off and restored it off for good). It never rejects.
+ * wait ended. main.ts holds it as its in-flight warmup, so no second,
+ * overlapping curtain chain starts inside it (one captured the input flag
+ * while it was still off and restored it off for good). A teleport-sized jump
+ * that lands meanwhile is not lost: the zone warm tracker latches it while a
+ * warmup is in flight (zone_warm_tracker.ts, the busy latch) and main.ts takes
+ * the blocking arm for it once this promise clears. It never rejects.
  */
 export function settleWorldEntryCover(deps: {
   /** The curtain lifts on the first-spawn cinematic's wide opening view. */
@@ -209,8 +211,12 @@ export function settleWorldEntryCover(deps: {
   startUnderCover: () => void;
   waitForSettle: WorldSettleWait;
   revealWorld: () => void;
-  /** How long after the reveal the curtain still owns the screen (its fade). */
-  afterRevealMs?: number;
+  /** How long after the reveal the curtain still owns the screen (its fade).
+   *  A function is read right after `revealWorld`, the same moment the reveal
+   *  reads its own fade delay, so a reduced-motion flip during the wait cannot
+   *  end this promise before main.ts re-enables input (a teleport in that gap
+   *  captured the input flag off and restored it off for good). */
+  afterRevealMs?: number | (() => number);
   setCover?: (active: boolean) => void;
   /** Injected by tests; defaults to `setTimeout`. */
   schedule?: (callback: () => void, ms: number) => void;
@@ -245,10 +251,17 @@ export function settleWorldEntryCover(deps: {
     ((callback: () => void, ms: number): void => {
       setTimeout(callback, ms);
     });
-  const afterRevealMs =
-    typeof deps.afterRevealMs === 'number' && deps.afterRevealMs > 0 ? deps.afterRevealMs : 0;
+  const afterRevealMs = (): number => {
+    let ms: unknown = deps.afterRevealMs;
+    try {
+      if (typeof ms === 'function') ms = ms();
+    } catch {
+      ms = 0;
+    }
+    return typeof ms === 'number' && ms > 0 ? ms : 0;
+  };
   return waited
     .then(reveal, reveal)
     .catch((err) => console.error('World reveal failed', err))
-    .then(() => new Promise<void>((done) => schedule(done, afterRevealMs)));
+    .then(() => new Promise<void>((done) => schedule(done, afterRevealMs())));
 }

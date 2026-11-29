@@ -286,6 +286,15 @@ describe('runBlockingArrivalWarmup', () => {
     // cosmetic wait was allowed. The WoW model holds a teleport's loading
     // screen until the client has the world it lands in, with no server
     // change, bounded by the cap; the chain no longer knows online from offline.
+    const src = readFileSync(new URL('../src/game/arrival_warmup.ts', import.meta.url), 'utf8');
+    const start = src.indexOf('export interface BlockingArrivalWarmupDeps {');
+    const end = src.indexOf('\n}', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const deps = src.slice(start, end).replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '');
+    // No online input reaches the chain: the wait is the one policy for both.
+    expect(deps).not.toMatch(/\bonline\b/);
+    expect(deps).toContain('waitForSettle: WorldSettleWait;');
     const r = rig();
     await runBlockingArrivalWarmup(r.deps);
     expect(r.waited).toEqual(['teleport']);
@@ -380,7 +389,11 @@ describe('settleWorldEntryCover', () => {
     // is authoritative for the character.
     const src = readFileSync(new URL('../src/game/arrival_warmup.ts', import.meta.url), 'utf8');
     const start = src.indexOf('export function settleWorldEntryCover(');
-    const signature = src.slice(start, src.indexOf('): void {', start));
+    const end = src.indexOf('): Promise<void> {', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const signature = src.slice(start, end).replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '');
+    expect(signature).toContain('waitForSettle: WorldSettleWait;');
     expect(signature).not.toContain('online');
     expect(signature).not.toContain('adaptiveBudget');
     expect(src).not.toContain('arrivalRevealSettleMaxMs');
@@ -427,9 +440,9 @@ describe('settleWorldEntryCover', () => {
   });
 
   it('settles only once the curtain is over: the reveal, then its fade', async () => {
-    // main.ts holds this promise as its in-flight warmup, so a teleport landing
-    // during the login curtain waits for it instead of racing it with a second
-    // chain that would capture the input flag while it is still off.
+    // main.ts holds this promise as its in-flight warmup, so no second chain
+    // races it (one captured the input flag while it was still off); a jump
+    // landing meanwhile is latched by the zone warm tracker and replayed.
     const calls: string[] = [];
     let releaseWait = (): void => {};
     let fadeDone = (): void => {};
@@ -485,9 +498,85 @@ describe('settleWorldEntryCover', () => {
       '',
     );
     expect(src).toContain('zoneWarmup = settleWorldEntryCover({');
-    expect(src).toContain('afterRevealMs: loadingCurtainFadeDelayMs(),');
-    // The teleport trigger defers to any warmup in flight.
+    // The fade delay is read at the reveal, the moment revealWorld reads its own.
+    expect(src).toContain('afterRevealMs: loadingCurtainFadeDelayMs,');
+    expect(src).not.toContain('afterRevealMs: loadingCurtainFadeDelayMs()');
+    // The teleport trigger defers to any warmup in flight, and the tracker
+    // latches a jump seen meanwhile so the trigger replays it once it clears.
     expect(src).toContain('if (zoneWarmup) return;');
+    expect(src).toContain('createZoneWarmTracker(isRiftPos, () => zoneWarmup !== null)');
+  });
+
+  it('main.ts waits for settle on the teleport chain too, with no online arm', () => {
+    const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8').replace(
+      /^\s*\/\/.*$/gm,
+      '',
+    );
+    const start = src.indexOf('zoneWarmup = runBlockingArrivalWarmup({');
+    expect(start).toBeGreaterThan(-1);
+    const call = src.slice(start, src.indexOf('\n    });', start));
+    expect(call).toContain('\n      waitForSettle,\n');
+    expect(call).not.toMatch(/\bonline\b/);
+    // The cap reads the static device profile, both flags, unswapped.
+    expect(src).toContain(
+      'tier: { constrainedMemory: GFX.constrainedMemory, tightMemory: GFX.tightMemory },',
+    );
+  });
+
+  it('main.ts blocks every gameplay key while the loading curtain is up', () => {
+    const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8').replace(
+      /^\s*\/\/.*$/gm,
+      '',
+    );
+    const start = src.indexOf('isGameplayInputBlocked({');
+    expect(start).toBeGreaterThan(-1);
+    const call = src.slice(start, src.indexOf('});', start));
+    expect(call).toContain("loadingCurtainUp: $('#loading-screen').classList.contains('visible'),");
+  });
+
+  it('reads a fade-delay function after the reveal, not when the wait starts', async () => {
+    const calls: string[] = [];
+    let release = (): void => {};
+    const curtain = settleWorldEntryCover({
+      startUnderCover: () => undefined,
+      waitForSettle: () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+      revealWorld: () => calls.push('revealWorld'),
+      setCover: () => undefined,
+      afterRevealMs: () => {
+        calls.push('afterRevealMs');
+        return 350;
+      },
+      schedule: (callback, ms) => {
+        calls.push(`schedule:${ms}`);
+        callback();
+      },
+    });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(calls).toEqual([]);
+    release();
+    await curtain;
+    expect(calls).toEqual(['revealWorld', 'afterRevealMs', 'schedule:350']);
+  });
+
+  it('a throwing fade-delay function still ends the curtain', async () => {
+    const fades: number[] = [];
+    await settleWorldEntryCover({
+      startUnderCover: () => undefined,
+      waitForSettle: async () => undefined,
+      revealWorld: () => undefined,
+      setCover: () => undefined,
+      afterRevealMs: () => {
+        throw new Error('settings broke');
+      },
+      schedule: (callback, ms) => {
+        fades.push(ms);
+        callback();
+      },
+    });
+    expect(fades).toEqual([0]);
   });
 
   it('reveals when the wait throws synchronously', async () => {

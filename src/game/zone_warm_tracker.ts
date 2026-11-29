@@ -18,6 +18,17 @@
 // reported: no rift session was rendered during the span, so nothing near
 // the exit was evicted, and the accumulated displacement still routes a
 // teleport-sized reveal to the blocking arm.
+//
+// A BUSY frame (the optional `busy` predicate: main.ts passes "a zone warmup
+// is in flight", and the login curtain is one until its fade ends) is answered
+// as usual, but main.ts drops that answer, so a teleport-sized jump or a rift
+// exit seen while busy is LATCHED and merged into the first answer after the
+// warmup clears. Without it a teleport landing behind the login curtain was
+// consumed and never got a blocking curtain of its own. Only a jump past
+// TELEPORT_DISPLACEMENT_YD in one frame latches, so a walked crossing during a
+// background prepare replays nothing.
+
+import { TELEPORT_DISPLACEMENT_YD } from './zone_transition';
 
 export interface ZoneWarmCheck {
   /** Distance from the last visible check; 0 on the very first check. */
@@ -34,10 +45,14 @@ export interface ZoneWarmCheck {
  */
 export function createZoneWarmTracker(
   isRiftBand: (x: number) => boolean,
+  busy: () => boolean = () => false,
 ): (x: number, z: number, hidden: boolean) => ZoneWarmCheck | null {
   let lastX = Number.NaN;
   let lastZ = Number.NaN;
   let inRiftBand = false;
+  // The blocking-class arrival seen while busy, replayed once busy clears.
+  let latchedDisplacement = 0;
+  let latchedRiftExit = false;
   const check: ZoneWarmCheck = { displacement: 0, riftExit: false };
   return (x, z, hidden) => {
     if (hidden) return null;
@@ -47,6 +62,17 @@ export function createZoneWarmTracker(
     const wasInRiftBand = inRiftBand;
     inRiftBand = isRiftBand(x);
     check.riftExit = wasInRiftBand && !inRiftBand;
+    if (busy()) {
+      if (check.displacement > TELEPORT_DISPLACEMENT_YD) {
+        latchedDisplacement = Math.max(latchedDisplacement, check.displacement);
+      }
+      if (check.riftExit) latchedRiftExit = true;
+    } else if (latchedDisplacement > 0 || latchedRiftExit) {
+      check.displacement = Math.max(check.displacement, latchedDisplacement);
+      check.riftExit = check.riftExit || latchedRiftExit;
+      latchedDisplacement = 0;
+      latchedRiftExit = false;
+    }
     return check;
   };
 }

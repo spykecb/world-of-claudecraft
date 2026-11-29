@@ -3649,7 +3649,7 @@ async function startGame(
   });
 
   // Rift exits block and stream widely because their arrival ring may be evicted.
-  const warmTracker = createZoneWarmTracker(isRiftPos);
+  const warmTracker = createZoneWarmTracker(isRiftPos, () => zoneWarmup !== null);
   const RIFT_EXIT_STREAM_RADIUS = 240;
   // The evaluated origin distinguishes authored arrivals from other movement.
   let camSnapPrevX = world.player.pos.x;
@@ -5033,7 +5033,7 @@ async function startGame(
         },
         waitForSettle,
         revealWorld,
-        afterRevealMs: loadingCurtainFadeDelayMs(),
+        afterRevealMs: loadingCurtainFadeDelayMs,
       }).finally(() => {
         zoneWarmup = null;
       });
