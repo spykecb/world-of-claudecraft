@@ -21,6 +21,11 @@
 // gate piece in its GATE's lane (`GpuWorkRunOptions.settleLane`), so a cosmetic
 // gate's tail lands in these two ignored fields and never in `tail-piece`;
 // `gpu.tailPiece` is therefore the work queued at TAIL_PIECE in its own right.
+// RELEASED TAILS (driver links in flight) are counted by the lane they belong to:
+// an arrival or gate tail joins `tail-piece` (`gpu.waitingTails`), and the boot
+// debt's own tails (the resume's debt pieces release theirs) join `compile-debt`
+// (`gpu.debtTails`), so a curtain cut short by its cap names the debt it waited
+// on instead of blaming the arrival.
 // Crowd prefetch is not an input at all: it is background work that is never
 // awaited by design and can take minutes.
 //
@@ -162,7 +167,10 @@ export interface WorldSettleInputs {
     visiblePrewarm: number;
     liveView: number;
     actionableView: number;
+    /** Released non-debt, non-cosmetic tails in flight (GpuLanePending.waitingTails). */
     waitingTails: number;
+    /** Released BOOT_DEBT tails in flight: counted under compile-debt. */
+    debtTails: number;
   };
   /** SerialGateLane.pending. */
   farBakeLanePending: number;
@@ -308,7 +316,7 @@ export function judgeWorldSettle(
   addBlocker(out, IDX_REVEAL_KEYS, clampCount(inputs.revealKeysHeld));
   addBlocker(out, IDX_VISIBLE_PREWARM, clampCount(gpu.visiblePrewarm));
   addBlocker(out, IDX_TAIL_PIECE, clampCount(gpu.tailPiece) + clampCount(gpu.waitingTails));
-  addBlocker(out, IDX_COMPILE_DEBT, clampCount(gpu.bootDebt));
+  addBlocker(out, IDX_COMPILE_DEBT, clampCount(gpu.bootDebt) + clampCount(gpu.debtTails));
   addBlocker(out, IDX_FAR_BAKE, clampCount(inputs.farBakeLanePending));
   addBlocker(out, IDX_ASSET_DEMAND, clampCount(inputs.assetDemandPending));
   addBlocker(out, IDX_CHARACTER_STREAM, clampCount(inputs.characterStreamPending));

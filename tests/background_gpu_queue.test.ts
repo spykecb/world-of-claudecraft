@@ -2285,6 +2285,7 @@ describe('createBackgroundGpuQueue pendingByLane', () => {
       liveView: 0,
       actionableView: 0,
       waitingTails: 0,
+      debtTails: 0,
     });
   });
 
@@ -2395,6 +2396,31 @@ describe('createBackgroundGpuQueue pendingByLane', () => {
     expect(queue.pendingByLane(createGpuLanePending())).toEqual({
       ...createGpuLanePending(),
       waitingTails: 1,
+    });
+    settleTail();
+    await tail;
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+  });
+
+  it('counts a released boot-debt tail in debtTails, never in waitingTails', async () => {
+    // A debt piece's link in flight (prewarm_resume_runner releases its tails at
+    // BOOT_DEBT) is the debt's own work: the verdict files it under compile-debt,
+    // so it must not land in the arrival-side waitingTails (Phase 4 QA).
+    const queue = createBackgroundGpuQueue();
+    let settleTail!: () => void;
+    const tail = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          settleTail = resolve;
+        }),
+      GPU_WORK_PRIORITY.BOOT_DEBT,
+      'scene:1',
+      { releaseTail: true },
+    );
+    await settle();
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      debtTails: 1,
     });
     settleTail();
     await tail;
@@ -2516,6 +2542,7 @@ describe('createBackgroundGpuQueue pendingByLane', () => {
     out.liveView = 9;
     out.actionableView = 9;
     out.waitingTails = 9;
+    out.debtTails = 9;
     const returned = queue.pendingByLane(out);
     expect(returned).toBe(out);
     expect(out).toEqual(createGpuLanePending());

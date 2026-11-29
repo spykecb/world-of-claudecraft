@@ -461,9 +461,15 @@ export interface GpuLanePending {
   liveView: number;
   actionableView: number;
   /** Released tails still settling, except those of the cosmetic lanes (BACKGROUND,
-   *  BOOT_RESUME), which never end. Counted separately and NOT folded into the lane fields: a
-   *  released tail has started, so it is no longer pending in any lane. */
+   *  BOOT_RESUME), which never end, and of the debt lane (`debtTails`). Counted separately and
+   *  NOT folded into the lane fields: a released tail has started, so it is no longer pending in
+   *  any lane. */
   waitingTails: number;
+  /** Released BOOT_DEBT tails still settling: the boot debt's own driver links in flight (the
+   *  prewarm resume's debt pieces release their tails). Apart from `waitingTails` so the settle
+   *  verdict files them under compile-debt, not tail-piece: a capped curtain must name the debt
+   *  it was cut short on, not blame the arrival. */
+  debtTails: number;
 }
 
 /** A zeroed `GpuLanePending`, the object a reader keeps and refills. */
@@ -477,6 +483,7 @@ export function createGpuLanePending(): GpuLanePending {
     liveView: 0,
     actionableView: 0,
     waitingTails: 0,
+    debtTails: 0,
   };
 }
 
@@ -1073,6 +1080,7 @@ export function createBackgroundGpuQueue(opts?: {
     out.liveView = 0;
     out.actionableView = 0;
     out.waitingTails = 0;
+    out.debtTails = 0;
     // Every unit is counted in its settle lane (GpuWorkRunOptions.settleLane), which is its
     // priority unless a gate piece named the gate's own lane.
     for (let index = 0; index < pending.length; index++)
@@ -1084,10 +1092,9 @@ export function createBackgroundGpuQueue(opts?: {
     for (const tail of waitingTails) {
       // The tails of the cosmetic lanes (BACKGROUND, BOOT_RESUME) are as endless as the lanes
       // themselves (the preview and spirit-veil lanes release tails), so they stay out.
-      if (
-        tail.entry.settleLane !== GPU_WORK_PRIORITY.BACKGROUND &&
-        tail.entry.settleLane !== GPU_WORK_PRIORITY.BOOT_RESUME
-      )
+      const lane = tail.entry.settleLane;
+      if (lane === GPU_WORK_PRIORITY.BOOT_DEBT) out.debtTails++;
+      else if (lane !== GPU_WORK_PRIORITY.BACKGROUND && lane !== GPU_WORK_PRIORITY.BOOT_RESUME)
         out.waitingTails++;
     }
     return out;

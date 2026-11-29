@@ -49,6 +49,7 @@ const LANES = [
   'liveView',
   'actionableView',
   'waitingTails',
+  'debtTails',
 ] as const;
 
 interface Fake {
@@ -171,6 +172,14 @@ describe('createWorldSettleProbe', () => {
         f.lanes.bootDebt = 5;
       },
       'compile-debt:5',
+    ],
+    [
+      'compile debt + its released tails',
+      (f: Fake) => {
+        f.lanes.bootDebt = 1;
+        f.lanes.debtTails = 2;
+      },
+      'compile-debt:3',
     ],
     [
       'far bake lane',

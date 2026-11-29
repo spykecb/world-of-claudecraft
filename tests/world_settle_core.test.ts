@@ -22,6 +22,7 @@ function quiet(): WorldSettleInputs {
       liveView: 0,
       actionableView: 0,
       waitingTails: 0,
+      debtTails: 0,
     },
     farBakeLanePending: 0,
     revealKeysHeld: 0,
@@ -115,6 +116,22 @@ describe('world settle core: each blocker kind alone', () => {
   it('waitingTails alone is a tail-piece blocker', () => {
     const v = judge((i) => (i.gpu.waitingTails = 4));
     expect(summary(v)).toEqual([['tail-piece', 4]]);
+  });
+
+  it('a released boot-debt tail is compile-debt, never tail-piece', () => {
+    // The debt's own driver links in flight (prewarm resume pieces release their
+    // tails at BOOT_DEBT). Filed under tail-piece, a capped login blamed the
+    // arrival for what was the debt (Phase 4 QA).
+    const v = judge((i) => (i.gpu.debtTails = 2));
+    expect(summary(v)).toEqual([['compile-debt', 2]]);
+  });
+
+  it('compile-debt sums the queued debt and its released tails', () => {
+    const v = judge((i) => {
+      i.gpu.bootDebt = 3;
+      i.gpu.debtTails = 2;
+    });
+    expect(summary(v)).toEqual([['compile-debt', 5]]);
   });
 });
 
@@ -389,6 +406,7 @@ describe('world settle core: bad readings', () => {
     ['gpu.liveView', (i, n) => (i.gpu.liveView = n)],
     ['gpu.actionableView', (i, n) => (i.gpu.actionableView = n)],
     ['gpu.waitingTails', (i, n) => (i.gpu.waitingTails = n)],
+    ['gpu.debtTails', (i, n) => (i.gpu.debtTails = n)],
     ['farBakeLanePending', (i, n) => (i.farBakeLanePending = n)],
     ['revealKeysHeld', (i, n) => (i.revealKeysHeld = n)],
     ['viewsMissing', (i, n) => (i.viewsMissing = n)],

@@ -175,6 +175,7 @@ export function createWorldSettleProbe<Z extends SettleZone>(
       liveView: 0,
       actionableView: 0,
       waitingTails: 0,
+      debtTails: 0,
     },
     farBakeLanePending: 0,
     revealKeysHeld: 0,
@@ -201,6 +202,7 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     gpu.liveView = lanes.liveView;
     gpu.actionableView = lanes.actionableView;
     gpu.waitingTails = lanes.waitingTails;
+    gpu.debtTails = lanes.debtTails;
     inputs.farBakeLanePending = sources.farBakeLane.pending;
     inputs.revealKeysHeld = arrivalHeldKeys();
     inputs.viewsMissing = countCandidatesWithin(sources.viewCandidates(), radius);
