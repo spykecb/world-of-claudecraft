@@ -160,6 +160,13 @@ export interface GpuWorkAdmission {
     pendingByLane?: (out: GpuLanePending) => GpuLanePending,
     arrivalTailsInFlight?: () => number,
   ): boolean | void;
+  /** The released-tail cap to apply now, when the policy wants another than the
+   *  queue's own (`tailLimit`). The cap bounds the driver's link queue so a live
+   *  frame never waits behind a deep one; behind a settle curtain there is no
+   *  live frame, and the cap is what bounds how fast the curtain drains
+   *  (gpu_prep_admission.ts). Absent, or a non-finite or sub-1 answer, means the
+   *  queue's own cap. */
+  tailLimit?(): number | undefined;
   /** The frame a `noteFrame` asked about has ended: its callbacks ran, so its
    *  draws are recorded and its present issued. Called from a task of its own
    *  (the queue's `afterFrame`), and the parked loop is woken right after, so a
@@ -599,7 +606,14 @@ export function createBackgroundGpuQueue(opts?: {
   const slowestLimit = Math.max(1, opts?.slowestLimit ?? DEFAULT_SLOWEST_LIMIT);
   const stallMs = Math.max(1, opts?.stallMs ?? DEFAULT_STALL_MS);
   const stallLimit = Math.max(1, opts?.stallLimit ?? DEFAULT_STALL_LIMIT);
-  const tailLimit = Math.max(1, opts?.tailLimit ?? DEFAULT_TAIL_LIMIT);
+  const baseTailLimit = Math.max(1, opts?.tailLimit ?? DEFAULT_TAIL_LIMIT);
+  /** The cap in force: the queue's own, unless the admission asks for another. */
+  const tailLimitNow = (): number => {
+    const asked = admission?.tailLimit?.();
+    return typeof asked === 'number' && Number.isFinite(asked) && asked >= 1
+      ? Math.floor(asked)
+      : baseTailLimit;
+  };
   const frameGapIgnoreMs = Math.max(1, opts?.frameGapIgnoreMs ?? DEFAULT_FRAME_GAP_IGNORE_MS);
   const admission = opts?.admission;
   const afterFrame = opts?.afterFrame ?? ((fn: () => void): void => void setTimeout(fn, 0));
@@ -795,7 +809,7 @@ export function createBackgroundGpuQueue(opts?: {
       // would otherwise capture parkedOnTailCapAtEnqueue true and be reported
       // as having waited on a cap that had already released it, with the stale
       // occupants to match.
-      if (waitingTails.size < tailLimit) parkedOnTailCap = false;
+      if (waitingTails.size < tailLimitNow()) parkedOnTailCap = false;
       recordUnit(unit, syncMs);
       complete();
       const notify = tailNotify;
@@ -916,7 +930,7 @@ export function createBackgroundGpuQueue(opts?: {
       // (a touch piece parked behind two slow crowd links kept every reveal
       // gate compiling past its soft deadline, measured on the iGPU crowd
       // bench, where the same tail ran inside the gate before it was a piece).
-      const capFull = waitingTails.size >= tailLimit;
+      const capFull = waitingTails.size >= tailLimitNow();
       const selectedIndex = selectNext(capFull);
       if (selectedIndex < 0) {
         if (capFull) {

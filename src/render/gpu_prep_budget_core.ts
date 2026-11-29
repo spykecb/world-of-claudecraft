@@ -137,6 +137,16 @@ export function gpuPrepArrivalDrained(
  *  70 ms of preparation keeps the curtain at roughly 10 fps or better. */
 export const SETTLE_COVER_FRAME_CEILING_MS = 70;
 
+/** The released-tail cap behind a settle curtain: driver links allowed in
+ *  flight at once, against the queue's live cap of 2. The live cap keeps the
+ *  driver's link queue shallow so a live frame's draws never wait behind it;
+ *  behind the curtain no live frame draws for the player, and the curtain's
+ *  drain was measured bound by exactly this cap (the login curtain reached its
+ *  cap with the arrival lanes still full while it painted at 60 to 90 fps).
+ *  Bounded, not lifted: what is still in flight when the curtain lifts is at
+ *  most this many links for the first live frames to wait behind. */
+export const SETTLE_COVER_TAIL_LIMIT = 6;
+
 /** Longest kind key retained. A label is caller-supplied, so the ledger's key
  *  space is bounded here rather than trusted. */
 const MAX_KIND_LENGTH = 48;

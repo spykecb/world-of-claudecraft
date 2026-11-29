@@ -20,7 +20,7 @@ import {
   setContextRestorePacing,
 } from '../src/render/context_restore_hold';
 import { createGpuPrepAdmission } from '../src/render/gpu_prep_admission';
-import { createGpuPrepBudget } from '../src/render/gpu_prep_budget_core';
+import { createGpuPrepBudget, SETTLE_COVER_TAIL_LIMIT } from '../src/render/gpu_prep_budget_core';
 import {
   armLinkPacing,
   noteLink,
@@ -467,6 +467,19 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     admission.noteFrame?.(lanesWith().fill);
     expect(admission.admit(debt)).toBe(false);
     expect(admission.admit(resume)).toBe(false);
+  });
+
+  it('widens the released-tail cap only while a settle curtain is up', () => {
+    const admission = createGpuPrepAdmission(createGpuPrepBudget({ targetFrameMs: 16.7 }));
+    expect(admission.tailLimit?.()).toBeUndefined();
+    setArrivalCover(true);
+    // A plain cover (a context restore, a non-settle arrival) keeps the live cap.
+    expect(admission.tailLimit?.()).toBeUndefined();
+    setArrivalSettle(true);
+    expect(admission.tailLimit?.()).toBe(SETTLE_COVER_TAIL_LIMIT);
+    expect(SETTLE_COVER_TAIL_LIMIT).toBeGreaterThan(2);
+    setArrivalSettle(false);
+    expect(admission.tailLimit?.()).toBeUndefined();
   });
 
   it('never ages a refusal under the settle curtain, so the drop starts no starvation burst', () => {

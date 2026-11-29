@@ -1607,6 +1607,41 @@ describe('createBackgroundGpuQueue admission', () => {
     expect(queue.stats().admission).toEqual({ enabled: true, deferred: 0, parks: 0 });
   });
 
+  it('lets the admission widen the released-tail cap, and falls back on a bad answer', async () => {
+    // Behind a settle curtain the drain is bound by this cap (gpu_prep_admission.ts).
+    for (const [asked, inFlight] of [
+      [undefined, 2],
+      [5, 5],
+      [Number.NaN, 2],
+      [0, 2],
+      [3.7, 3],
+    ] as const) {
+      const queue = createBackgroundGpuQueue({
+        tailLimit: 2,
+        admission: { admit: () => true, spend: () => undefined, tailLimit: () => asked },
+      });
+      const settles: (() => void)[] = [];
+      const runs = Array.from({ length: 8 }, (_, i) =>
+        queue.run(
+          () =>
+            new Promise<void>((resolve) => {
+              settles.push(resolve);
+            }),
+          GPU_WORK_PRIORITY.LIVE_VIEW,
+          `live-gate:${i}`,
+          { releaseTail: true },
+        ),
+      );
+      await settle();
+      expect(queue.stats().waitingTails).toHaveLength(inFlight);
+      while (settles.length > 0) {
+        for (const done of settles.splice(0)) done();
+        await settle();
+      }
+      await Promise.all(runs);
+    }
+  });
+
   it('hands noteFrame the lane counter and the count of arrival tails in flight', async () => {
     // The settle cover's arrival-first rule (gpu_prep_admission.ts) needs both:
     // a released arrival link has left its lane, and only the tail count says

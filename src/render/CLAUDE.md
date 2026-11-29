@@ -697,7 +697,10 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   refused, every admission paced by the cover's frame ceiling
   (`SETTLE_COVER_FRAME_CEILING_MS`, so the curtain keeps painting near 10 fps; the
   first unit of a frame and the actionable floor always run) instead of the live
-  frame budget, and no refusal ages. The view-create budget drops its
+  frame budget, and no refusal ages. The released-tail cap widens from the
+  queue's live 2 to `SETTLE_COVER_TAIL_LIMIT` for the same span
+  (`GpuWorkAdmission.tailLimit`): the cap keeps the driver's link queue shallow
+  for live frames, and behind the curtain it was what bounded the drain. The view-create budget drops its
   hitch rule under the same arm (`view_create_budget.ts` `covered`). Without
   the arm the verdict's `compile-debt` blocker could never reach zero under a
   cover. The cover is DEPTH-counted

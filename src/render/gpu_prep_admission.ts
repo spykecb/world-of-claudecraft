@@ -19,6 +19,7 @@ import {
   gpuPrepCoverAdmits,
   gpuPrepIsDebtLane,
   gpuPrepKindOfLabel,
+  SETTLE_COVER_TAIL_LIMIT,
 } from './gpu_prep_budget_core';
 import {
   linkHeldSinceLastFrame,
@@ -68,6 +69,11 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
     },
     frameEnded(): void {
       noteLinkFrameEnded();
+    },
+    tailLimit(): number | undefined {
+      // Behind a settle curtain the drain is bound by the released-tail cap, and
+      // no live frame waits behind the driver's link queue: widen it, bounded.
+      return arrivalSettleActive() ? SETTLE_COVER_TAIL_LIMIT : undefined;
     },
     admit(candidate): boolean {
       const cls = gpuPrepClassForPriority(candidate.priority);
