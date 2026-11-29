@@ -12,6 +12,14 @@ export interface GameplayInputSurfaces {
   /** The camera prompt is up. It lives outside Hud, so it reports separately. */
   cameraPromptOpen: boolean;
   /**
+   * A loading curtain is up (world entry, a blocking teleport). The character is
+   * already in the world on the server and visible to others, but the player
+   * becomes controllable only when the screen lifts: no cast, target or attack
+   * reaches the world from behind a screen the player cannot see through.
+   * Movement is suspended separately (main.ts gameInputReady).
+   */
+  loadingCurtainUp: boolean;
+  /**
    * The chat composer is on screen. Not consulted by the gate; it is passed so the
    * distinction from the focus flag below is explicit at every call site.
    */
@@ -32,6 +40,7 @@ export function isGameplayInputBlocked(surfaces: GameplayInputSurfaces): boolean
     surfaces.modalOpen ||
     surfaces.promptModalOpen ||
     surfaces.cameraPromptOpen ||
+    surfaces.loadingCurtainUp ||
     surfaces.chatComposerFocused
   );
 }

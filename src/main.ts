@@ -1788,6 +1788,7 @@ async function startGame(
       modalOpen: hud.isModalOpen(),
       promptModalOpen: hud.promptModalOpen(),
       cameraPromptOpen: cameraPromptOpen(),
+      loadingCurtainUp: $('#loading-screen').classList.contains('visible'),
       chatComposerVisible: chatInput.style.display === 'block',
       chatComposerFocused: document.activeElement === chatInput,
     });
@@ -5002,8 +5003,7 @@ async function startGame(
           }
         }, loadingCurtainFadeDelayMs());
       };
-      // The login curtain is the in-flight warmup until its fade ends, so a teleport
-      // landing meanwhile waits for it instead of racing it (maybeWarmCurrentZone).
+      // The login curtain is the in-flight warmup until its fade ends (no racing teleport).
       zoneWarmup = settleWorldEntryCover({
         // The intro opens on the village's wide establishing shot (arrival_cover.ts).
         establishingShot: intro !== null,

@@ -14,6 +14,7 @@ const NOTHING_OPEN: GameplayInputSurfaces = {
   modalOpen: false,
   promptModalOpen: false,
   cameraPromptOpen: false,
+  loadingCurtainUp: false,
   chatComposerVisible: false,
   chatComposerFocused: false,
 };
@@ -27,6 +28,12 @@ describe('gameplay input gate', () => {
     expect(isGameplayInputBlocked({ ...NOTHING_OPEN, modalOpen: true })).toBe(true);
     expect(isGameplayInputBlocked({ ...NOTHING_OPEN, promptModalOpen: true })).toBe(true);
     expect(isGameplayInputBlocked({ ...NOTHING_OPEN, cameraPromptOpen: true })).toBe(true);
+  });
+
+  it('blocks while a loading curtain is up: the player is controllable only once it lifts', () => {
+    // The character is live on the server behind the screen (the WoW model), so a
+    // cast or a Tab target from behind it would act on a world the player cannot see.
+    expect(isGameplayInputBlocked({ ...NOTHING_OPEN, loadingCurtainUp: true })).toBe(true);
   });
 
   it('blocks while the renderer is being rebuilt', () => {
@@ -72,6 +79,7 @@ describe('gameplay input gate', () => {
         modalOpen: true,
         promptModalOpen: true,
         cameraPromptOpen: true,
+        loadingCurtainUp: true,
         chatComposerVisible: true,
         chatComposerFocused: true,
       }),

@@ -745,8 +745,10 @@ never the FPS governor, and the curtain lifts the moment the verdict settles, so
 backstop, not a fixed delay. Online and offline take the same policy.
 
 The cost, stated so it is weighed, not hidden: while the screen is up the character is live and
-the player cannot see the world. Movement is suspended (ability keys are not blocked by the
-curtain, as before), so a teleport into a hostile spot can take hits the player cannot answer,
+the player cannot see the world. No gameplay key acts from behind the screen
+(`src/game/gameplay_input_gate.ts` `loadingCurtainUp`; movement is suspended too), so the
+player becomes controllable exactly when it lifts, and a teleport into a hostile spot can take
+hits the player cannot answer,
 for up to the cap, and a constrained device's cap is the longer one. The instance transfers get
 a server-side transfer-pending state for exactly this reason (program Phases 8 and 9); login and
 same-map teleports do not, by the same locked decision. Pinned by `tests/load_settle.test.ts`
