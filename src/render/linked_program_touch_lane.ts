@@ -15,7 +15,7 @@
 // still settles after the last piece, so a gated reveal is no earlier than it
 // was before.
 import type * as THREE from 'three';
-import { GPU_WORK_PRIORITY } from './background_gpu_queue';
+import { GPU_WORK_PRIORITY, type GpuWorkRunOptions } from './background_gpu_queue';
 import { recordGpuPrepEvent } from './gpu_prep_events';
 import { isProgramKnownReady, markProgramsReadyUnder } from './linked_program_readiness';
 import {
@@ -27,7 +27,12 @@ import {
 
 /** The slice of the background GPU queue this lane needs. */
 export interface LinkedProgramTouchQueue {
-  run<T>(work: () => T | Promise<T>, priority?: number, label?: string): Promise<T>;
+  run<T>(
+    work: () => T | Promise<T>,
+    priority?: number,
+    label?: string,
+    options?: GpuWorkRunOptions,
+  ): Promise<T>;
 }
 
 /** The label every touch piece carries. Its KIND (the part before the colon)
@@ -101,8 +106,11 @@ export async function runLinkedProgramTouchLane(
   });
   onUnproven?.(unproven.size);
   const priority = linkedProgramTouchPriority(gatePriority);
+  // A piece still belongs to its gate's lane for the settle counters, so a cosmetic gate's tail
+  // never reads as world work (background_gpu_queue.ts pendingByLane).
+  const lane = { settleLane: gatePriority };
   for (const program of programs) {
-    await queue.run(() => touchLinkedProgram(program), priority, label);
+    await queue.run(() => touchLinkedProgram(program), priority, label, lane);
   }
   return programs.length;
 }

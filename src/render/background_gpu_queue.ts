@@ -186,6 +186,13 @@ export interface GpuWorkRunOptions {
    *  with other units like any microtask work, but it books in no unit's
    *  syncMs, so keep it small. */
   releaseTail?: boolean;
+  /** The GPU_WORK_PRIORITY lane `pendingByLane` counts this unit in, when that is
+   *  not the lane it runs at: a gate's touch and upload pieces ride TAIL_PIECE
+   *  (linkedProgramTouchPriority, texturePrepPriority) but still belong to their
+   *  gate's lane, so a cosmetic BACKGROUND gate's pieces read as BACKGROUND work.
+   *  Counting only: scheduling and admission never read it. Defaults to the
+   *  priority. */
+  settleLane?: number;
 }
 
 /** The label of the unit whose work() is executing SYNCHRONOUSLY right now,
@@ -216,6 +223,8 @@ interface PendingGpuWork<T> {
   priority: number;
   label: string;
   releaseTail: boolean;
+  /** The lane `pendingByLane` counts this unit in (GpuWorkRunOptions.settleLane). */
+  settleLane: number;
   /** Enqueue time, so a started unit can report how long it waited for its
    *  grant. `order` is a FIFO tiebreak counter, not a clock. */
   enqueuedAt: number;
@@ -496,11 +505,12 @@ export interface BackgroundGpuQueue {
   /** Per-unit timing plus the running unit: names which lane's units block the
    *  main thread, and which one is currently blocking the whole queue. */
   stats(): BackgroundGpuQueueStats;
-  /** Fill `out` with the count of not-yet-started units per priority lane plus
+  /** Fill `out` with the count of unfinished units per lane (waiting plus the
+   *  one running, each in its settle lane: GpuWorkRunOptions.settleLane) plus
    *  the released tails still settling, and return it. Read-only and
    *  non-allocating (one pass over the pending list, no copies), so a sampler
    *  may call it every frame. A unit the admission refused stays counted: it is
-   *  still pending. A priority outside the known lanes is ignored. */
+   *  still pending. A lane outside the known ones is ignored. */
   pendingByLane(out: GpuLanePending): GpuLanePending;
   /** Reject queued work, stop accepting more, and await the active unit plus
    *  any released tails still settling. */
@@ -1041,6 +1051,7 @@ export function createBackgroundGpuQueue(opts?: {
           priority,
           label,
           releaseTail: options?.releaseTail === true,
+          settleLane: options?.settleLane ?? priority,
           enqueuedAt: now(),
           tailCapParksAtEnqueue: tailCapParks,
           parkedOnTailCapAtEnqueue: parkedOnTailCap,
@@ -1183,18 +1194,20 @@ export function createBackgroundGpuQueue(opts?: {
       out.liveView = 0;
       out.actionableView = 0;
       out.waitingTails = 0;
+      // Every unit is counted in its settle lane (GpuWorkRunOptions.settleLane), which is its
+      // priority unless a gate piece named the gate's own lane.
       for (let index = 0; index < pending.length; index++)
-        countLanePriority(out, pending[index].priority);
+        countLanePriority(out, pending[index].settleLane);
       // The unit that is running has left `pending` but not finished: it still belongs to its
       // lane, or the last unit of a lane would read as drained while it executes. A unit that
       // released its tail is in `waitingTails` instead, never both.
-      if (running && !waitingTails.has(running)) countLanePriority(out, running.entry.priority);
+      if (running && !waitingTails.has(running)) countLanePriority(out, running.entry.settleLane);
       for (const tail of waitingTails) {
         // The tails of the cosmetic lanes (BACKGROUND, BOOT_RESUME) are as endless as the lanes
         // themselves (the preview and spirit-veil lanes release tails), so they stay out.
         if (
-          tail.entry.priority !== GPU_WORK_PRIORITY.BACKGROUND &&
-          tail.entry.priority !== GPU_WORK_PRIORITY.BOOT_RESUME
+          tail.entry.settleLane !== GPU_WORK_PRIORITY.BACKGROUND &&
+          tail.entry.settleLane !== GPU_WORK_PRIORITY.BOOT_RESUME
         )
           out.waitingTails++;
       }

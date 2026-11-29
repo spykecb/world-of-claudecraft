@@ -285,6 +285,28 @@ describe('runLinkedProgramTouchLane', () => {
       { priority: GPU_WORK_PRIORITY.ACTIONABLE_VIEW, label: LINKED_PROGRAM_TOUCH_LABEL },
     ]);
   });
+  it.each([
+    ['a cosmetic BACKGROUND gate', GPU_WORK_PRIORITY.BACKGROUND],
+    ['a BOOT_RESUME gate', GPU_WORK_PRIORITY.BOOT_RESUME],
+    ['a LIVE_VIEW gate', GPU_WORK_PRIORITY.LIVE_VIEW],
+    ['an ACTIONABLE_VIEW gate', GPU_WORK_PRIORITY.ACTIONABLE_VIEW],
+  ])('tells the queue each piece of %s belongs to that gate lane', async (_name, gatePriority) => {
+    const { properties, target } = targetWith(
+      settledMaterial(program()),
+      settledMaterial(program()),
+    );
+    const lanes: (number | undefined)[] = [];
+    const queue: LinkedProgramTouchQueue = {
+      run: (work, _priority, _label, options) => {
+        lanes.push(options?.settleLane);
+        return Promise.resolve(work());
+      },
+    };
+    await runLinkedProgramTouchLane(queue, properties, target, gatePriority);
+    // the pieces RUN at TAIL_PIECE below the actionable floor, but count in the gate's lane, so
+    // a cosmetic gate's tail never reads as world work in pendingByLane
+    expect(lanes).toEqual([gatePriority, gatePriority]);
+  });
 });
 
 describe('runWorldGateTouchLane', () => {

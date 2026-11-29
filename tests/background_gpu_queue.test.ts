@@ -2355,6 +2355,75 @@ describe('createBackgroundGpuQueue pendingByLane', () => {
     expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
   });
 
+  it('counts a unit in its settle lane, waiting and running, not the lane it runs at', async () => {
+    const queue = createBackgroundGpuQueue();
+    const hold = blocker(queue);
+    await settle();
+    let finish!: () => void;
+    // a cosmetic gate's touch piece: it RUNS at TAIL_PIECE but belongs to BACKGROUND
+    const piece = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      GPU_WORK_PRIORITY.TAIL_PIECE,
+      'touch:program',
+      { settleLane: GPU_WORK_PRIORITY.BACKGROUND },
+    );
+    // a live gate's piece rides the same priority and counts in LIVE_VIEW
+    const live = queue.run(() => undefined, GPU_WORK_PRIORITY.TAIL_PIECE, 'upload:texture', {
+      settleLane: GPU_WORK_PRIORITY.LIVE_VIEW,
+    });
+    // no settle lane: counted at its priority, as before
+    const plain = queue.run(() => undefined, GPU_WORK_PRIORITY.TAIL_PIECE, 'touch:program');
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      background: 1,
+      liveView: 1,
+      tailPiece: 1,
+      actionableView: 1, // the blocker, running
+    });
+    hold.release();
+    await hold.done;
+    await settle();
+    // the cosmetic piece is running now and still reads as BACKGROUND, not as tail-piece work
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      background: 1,
+      liveView: 1,
+      tailPiece: 1,
+    });
+    finish();
+    await Promise.all([piece, live, plain]);
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+  });
+
+  it('judges a released tail by its settle lane', async () => {
+    const queue = createBackgroundGpuQueue();
+    const settlers: (() => void)[] = [];
+    const tail = (priority: number, settleLane: number, label: string) =>
+      queue.run(
+        () =>
+          new Promise<void>((resolve) => {
+            settlers.push(resolve);
+          }),
+        priority,
+        label,
+        { releaseTail: true, settleLane },
+      );
+    // run at a world priority but owned by a cosmetic lane: out; the reverse: in
+    const cosmetic = tail(GPU_WORK_PRIORITY.TAIL_PIECE, GPU_WORK_PRIORITY.BACKGROUND, 'a:1');
+    const world = tail(GPU_WORK_PRIORITY.BACKGROUND, GPU_WORK_PRIORITY.VISIBLE_PREWARM, 'b:1');
+    await settle(40);
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual({
+      ...createGpuLanePending(),
+      waitingTails: 1,
+    });
+    for (const resolve of settlers.splice(0)) resolve();
+    await Promise.all([cosmetic, world]);
+    expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
+  });
+
   it('refills and returns the caller-owned object, zeroing stale values', async () => {
     const queue = createBackgroundGpuQueue();
     const out = createGpuLanePending();

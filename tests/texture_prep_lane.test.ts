@@ -207,6 +207,42 @@ describe('runTexturePrepLane', () => {
     expect(order.filter((entry) => entry === 'upload:bones')).toHaveLength(2);
   });
 
+  it.each([
+    ['a cosmetic BACKGROUND gate', GPU_WORK_PRIORITY.BACKGROUND],
+    ['a LIVE_VIEW gate', GPU_WORK_PRIORITY.LIVE_VIEW],
+  ])(
+    'tells the queue each upload of %s, chunks included, belongs to that gate lane',
+    async (_name, gatePriority) => {
+      const lanes: (number | undefined)[] = [];
+      const queue: TexturePrepQueue = {
+        run: async (work, _priority, _label, options) => {
+          lanes.push(options?.settleLane);
+          return work();
+        },
+      };
+      const data = {
+        isTexture: true,
+        isDataTexture: true,
+        name: 'bones',
+        version: 1,
+        updateRanges: [] as { start: number; count: number }[],
+        clearUpdateRanges() {},
+        addUpdateRange() {},
+        needsUpdate: false,
+        image: { data: new Uint8Array(1024 * 256 * 4), width: 1024, height: 256 },
+      };
+      await runTexturePrepLane(
+        queue,
+        anyProps(new Map()),
+        { initTexture: () => undefined },
+        anyRoot([{ map: texture('plain'), normalMap: data }]),
+        gatePriority,
+      );
+      // one whole-texture unit plus the data texture's two chunks, all in the gate's lane
+      expect(lanes).toEqual([gatePriority, gatePriority, gatePriority]);
+    },
+  );
+
   it('settles a gate in the order link, upload:*, touch:*', async () => {
     const { queue, order, host } = harness();
     const material = { map: texture('atlas') };
@@ -335,7 +371,9 @@ describe('the gates that run the lane (source pins)', () => {
     // uploaded nothing at all would satisfy every one of them.
     expect(lane.split('host.initTexture(').length - 1).toBe(2);
     expect(lane).toContain('uploadChunk: (chunk) => queue.run(() => host.initTexture(chunk)');
-    expect(lane).toContain('await queue.run(() => host.initTexture(texture), priority, label);');
+    expect(lane).toContain(
+      'await queue.run(() => host.initTexture(texture), priority, label, lane);',
+    );
   });
 
   it('never wraps the uploads in the colour-target dance, and never re-arms needsUpdate', () => {

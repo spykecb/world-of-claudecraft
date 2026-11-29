@@ -29,7 +29,7 @@
 // state.unbindTexture(), so unlike compileAsync it never reads the bound render
 // target and there is nothing to restore.
 import type * as THREE from 'three';
-import { GPU_WORK_PRIORITY } from './background_gpu_queue';
+import { GPU_WORK_PRIORITY, type GpuWorkRunOptions } from './background_gpu_queue';
 import {
   collectNonResidentTextures,
   type TexturePrepRoot,
@@ -39,7 +39,12 @@ import { type TextureUploadTarget, uploadDataTextureInChunks } from './texture_u
 
 /** The slice of the background GPU queue this lane needs. */
 export interface TexturePrepQueue {
-  run<T>(work: () => T | Promise<T>, priority?: number, label?: string): Promise<T>;
+  run<T>(
+    work: () => T | Promise<T>,
+    priority?: number,
+    label?: string,
+    options?: GpuWorkRunOptions,
+  ): Promise<T>;
 }
 
 /** The base label of every world upload piece. Its KIND (the part before the
@@ -137,15 +142,18 @@ export async function runTexturePrepLane(
   ) as THREE.Texture[];
   const kind = options.label ?? TEXTURE_PREP_LABEL;
   const priority = texturePrepPriority(gatePriority);
+  // A piece still belongs to its gate's lane for the settle counters, so a cosmetic gate's
+  // uploads never read as world work (background_gpu_queue.ts pendingByLane).
+  const lane = { settleLane: gatePriority };
   for (const texture of textures) {
     const label = texturePieceLabel(kind, texture);
     if ((texture as THREE.DataTexture).isDataTexture) {
       await uploadDataTextureInChunks(host, texture, {
-        uploadChunk: (chunk) => queue.run(() => host.initTexture(chunk), priority, label),
+        uploadChunk: (chunk) => queue.run(() => host.initTexture(chunk), priority, label, lane),
       });
       continue;
     }
-    await queue.run(() => host.initTexture(texture), priority, label);
+    await queue.run(() => host.initTexture(texture), priority, label, lane);
   }
   return textures.length;
 }
