@@ -380,6 +380,37 @@ describe('world settle core: bad readings', () => {
     expect(v.progress).toBe(1);
   });
 
+  // Every numeric field, each alone: without its clamp a NaN or an infinite reading would push a
+  // blocker with a non-finite remainder, so each must read as no work.
+  const numericFields: [string, (i: WorldSettleInputs, n: number) => void][] = [
+    ['gpu.tailPiece', (i, n) => (i.gpu.tailPiece = n)],
+    ['gpu.bootDebt', (i, n) => (i.gpu.bootDebt = n)],
+    ['gpu.visiblePrewarm', (i, n) => (i.gpu.visiblePrewarm = n)],
+    ['gpu.liveView', (i, n) => (i.gpu.liveView = n)],
+    ['gpu.actionableView', (i, n) => (i.gpu.actionableView = n)],
+    ['gpu.waitingTails', (i, n) => (i.gpu.waitingTails = n)],
+    ['farBakeLanePending', (i, n) => (i.farBakeLanePending = n)],
+    ['revealKeysHeld', (i, n) => (i.revealKeysHeld = n)],
+    ['viewsMissing', (i, n) => (i.viewsMissing = n)],
+    ['liveGatesPending', (i, n) => (i.liveGatesPending = n)],
+    ['assetDemandPending', (i, n) => (i.assetDemandPending = n)],
+    ['characterStreamPending', (i, n) => (i.characterStreamPending = n)],
+    ['zonesPending', (i, n) => (i.zonesPending = n)],
+    ['delveInteriorsPending', (i, n) => (i.delveInteriorsPending = n)],
+    ['staticInteriorsInFlight', (i, n) => (i.staticInteriorsInFlight = n)],
+  ];
+  it.each(
+    numericFields.flatMap(([name, set]) => [
+      [name, 'NaN', Number.NaN, set] as const,
+      [name, 'Infinity', Number.POSITIVE_INFINITY, set] as const,
+    ]),
+  )('%s reading %s alone is no work', (_name, _label, value, set) => {
+    const v = judge((i) => set(i, value));
+    expect(v.settled).toBe(true);
+    expect(v.blockers).toEqual([]);
+    expect(v.progress).toBe(1);
+  });
+
   it('a negative count cannot cancel another kind or the same kind other half', () => {
     const v = judge((i) => {
       i.gpu.tailPiece = -4;
@@ -405,14 +436,24 @@ describe('world settle core: weights', () => {
     }
   });
 
-  it('pins the documented relative costs', () => {
-    expect(WORLD_SETTLE_WEIGHTS['actionable-view']).toBe(1);
-    expect(WORLD_SETTLE_WEIGHTS['view-missing']).toBe(3);
-    expect(WORLD_SETTLE_WEIGHTS.zones).toBe(8);
-    expect(WORLD_SETTLE_WEIGHTS['delve-interior']).toBe(4);
-    expect(WORLD_SETTLE_WEIGHTS['static-interior']).toBe(4);
-    expect(WORLD_SETTLE_WEIGHTS.horizon).toBe(2);
-    expect(WORLD_SETTLE_WEIGHTS['far-vista']).toBe(2);
+  it('pins the documented relative cost of every kind', () => {
+    expect(WORLD_SETTLE_WEIGHTS).toEqual({
+      'actionable-view': 1,
+      'view-missing': 3,
+      'live-view-gate': 1,
+      'reveal-keys': 2,
+      'visible-prewarm': 1,
+      'tail-piece': 1,
+      'compile-debt': 1,
+      'far-bake': 1,
+      'asset-demand': 2,
+      'character-stream': 2,
+      zones: 8,
+      horizon: 2,
+      'far-vista': 2,
+      'delve-interior': 4,
+      'static-interior': 4,
+    });
   });
 
   it('kinds are unique', () => {
