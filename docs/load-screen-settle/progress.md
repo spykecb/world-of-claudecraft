@@ -8,7 +8,7 @@
 | 2 | Instance + look-around bench, baseline | DONE | bench `30a7717722` `2e168a51f4` `c39d47b4f9`; baseline docs commit below | 6 paths x look-around, High + Low warm and High cold, 7 runs each, production bundle; `docs/perf/post-load/baseline.md` |
 | 2 QA | | PASS-WITH-FOLLOWUPS | `c11680813e` `b4441340ca` `cff533b777` | stall counted; visible-hitch comparison rule locked; walk fixed; 4 leave look cells await recapture |
 | 3 | Readiness signals | DONE (bench not run) | see git log (`feat(render)` x3 + `test(render)`) | read-only `worldSettle` verdict; the bench A/B is deferred to Phase 4, see the notes |
-| 3 QA | | NOT STARTED | | |
+| 3 QA | | PASS-WITH-FOLLOWUPS | see git log (`fix(render)` x2 + `test(render)`) | one false-unsettle source fixed (cosmetic tail pieces); test gaps closed; Phase 4 and 5 contracts recorded |
 | 4 | World-entry settle curtain | NOT STARTED | | |
 | 4 QA | | NOT STARTED | | |
 | 5 | Warm radius: streaming drain | NOT STARTED | | |
@@ -416,3 +416,69 @@ tests for the extracted readouts and the overlay line.
   to Phase 7 with the instance arrival curtain.
 - A zone the Drakelands kit lane holds counts as pending until prepared (Phase 5 open item).
 - The bench A/B, as above.
+
+### Phase 3 QA (2026-11-29): PASS-WITH-FOLLOWUPS
+Audits run on `a18557b34c..3fce110094`: a false-settle hunt by the main session, plus
+`render-performance-reviewer`, `test-coverage-auditor`, `frontend-seam-reviewer` and `qa-checklist`
+(two at a time, vitest at `--maxWorkers=2`). No browser capture ran (the bench A/B stays with
+Phase 4).
+
+**Verdict honesty.**
+- **No false "settled" found in the pipeline.** Verified by reading:
+  - every gate piece stays counted until it settles, through the running unit and the released
+    tails;
+  - `SerialGateLane.pending` counts the gate in flight;
+  - dungeon and delve builds await their gated attach, so the tracker counts cover the gate;
+  - a zone joins `preparedZones` only after its features, water and sky;
+  - the four view gate flags match the `ENTITY_GATE_STAND_INS` rows that hide a view. The weapon
+    swap gate has no flag, but the character it swaps on keeps drawing.
+- **One endless "unsettled" source, FIXED.** `linkedProgramTouchPriority` and `texturePrepPriority`
+  run every non-actionable gate's touch and upload pieces at TAIL_PIECE. A cosmetic BACKGROUND or
+  BOOT_RESUME gate's tail therefore landed in the `tail-piece` blocker, which the core header said
+  was ignored. New `GpuWorkRunOptions.settleLane` (counting only: scheduling and admission never
+  read it) lets both lanes count each piece in its gate's lane.
+- **The landing frame, documented as a Phase 4 contract (not a code change).** A poll taken before
+  one frame at a new origin can read settled. Reveal keys exist only once a cull consulted them, and
+  the candidate list and the horizon move in the frame.
+- **Inputs that can outlast readiness, now listed in the core header:** a view gate whose link
+  never settles (the gate timeout is diagnostic only), cold reveal keys, and the view flags read
+  with no radius.
+
+**Found and fixed** (commits below):
+- **Cosmetic tail pieces leaked into `tail-piece`:** fixed with `settleLane`, pinned in the queue
+  and both lane suites.
+- **The overlay's peak was never reset:** `probe.reset()` now resets the perf readout's verdict
+  too and drops its cache, so a small teleport after a big boot no longer reads near 100%.
+- **Test gaps (auditor: 3 BLOCKING, 4 SHOULD-FIX):**
+  - the 1 s stats cache expiry is now decisive;
+  - the origin is moved on each axis;
+  - `assetLoadCounts` is summed over all three queues by class (a mocked `LoadQueue`);
+  - every numeric input has a NaN and an Infinity case;
+  - the character stream drains on land, fail and demand;
+  - the renderer's source closures are pinned by source scan;
+  - all 15 weights are pinned to literals.
+- **Smaller:**
+  - the zone exactly at r, the views Map in the neutrality check, the `pendingByLane` doc, and
+    the shared stats copy described honestly;
+  - the probe is generic over the host's zone type, so the renderer's `zoneSettled` closure no
+    longer casts to `ZoneDef`;
+  - the state.md registry no longer quotes the ceiling number.
+- **`qa-checklist`: READY** (0 BLOCKING). A side effect it confirmed as intended: the spirit veil
+  prewarm's touch pieces (gate lane BOOT_DEBT) now count as `compile-debt`, not `tail-piece`.
+- **Validation:** `tsc` clean; 22 touched and dependent test files pass (583 tests); biome on the
+  changed files has no errors (one pre-existing warning on a line outside the diff).
+
+**Production cost, noted:** `perfStats().worldSettle` is read on every session by the forensics
+sample and the headroom poll. Each read walks once (cached 1 s), so it costs one walk every few
+seconds, never per frame.
+
+**Deferred:**
+- To Phase 4 (state.md OPEN): reset per load, poll from the second frame, copy the verdict.
+- To Phase 5 (state.md OPEN): grass, placed assets, water, decals and terrain chunks have no settle
+  input.
+- NITs left: `perf_frame_readouts.ts` could be a registered `*_core`; literal expectations in
+  `perf_stats_readouts`; the repointed wiring scans do not strip comments.
+- Still not run: the bench A/B (Phase 4's login A/B is the first comparison) and
+  `node scripts/gate_select.mjs` (stops at biome on files this program never touched).
+- `tests/asset_load_counts.test.ts` imports the whole character asset tree fresh and timed out at
+  20 s once under a loaded parallel run (6 s alone). Its two import-heavy tests now take 60 s.
