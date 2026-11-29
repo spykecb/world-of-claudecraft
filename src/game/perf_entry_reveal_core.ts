@@ -14,8 +14,14 @@ const ENTRY_WAIT_KEY_PREFIX = 'entry-wait';
 export interface EntryRevealWaitSummary {
   key: string;
   waitedMs: number;
+  /** The cap the settle wait was given. */
   boundMs: number | null;
   heldAtLift: number | null;
+  /** How the wait ended (`settled`, `cap`, `probe-error`; load_settle_core.ts
+   *  LoadSettleEnd), or null for an event that carries none. A wait that ends on
+   *  its cap lifted the curtain over a world still loading, which the waited
+   *  time alone cannot tell apart from a slow settle. */
+  end: string | null;
 }
 
 export interface EntryRevealSummary {
@@ -47,6 +53,7 @@ export function entryRevealSummary(
       waitedMs: Math.round(event.ageMs),
       boundMs: typeof event.units === 'number' ? Math.round(event.units) : null,
       heldAtLift: typeof event.totalRoots === 'number' ? event.totalRoots : null,
+      end: typeof event.detail === 'string' && event.detail.length > 0 ? event.detail : null,
     });
   }
   return {

@@ -67,7 +67,22 @@ describe('gpu preparation event ring', () => {
       readyRoots: 0,
       totalRoots: 0,
       units: 0,
+      detail: '',
     });
+  });
+
+  it('carries an event detail, and a reused slot never keeps a stale one', () => {
+    recordGpuPrepEvent({ kind: 'arrival', key: 'entry-wait', ageMs: 10_000, detail: 'cap' });
+    expect(gpuPrepEventsSnapshot().events[0].detail).toBe('cap');
+    for (let i = 1; i < GPU_PREP_EVENT_RING_SIZE; i++) {
+      recordGpuPrepEvent({ kind: 'gate-timeout', key: `key-${i}`, ageMs: i });
+    }
+    // The next write reuses the 'cap' event's slot: an event without a detail
+    // must not inherit it.
+    recordGpuPrepEvent({ kind: 'reveal-watchdog', key: 'wrapped', ageMs: 1 });
+    const events = gpuPrepEventsSnapshot().events;
+    expect(events.at(-1)).toMatchObject({ key: 'wrapped', detail: '' });
+    expect(events.some((event) => event.detail === 'cap')).toBe(false);
   });
 
   it('counts each kind separately and keeps the ring in arrival order', () => {
@@ -229,6 +244,7 @@ describe('gpu preparation reveal counters', () => {
       readyRoots: 0,
       totalRoots: 0,
       units: 812,
+      detail: '',
     });
     // Junk unit counts cannot poison a lifetime readout a capture trusts.
     recordGpuPrepEvent({ kind: 'submit-stop', key: 'no-useful-link', ageMs: 12, units: -3 });

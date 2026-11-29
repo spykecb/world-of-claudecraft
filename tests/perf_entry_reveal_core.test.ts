@@ -18,6 +18,7 @@ const event = (partial: Partial<GpuPrepEvent>): GpuPrepEvent => ({
   readyRoots: 0,
   totalRoots: 0,
   units: 0,
+  detail: '',
   ...partial,
 });
 
@@ -33,9 +34,17 @@ describe('entryRevealSummary', () => {
         reveal,
         events: [
           event({ key: 'cover', ageMs: 0, units: 17, totalRoots: 3 }),
-          event({ key: 'entry-wait:establishing-shot', ageMs: 3712.6, units: 6000, totalRoots: 4 }),
+          event({
+            key: 'entry-wait:establishing-shot',
+            ageMs: 3712.6,
+            units: 6000,
+            totalRoots: 4,
+            detail: 'settled',
+          }),
           event({ kind: 'reveal-watchdog', key: 'eastbrook-town-static', ageMs: 10000 }),
           event({ key: 'entry-wait', ageMs: 0.4, units: 3000, totalRoots: 0 }),
+          event({ key: 'entry-wait:teleport', ageMs: 10000, units: 10000, detail: 'cap' }),
+          event({ key: 'entry-wait', ageMs: 16, units: 10000, detail: 'probe-error' }),
         ],
       },
     });
@@ -45,8 +54,17 @@ describe('entryRevealSummary', () => {
       rootsAtWatchdog: 31,
       imminentHolds: 36,
       waits: [
-        { key: 'entry-wait:establishing-shot', waitedMs: 3713, boundMs: 6000, heldAtLift: 4 },
-        { key: 'entry-wait', waitedMs: 0, boundMs: 3000, heldAtLift: 0 },
+        {
+          key: 'entry-wait:establishing-shot',
+          waitedMs: 3713,
+          boundMs: 6000,
+          heldAtLift: 4,
+          end: 'settled',
+        },
+        // An event that carries no end reason reads null, never a guess.
+        { key: 'entry-wait', waitedMs: 0, boundMs: 3000, heldAtLift: 0, end: null },
+        { key: 'entry-wait:teleport', waitedMs: 10000, boundMs: 10000, heldAtLift: 0, end: 'cap' },
+        { key: 'entry-wait', waitedMs: 16, boundMs: 10000, heldAtLift: 0, end: 'probe-error' },
       ],
     });
   });

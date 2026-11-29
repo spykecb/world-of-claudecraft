@@ -313,6 +313,8 @@ describe('waitForWorldSettle (the wiring)', () => {
     expect(outcome.end).toBe('probe-error');
     expect(outcome.waitedMs).toBe(16);
     expect(r.settleCalls).toEqual([true, false]);
+    const events = gpuPrepEventsSnapshot().events.filter((e) => e.kind === 'arrival');
+    expect(events.at(-1)).toMatchObject({ key: ENTRY_WAIT_EVENT_KEY, detail: 'probe-error' });
     expect(warn).toHaveBeenCalledWith(
       'World settle probe failed; lifting the curtain',
       expect.any(Error),
@@ -379,6 +381,9 @@ describe('waitForWorldSettle (the wiring)', () => {
       key: 'entry-wait:teleport',
       ageMs: WORLD_SETTLE_CAP_MS,
       units: WORLD_SETTLE_CAP_MS,
+      // The end reason rides the event, so the beacon reads a capped curtain
+      // apart from a settled one (perf_entry_reveal_core.ts `end`).
+      detail: 'cap',
     });
   });
 
@@ -398,6 +403,7 @@ describe('waitForWorldSettle (the wiring)', () => {
     expect(outcome.end).toBe('settled');
     const events = gpuPrepEventsSnapshot().events.filter((e) => e.kind === 'arrival');
     expect(events.at(-1)?.key).toBe(ENTRY_WAIT_ESTABLISHING_EVENT_KEY);
+    expect(events.at(-1)?.detail).toBe('settled');
   });
 
   it('keeps a bounded record of the outcomes for the bench (window.__wocLoadSettle)', async () => {

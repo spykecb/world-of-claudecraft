@@ -39,7 +39,8 @@ export interface ArrivalRevealGate {
 /** The `arrival` event keys the settle wait's outcome rides under
  *  (gpu_prep_events, recorded by src/game/load_settle.ts): `ageMs` is the time
  *  actually waited, `units` the cap it was given, `totalRoots` the imminent keys
- *  still held when the curtain lifted. A blocking teleport rides
+ *  still held when the curtain lifted, `detail` how the wait ended (`settled`,
+ *  `cap` or `probe-error`). A blocking teleport rides
  *  `entry-wait:teleport`. The perf beacon summarizes them beside the reveal
  *  counters (src/game/perf_entry_reveal_core.ts), so the fleet can read how long
  *  the curtain really holds. */

@@ -93,6 +93,10 @@ export interface GpuPrepEvent {
    *  still missing at the landing frame (the candidate scan's length). 0 for
    *  the other kinds. */
   units: number;
+  /** For an entry-wait `arrival` (src/game/load_settle.ts): how the settle
+   *  wait ended, `settled`, `cap` or `probe-error`, so a capped curtain reads
+   *  apart from a settled one. Empty for every other event. */
+  detail: string;
 }
 
 export interface GpuPrepEventInput {
@@ -102,6 +106,7 @@ export interface GpuPrepEventInput {
   readyRoots?: number;
   totalRoots?: number;
   units?: number;
+  detail?: string;
 }
 
 /**
@@ -298,6 +303,7 @@ export function recordGpuPrepEvent(event: GpuPrepEventInput): void {
   const readyRoots = countOf(event.readyRoots);
   const totalRoots = countOf(event.totalRoots);
   const units = countOf(event.units);
+  const detail = typeof event.detail === 'string' ? event.detail : '';
   if (ring.length < GPU_PREP_EVENT_RING_SIZE) {
     ring.push({
       kind: event.kind,
@@ -307,6 +313,7 @@ export function recordGpuPrepEvent(event: GpuPrepEventInput): void {
       readyRoots,
       totalRoots,
       units,
+      detail,
     });
   } else {
     const slot = ring[writeIndex];
@@ -317,6 +324,7 @@ export function recordGpuPrepEvent(event: GpuPrepEventInput): void {
     slot.readyRoots = readyRoots;
     slot.totalRoots = totalRoots;
     slot.units = units;
+    slot.detail = detail;
   }
   writeIndex = (writeIndex + 1) % GPU_PREP_EVENT_RING_SIZE;
   counts[event.kind] += 1;

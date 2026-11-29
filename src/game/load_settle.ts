@@ -184,6 +184,7 @@ export function waitForWorldSettle(
           ageMs: outcome.waitedMs,
           units: capMs,
           totalRoots: arrivalHeldImminentKeys(),
+          detail: end,
         });
         // Dev channel, English on purpose (like [load-profile]).
         log(
