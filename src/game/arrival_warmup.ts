@@ -195,6 +195,13 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
  * arms the flag for as long as this cover is up: every reveal consult is then
  * imminent (arrival_cover.ts arrivalEstablishingShotActive), so the wait covers
  * what that wide opening view sees, not only what the chase camera would.
+ *
+ * The returned promise settles once the curtain is OVER: `afterRevealMs` (the
+ * fade, after which main.ts re-enables input) past the reveal, however the
+ * wait ended. main.ts holds it as its in-flight warmup, so a teleport-sized
+ * reposition landing while the login curtain is up waits for it instead of
+ * starting a second, overlapping curtain chain (which captured the input flag
+ * while it was still off and restored it off for good). It never rejects.
  */
 export function settleWorldEntryCover(deps: {
   /** The curtain lifts on the first-spawn cinematic's wide opening view. */
@@ -202,8 +209,12 @@ export function settleWorldEntryCover(deps: {
   startUnderCover: () => void;
   waitForSettle: WorldSettleWait;
   revealWorld: () => void;
+  /** How long after the reveal the curtain still owns the screen (its fade). */
+  afterRevealMs?: number;
   setCover?: (active: boolean) => void;
-}): void {
+  /** Injected by tests; defaults to `setTimeout`. */
+  schedule?: (callback: () => void, ms: number) => void;
+}): Promise<void> {
   const setCover = deps.setCover ?? setCoverDefault;
   const establishingShot = deps.establishingShot === true;
   setCover(true);
@@ -229,5 +240,15 @@ export function settleWorldEntryCover(deps: {
   } catch (err) {
     waited = Promise.reject(err);
   }
-  waited.then(reveal, reveal).catch((err) => console.error('World reveal failed', err));
+  const schedule =
+    deps.schedule ??
+    ((callback: () => void, ms: number): void => {
+      setTimeout(callback, ms);
+    });
+  const afterRevealMs =
+    typeof deps.afterRevealMs === 'number' && deps.afterRevealMs > 0 ? deps.afterRevealMs : 0;
+  return waited
+    .then(reveal, reveal)
+    .catch((err) => console.error('World reveal failed', err))
+    .then(() => new Promise<void>((done) => schedule(done, afterRevealMs)));
 }

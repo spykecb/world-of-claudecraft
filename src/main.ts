@@ -3640,7 +3640,6 @@ async function startGame(
   let raceMovementWasLocked = world.mountRaceView()?.phase === 'countdown';
   let gameInputReady = false;
   let zoneWarmup: Promise<void> | null = null;
-  // Login and blocking teleports hold the curtain until the world settles (load_settle.ts).
   const waitForSettle = createWorldSettleWait({
     renderer: () => renderer,
     online: online !== null,
@@ -5003,14 +5002,12 @@ async function startGame(
           }
         }, loadingCurtainFadeDelayMs());
       };
-      settleWorldEntryCover({
-        // The intro opens on a wide establishing shot of the village: hold the
-        // curtain, bounded, until what that shot sees has linked.
+      // The login curtain is the in-flight warmup until its fade ends, so a teleport
+      // landing meanwhile waits for it instead of racing it (maybeWarmCurrentZone).
+      zoneWarmup = settleWorldEntryCover({
+        // The intro opens on the village's wide establishing shot (arrival_cover.ts).
         establishingShot: intro !== null,
-        // What used to start at first paint or after the reveal starts behind the
-        // curtain, so the settle wait drains it there: the prewarm resume gate (the
-        // post-paint compiles and scenery reveals), the character stream with the
-        // crowd prefetch, and the far vista the settle verdict waits on.
+        // Resume gate, character stream, far vista: drained behind the curtain.
         startUnderCover: () => {
           initialPrewarmResumeStartGate.release();
           kickCharacterPreloadStream({
@@ -5036,6 +5033,9 @@ async function startGame(
         },
         waitForSettle,
         revealWorld,
+        afterRevealMs: loadingCurtainFadeDelayMs(),
+      }).finally(() => {
+        zoneWarmup = null;
       });
     }),
   );

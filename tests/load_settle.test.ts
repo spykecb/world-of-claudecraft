@@ -117,8 +117,8 @@ describe('stepLoadSettle (the decision core)', () => {
     expect(loadSettleBandPercent(92, 100, 1)).toBe(100);
     expect(loadSettleBandPercent(92, 100, 7)).toBe(100);
     expect(loadSettleBandPercent(92, 100, Number.NaN)).toBe(92);
-    // The prewarm before the wait owns the band's start: login 88 to 92,
-    // a blocking teleport 94 to 96.
+    // The prewarm before the wait owns the band's start: login 88 to 92; a
+    // blocking teleport's bar sits at 96 through its prewarm.
     expect(LOGIN_SETTLE_BAND).toEqual({ from: 92, to: 100 });
     expect(TELEPORT_SETTLE_BAND).toEqual({ from: 96, to: 100 });
   });
@@ -227,6 +227,25 @@ describe('waitForWorldSettle (the wiring)', () => {
     // The teleport band: 96 to 100.
     expect(Math.min(...r.percents)).toBeGreaterThanOrEqual(TELEPORT_SETTLE_BAND.from);
     expect(r.percents.at(-1)).toBe(TELEPORT_SETTLE_BAND.to);
+  });
+
+  it('repaints the bar only when its rounded percent moves', async () => {
+    const r = waitRig();
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });
+    // A world whose remaining work never changes: the bar holds, so every
+    // poll after the first writes nothing.
+    r.frame(50, 16);
+    expect(r.percents).toEqual([LOGIN_SETTLE_BAND.from]);
+    r.verdict.weightedRemaining = 5;
+    r.frame();
+    expect(r.percents.at(-1)).toBe(loadSettleBandPercent(92, 100, 0.5));
+    r.verdict.settled = true;
+    r.verdict.weightedRemaining = 0;
+    r.verdict.blockers = [];
+    r.frame();
+    await wait;
+    expect(r.percents.at(-1)).toBe(100);
+    expect(new Set(r.percents.map(Math.round)).size).toBe(r.percents.length);
   });
 
   it('gives a constrained device the longer cap (static profile, never the governor)', async () => {

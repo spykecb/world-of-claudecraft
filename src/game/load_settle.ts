@@ -7,7 +7,8 @@
 // The WoW model, online and offline alike: a WoW loading screen holds until the
 // client has the world it lands in, while the character is already live on the
 // server. Here the same: the server is never told, nothing about the character
-// changes, input stays suspended until the reveal (main.ts gameInputReady), and
+// changes, movement stays suspended until the reveal (main.ts gameInputReady;
+// ability keys are not blocked by the curtain, as before it), and
 // the cap bounds how long a live character can sit behind the screen. The one
 // documented difference online is that the world may change around the player
 // during the wait (entities arrive with the snapshots), which is exactly what
@@ -125,8 +126,19 @@ export function waitForWorldSettle(
   const establishingShot = arrivalEstablishingShotActive();
   const run = createLoadSettleRun(now(), capMs);
   const reading: LoadSettleReading = { settled: false, weightedRemaining: 0 };
-  let blockersAtLift = '';
+  // The last poll's blockers, described only at the lift (the verdict is reused
+  // scratch, so the description is built before any later poll could reuse it).
+  let blocked: readonly { kind: string; remaining: number }[] = [];
   let warned = false;
+  // The bar repaints only when its rounded percent moves: the loading screen
+  // writes the DOM on every call, and the wait polls once per frame.
+  let paintedPercent = Number.NaN;
+  const paint = (percent: number): void => {
+    const rounded = Math.round(percent);
+    if (rounded === paintedPercent) return;
+    paintedPercent = rounded;
+    deps.setPercent(percent);
+  };
   setSettle(true);
   return new Promise<LoadSettleOutcome>((resolve) => {
     const done = (end: LoadSettleEnd): void => {
@@ -137,10 +149,10 @@ export function waitForWorldSettle(
         waitedMs: waitedMs(run.endedAtMs - run.startedAtMs),
         capMs,
         polls: run.polls,
-        blockersAtLift: end === 'settled' ? '' : blockersAtLift,
+        blockersAtLift: end === 'settled' ? '' : describeBlockers(blocked),
       };
       try {
-        deps.setPercent(band.to);
+        paint(band.to);
         recordGpuPrepEvent({
           kind: 'arrival',
           key: loadSettleEventKey(deps.arrival, establishingShot),
@@ -168,7 +180,7 @@ export function waitForWorldSettle(
         // The verdict is the probe's reused scratch: copy before the next poll.
         reading.settled = verdict.settled;
         reading.weightedRemaining = verdict.weightedRemaining;
-        blockersAtLift = describeBlockers(verdict.blockers);
+        blocked = verdict.blockers;
       } catch (err) {
         ok = false;
         if (!warned) {
@@ -182,7 +194,7 @@ export function waitForWorldSettle(
         return;
       }
       try {
-        deps.setPercent(loadSettleBandPercent(band.from, band.to, run.progress));
+        paint(loadSettleBandPercent(band.from, band.to, run.progress));
       } catch (err) {
         console.warn('Load settle progress failed', err);
       }

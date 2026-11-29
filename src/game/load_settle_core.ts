@@ -114,6 +114,6 @@ export function loadSettleBandPercent(from: number, to: number, progress: number
 
 /** The loading-bar band the settle wait fills, by arrival. The prewarm before
  *  it owns the band's start: at login 88 to 92 (the bar used to jump from 90 to
- *  100 there), on a blocking teleport 94 to 96. */
+ *  100 there); a blocking teleport's bar sits at 96 through its prewarm. */
 export const LOGIN_SETTLE_BAND = { from: 92, to: 100 } as const;
 export const TELEPORT_SETTLE_BAND = { from: 96, to: 100 } as const;

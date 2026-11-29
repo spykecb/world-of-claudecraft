@@ -392,22 +392,29 @@ describe('post-entry mob-body streaming', () => {
 
   it('starts the stream at first paint, not inside the entry gate', () => {
     const firstPaintAt = mainSource.indexOf("checkpoint('first-paint')");
+    const startUnderCoverAt = mainSource.indexOf('startUnderCover: () => {', firstPaintAt);
     const kickAt = mainSource.indexOf('kickCharacterPreloadStream({', firstPaintAt);
     const streamAt = mainSource.indexOf(
       'startCharacterPreloads: startStreamedCharacterPreloads,',
       kickAt,
     );
-    // The review fix: the kick rides the first-paint frame itself, AHEAD of
-    // the GPU settle cover and the curtain fade. The old post-fade placement
+    // The kick rides the first-paint frame itself: the old post-fade placement
     // widened the iOS creature pop-in window by settle plus fade, and the
     // allocation spike the stream was deferred past has cleared by first paint.
-    const settleCoverAt = mainSource.indexOf("loadPhaseStart('settle-cover')", firstPaintAt);
+    // Since the settle curtain (load-screen settle Phase 4) it starts under the
+    // entry cover, in the cover's `startUnderCover`, and so AHEAD of the settle
+    // wait, which drains the stream behind the curtain instead of after it.
+    const waitAt = mainSource.indexOf('waitForSettle,', startUnderCoverAt);
     const assetsAwaitAt = mainSource.indexOf('await assetsReady(');
     expect(firstPaintAt).toBeGreaterThan(-1);
-    expect(kickAt).toBeGreaterThan(firstPaintAt);
+    expect(startUnderCoverAt).toBeGreaterThan(firstPaintAt);
+    expect(kickAt).toBeGreaterThan(startUnderCoverAt);
     expect(streamAt).toBeGreaterThan(kickAt);
-    expect(settleCoverAt).toBeGreaterThan(streamAt);
+    expect(waitAt).toBeGreaterThan(streamAt);
     expect(streamAt).toBeGreaterThan(assetsAwaitAt);
+    // Still inside the first-paint frame: no extra rAF sits between, and the
+    // cover calls `startUnderCover` synchronously (tests/arrival_warmup.test.ts).
+    expect(mainSource.slice(firstPaintAt, kickAt)).not.toContain('requestAnimationFrame(');
   });
 
   it('extracts props and foliage as they land on every iOS WebKit host', () => {

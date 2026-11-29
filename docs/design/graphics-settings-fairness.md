@@ -719,13 +719,39 @@ links off the main thread, through the same `worldDrawHeld` seam the blocking ar
 Why it is fair: it is not a tier knob and never reads the FPS governor; a browser context
 restore triggers it, identically on every preset and online or offline. The canvas was
 already blank for the whole loss before it. The hold ends when the visible set is linked
-or at `CONTEXT_RESTORE_HOLD_MAX_MS` (3 s, the offline arrival bound), and that bound is
+or at `CONTEXT_RESTORE_HOLD_MAX_MS` (3 s, sized as the old offline arrival bound), and that bound is
 read at every query (`src/render/context_restore_hold.ts`), so a release that never ran
 cannot extend it. During the hold the sim, the network, input and the whole HUD stay live:
 unit, party and target frames, cast bars, auras, and the nameplates, which the renderer
 still updates with the world draw skipped. The alternative it replaces froze all of those.
 Pinned by `tests/context_restore.test.ts` (the bound, the release on a second loss) and
 `tests/presentation_gate.test.ts` (the hold as a second owner the arrival cannot release).
+
+### The settle curtain holds a loading screen until the world is ready (2026-11-29)
+
+Login and blocking same-map teleports keep their loading screen up until the world around the
+player has settled (`src/game/load_settle.ts` over the renderer's world-settle verdict), or a
+cap passes (`src/game/ui_effects_profile.ts` `WORLD_SETTLE_CAP_MS`, and
+`WORLD_SETTLE_CAP_CONSTRAINED_MS` on a constrained or tight-memory device). Before, an online
+character never waited for cosmetic readiness; the maintainer chose the WoW model instead (a
+loading screen holds until the client has the world it lands in, while the character is live on
+the server, with no server change), with the two caps as locked program decisions
+(`docs/load-screen-settle/state.md`, decisions 1 and 2).
+
+Why it is fair: the curtain delays the reveal and never hides actionable information AFTER it.
+What the player sees once it lifts is the same on every preset, and it is better prepared. The
+cap reads the STATIC device memory profile only (`GFX.constrainedMemory`, `GFX.tightMemory`),
+never the FPS governor, and the curtain lifts the moment the verdict settles, so the cap is a
+backstop, not a fixed delay. Online and offline take the same policy.
+
+The cost, stated so it is weighed, not hidden: while the screen is up the character is live and
+the player cannot see the world. Movement is suspended (ability keys are not blocked by the
+curtain, as before), so a teleport into a hostile spot can take hits the player cannot answer,
+for up to the cap, and a constrained device's cap is the longer one. The instance transfers get
+a server-side transfer-pending state for exactly this reason (program Phases 8 and 9); login and
+same-map teleports do not, by the same locked decision. Pinned by `tests/load_settle.test.ts`
+(the same policy online and offline, the cap per profile) and `tests/ui_effects_profile.test.ts`
+(the cap reads no online input and no governor reading).
 
 ## Enforcing guards
 

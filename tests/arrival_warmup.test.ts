@@ -426,6 +426,70 @@ describe('settleWorldEntryCover', () => {
     expect(report).toHaveBeenCalledWith('World reveal failed', expect.any(Error));
   });
 
+  it('settles only once the curtain is over: the reveal, then its fade', async () => {
+    // main.ts holds this promise as its in-flight warmup, so a teleport landing
+    // during the login curtain waits for it instead of racing it with a second
+    // chain that would capture the input flag while it is still off.
+    const calls: string[] = [];
+    let releaseWait = (): void => {};
+    let fadeDone = (): void => {};
+    const fades: number[] = [];
+    let over = false;
+    const curtain = settleWorldEntryCover({
+      startUnderCover: () => undefined,
+      waitForSettle: () =>
+        new Promise<void>((resolve) => {
+          releaseWait = resolve;
+        }),
+      revealWorld: () => calls.push('revealWorld'),
+      setCover: (active) => calls.push(active ? 'cover:on' : 'cover:off'),
+      afterRevealMs: 350,
+      schedule: (callback, ms) => {
+        fades.push(ms);
+        fadeDone = callback;
+      },
+    });
+    void curtain.then(() => {
+      over = true;
+    });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(over).toBe(false);
+    releaseWait();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(calls).toEqual(['cover:on', 'revealWorld', 'cover:off']);
+    // Revealed, but the fade still owns the screen.
+    expect(over).toBe(false);
+    expect(fades).toEqual([350]);
+    fadeDone();
+    await curtain;
+    expect(over).toBe(true);
+  });
+
+  it('settles even when the reveal throws, so the warmup slot is never wedged', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await settleWorldEntryCover({
+      startUnderCover: () => undefined,
+      waitForSettle: async () => undefined,
+      revealWorld: () => {
+        throw new Error('reveal failed');
+      },
+      setCover: () => undefined,
+      schedule: (callback) => callback(),
+    });
+    expect(arrivalCoverActive()).toBe(false);
+  });
+
+  it('main.ts holds the login curtain as its in-flight warmup until it is over', () => {
+    const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8').replace(
+      /^\s*\/\/.*$/gm,
+      '',
+    );
+    expect(src).toContain('zoneWarmup = settleWorldEntryCover({');
+    expect(src).toContain('afterRevealMs: loadingCurtainFadeDelayMs(),');
+    // The teleport trigger defers to any warmup in flight.
+    expect(src).toContain('if (zoneWarmup) return;');
+  });
+
   it('reveals when the wait throws synchronously', async () => {
     const calls: string[] = [];
     settleWorldEntryCover({
