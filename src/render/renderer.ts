@@ -921,11 +921,7 @@ import {
   liveViewCandidate,
   viewCandidateScanDue,
 } from './view_candidate_scan_core';
-import {
-  runtimeViewCreateBudget,
-  type ViewCreateBudgetInput,
-  type ViewCreateBudgetState,
-} from './view_create_budget_core';
+import { createLiveViewCreateBudget } from './view_create_budget';
 import { ViewCreateRetryGate } from './view_create_retry';
 import { createViewVfxPoseFill } from './view_vfx_pose';
 import { measureCanvasViewport } from './viewport_measure';
@@ -1546,15 +1542,7 @@ export class Renderer {
   private adaptiveCooldown = 0;
   // biome-ignore lint/correctness/noUnusedPrivateClassMembers: write-only render-budget restore state (pre-existing); read path not yet wired.
   private stableFrameTime = 0;
-  private readonly viewCreateBudgetState: ViewCreateBudgetState = { backoffSeconds: 0 };
-  private readonly viewCreateBudgetInput: ViewCreateBudgetInput = {
-    lowGfx: false,
-    constrainedMemory: false,
-    entryElapsedMs: 0,
-    dt: 0,
-    frameMsEma: 0,
-    dropFrameMs: 0,
-  };
+  private readonly viewCreateBudget = createLiveViewCreateBudget();
   private runtimeEntryElapsedMs = 0;
   private entityViewCreateRangeSq = ENTITY_VIEW_CREATE_RANGE_SQ;
   private entityViewDestroyRangeSq = ENTITY_VIEW_DESTROY_RANGE_SQ;
@@ -3670,8 +3658,10 @@ export class Renderer {
   }
 
   /** Is the world within `radius` yards ready? Read-only; the verdict is the probe's reused
-   *  scratch (world_settle_probe.ts), valid until the next call. */
-  worldSettleSnapshot(radius: number): WorldSettleVerdict {
+   *  scratch (world_settle_probe.ts), valid until the next call. `reset` starts a new run
+   *  first (a new load or teleport: the progress peak and the perf readout restart). */
+  worldSettleSnapshot(radius: number, reset = false): WorldSettleVerdict {
+    if (reset) this.worldSettleProbe().reset();
     return this.worldSettleProbe().snapshot(radius);
   }
 
@@ -4741,15 +4731,7 @@ export class Renderer {
   }
 
   private runtimeViewCreateBudget(dt: number): number {
-    const input = this.viewCreateBudgetInput;
-    input.lowGfx = this.lowGfx;
-    input.constrainedMemory = GFX.constrainedMemory;
-    input.entryElapsedMs = this.runtimeEntryElapsedMs;
-    input.dt = dt;
-    input.frameLoadMs = frameLoadMs(dt * 1000);
-    input.frameMsEma = this.frameMsEma;
-    input.dropFrameMs = GFX.budget.dropFrameMs;
-    return runtimeViewCreateBudget(input, this.viewCreateBudgetState);
+    return this.viewCreateBudget.next(this.lowGfx, this.runtimeEntryElapsedMs, dt, this.frameMsEma);
   }
 
   // The walk runs when view_candidate_scan_core says so unless forced.

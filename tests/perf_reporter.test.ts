@@ -502,6 +502,8 @@ function snapshot(): PerfSnapshot {
             'unknown-cap': 0,
             pressure: 0,
             'cover-not-arrival': 0,
+            'settle-cover': 0,
+            'cover-ceiling': 0,
           },
         },
         events: {

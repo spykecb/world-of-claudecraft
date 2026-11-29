@@ -5,9 +5,12 @@ import {
   createGpuPrepBudget,
   DEFAULT_GPU_PREP_BUDGET_CONFIG,
   type GpuPrepBudgetConfig,
+  gpuPrepArrivalDrained,
   gpuPrepClassForPriority,
   gpuPrepCoverAdmits,
   gpuPrepKindOfLabel,
+  gpuPrepSettleCoverAdmits,
+  SETTLE_COVER_FRAME_CEILING_MS,
 } from '../src/render/gpu_prep_budget_core';
 import { LINKED_PROGRAM_TOUCH_LABEL } from '../src/render/linked_program_touch_lane';
 import {
@@ -481,6 +484,24 @@ describe('gpu prep snapshot', () => {
       cover: true,
       priority: GPU_WORK_PRIORITY.TAIL_PIECE,
     });
+    const settle = { cover: true, settle: true, arrivalDrained: true } as const;
+    budget.admit({
+      kind: 'cheap:1',
+      cls: 'approaching',
+      deferredFrames: 0,
+      priority: GPU_WORK_PRIORITY.BOOT_DEBT,
+      ...settle,
+    });
+    budget.spend(SETTLE_COVER_FRAME_CEILING_MS);
+    budget.admit({
+      kind: 'cheap:1',
+      cls: 'approaching',
+      deferredFrames: 0,
+      priority: GPU_WORK_PRIORITY.BOOT_DEBT,
+      ...settle,
+    });
+    // A fresh frame (same 20 ms) clears the ceiling spend for the readout below.
+    budget.noteFrame(20);
     budget.setLegacy(true);
     budget.admit({ kind: 'cheap:1', cls: 'cosmetic', deferredFrames: 0 });
     budget.spend(0.5);
@@ -494,10 +515,12 @@ describe('gpu prep snapshot', () => {
       legacy: 1,
       'first-sample': 1,
       cover: 1,
+      'settle-cover': 1,
       'no-headroom': 0,
       'unknown-cap': 1,
       pressure: 1,
       'cover-not-arrival': 1,
+      'cover-ceiling': 1,
     });
     expect(snapshot.kinds).toEqual([
       { kind: 'dear', emaMs: 12, samples: 1 },
@@ -739,5 +762,156 @@ describe('gpu prep budget: the context restore hold paces the cover', () => {
         cover: true,
       }),
     ).toMatchObject({ admit: true, reason: 'cover' });
+  });
+});
+
+describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', () => {
+  const P = GPU_WORK_PRIORITY;
+  const DEBT_LANES = [P.BOOT_DEBT, P.BOOT_RESUME];
+  const ARRIVAL_LANES = [P.TAIL_PIECE, P.VISIBLE_PREWARM, P.LIVE_VIEW, P.ACTIONABLE_VIEW];
+
+  it('refuses the debt lanes while the arrival keys are still pending', () => {
+    // The reason the plain cover refuses debt at all: admitted freely, the
+    // boot-debt resume lane drained ahead of every imminent reveal key and
+    // not one of them ran (0 of 1 ready per band key, 0 of 12 on the town).
+    for (const priority of DEBT_LANES) {
+      expect(gpuPrepSettleCoverAdmits(priority, false)).toBe(false);
+      const budget = budgetAt(16);
+      expect(
+        budget.admit({
+          kind: 'debt:1',
+          cls: 'approaching',
+          deferredFrames: 0,
+          priority,
+          cover: true,
+          settle: true,
+          arrivalDrained: false,
+        }),
+      ).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
+    }
+  });
+
+  it('admits the debt lanes once the arrival has drained', () => {
+    for (const priority of DEBT_LANES) {
+      expect(gpuPrepSettleCoverAdmits(priority, true)).toBe(true);
+      const budget = budgetAt(16);
+      expect(
+        budget.admit({
+          kind: 'debt:1',
+          cls: 'approaching',
+          deferredFrames: 0,
+          priority,
+          cover: true,
+          settle: true,
+          arrivalDrained: true,
+        }),
+      ).toMatchObject({ admit: true, reason: 'settle-cover' });
+    }
+    // The plain cover (no settle) keeps refusing it: only a settle curtain
+    // brings the arm.
+    expect(
+      budgetAt(16).admit({
+        kind: 'debt:1',
+        cls: 'approaching',
+        deferredFrames: 0,
+        priority: P.BOOT_DEBT,
+        cover: true,
+        arrivalDrained: true,
+      }),
+    ).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
+  });
+
+  it('always admits the arrival lanes, drained or not', () => {
+    for (const priority of ARRIVAL_LANES) {
+      expect(gpuPrepSettleCoverAdmits(priority, false)).toBe(true);
+      expect(gpuPrepSettleCoverAdmits(priority, true)).toBe(true);
+    }
+  });
+
+  it('keeps BACKGROUND refused even after the arrival drains', () => {
+    // Cosmetic and endless: a curtain that ran it would only lengthen itself.
+    expect(gpuPrepSettleCoverAdmits(P.BACKGROUND, true)).toBe(false);
+    expect(gpuPrepSettleCoverAdmits(P.BACKGROUND, false)).toBe(false);
+    expect(gpuPrepSettleCoverAdmits(undefined, false)).toBe(true);
+  });
+
+  it('paces by the cover ceiling, not the live frame budget', () => {
+    // A 40 ms frame leaves the live budget only its floor; the settle cover
+    // ignores that and spends up to its ceiling.
+    const budget = budgetAt(40);
+    budget.record('link:0', 20);
+    const ask = () =>
+      budget.admit({
+        kind: 'link:1',
+        cls: 'approaching',
+        deferredFrames: 0,
+        priority: P.VISIBLE_PREWARM,
+        cover: true,
+        settle: true,
+      });
+    let admitted = 0;
+    while (ask().admit) {
+      admitted++;
+      budget.spend(20);
+      if (admitted > 10) break;
+    }
+    // 20 ms pieces under a 70 ms ceiling: three fit, the fourth would cross it.
+    expect(admitted).toBe(Math.floor(SETTLE_COVER_FRAME_CEILING_MS / 20));
+    expect(ask()).toMatchObject({ admit: false, reason: 'cover-ceiling' });
+    // A new frame re-opens the ceiling.
+    budget.noteFrame(40);
+    expect(ask()).toMatchObject({ admit: true, reason: 'settle-cover' });
+  });
+
+  it('lets the first unit of every frame through, however dear, so the drain never stops', () => {
+    const budget = budgetAt(16);
+    budget.record('huge:0', SETTLE_COVER_FRAME_CEILING_MS * 3);
+    const ask = () =>
+      budget.admit({
+        kind: 'huge:1',
+        cls: 'approaching',
+        deferredFrames: 0,
+        priority: P.BOOT_DEBT,
+        cover: true,
+        settle: true,
+        arrivalDrained: true,
+      });
+    expect(ask()).toMatchObject({ admit: true, reason: 'settle-cover' });
+    budget.spend(SETTLE_COVER_FRAME_CEILING_MS * 3);
+    expect(ask()).toMatchObject({ admit: false, reason: 'cover-ceiling' });
+  });
+
+  it('never paces the actionable floor', () => {
+    const budget = budgetAt(16);
+    budget.spend(SETTLE_COVER_FRAME_CEILING_MS * 2);
+    expect(
+      budget.admit({
+        kind: 'target:1',
+        cls: 'actionable',
+        deferredFrames: 0,
+        priority: P.ACTIONABLE_VIEW,
+        cover: true,
+        settle: true,
+      }),
+    ).toMatchObject({ admit: true, reason: 'actionable-floor' });
+  });
+
+  it('keeps the curtain painting: the ceiling leaves room for a 10 fps curtain', () => {
+    // 100 ms is 10 fps; the frame's own work rides on top of the ceiling.
+    expect(SETTLE_COVER_FRAME_CEILING_MS).toBe(70);
+    expect(SETTLE_COVER_FRAME_CEILING_MS).toBeLessThan(100);
+  });
+
+  it('reads the arrival as drained only when every lane and every imminent key is clear', () => {
+    const clear = { actionableView: 0, liveView: 0, visiblePrewarm: 0 };
+    expect(gpuPrepArrivalDrained(clear, 0)).toBe(true);
+    expect(gpuPrepArrivalDrained(clear, 1)).toBe(false);
+    expect(gpuPrepArrivalDrained({ ...clear, actionableView: 1 }, 0)).toBe(false);
+    expect(gpuPrepArrivalDrained({ ...clear, liveView: 1 }, 0)).toBe(false);
+    expect(gpuPrepArrivalDrained({ ...clear, visiblePrewarm: 1 }, 0)).toBe(false);
+    // A bad reading keeps the debt waiting rather than letting it in early.
+    expect(gpuPrepArrivalDrained({ ...clear, liveView: Number.NaN }, 0)).toBe(false);
+    expect(gpuPrepArrivalDrained({ ...clear, liveView: -1 }, 0)).toBe(false);
+    expect(gpuPrepArrivalDrained(clear, Number.NaN)).toBe(false);
   });
 });

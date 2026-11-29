@@ -20,6 +20,12 @@ export interface ViewCreateBudgetInput {
   frameMsEma: number;
   /** The tier's drop-frame threshold (GFX.budget.dropFrameMs). */
   dropFrameMs: number;
+  /** A SETTLE curtain covers the world (arrival_cover.ts arrivalSettleActive):
+   *  there is no player to stutter for, so the hitch backoff and the slow-frame
+   *  halving do not apply, and the curtain builds the views it is waiting on at
+   *  the tier's full rate. The constrained-memory entry ramp still applies: it
+   *  guards the process's memory ceiling, not the frame. */
+  covered?: boolean;
 }
 
 /** Caller-owned so the per-frame call allocates nothing. */
@@ -30,7 +36,9 @@ export interface ViewCreateBudgetState {
 /** How many optional entity views this frame may create: the tier's base
  *  count, throttled by the constrained-memory entry ramp, halved on a slow
  *  frame or under governor pressure, and held at one view per frame for a
- *  backoff window after a hitch frame. */
+ *  backoff window after a hitch frame. Under a settle curtain only the ramp
+ *  applies, and the backoff is cleared so a covered hitch never throttles the
+ *  first live frames. */
 export function runtimeViewCreateBudget(
   input: ViewCreateBudgetInput,
   state: ViewCreateBudgetState,
@@ -42,6 +50,10 @@ export function runtimeViewCreateBudget(
     normalBase,
   );
   if (base === 0) return 0;
+  if (input.covered === true) {
+    state.backoffSeconds = 0;
+    return base;
+  }
   const dt = input.dt;
   if (!Number.isFinite(dt) || dt <= 0) return base;
   const frameMs = Math.min(250, input.frameLoadMs ?? dt * 1000);

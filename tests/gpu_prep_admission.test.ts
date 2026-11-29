@@ -3,8 +3,18 @@
 // cases pin the translation: label to cost KIND, priority to admission CLASS,
 // and a spend that both learns the piece's cost and charges the frame.
 import { afterEach, describe, expect, it } from 'vitest';
-import { resetArrivalCoverForTest, setArrivalCover } from '../src/render/arrival_cover';
-import { GPU_WORK_PRIORITY } from '../src/render/background_gpu_queue';
+import {
+  registerRevealGateForArrival,
+  resetArrivalCoverForTest,
+  setArrivalCover,
+  setArrivalSettle,
+} from '../src/render/arrival_cover';
+import {
+  createBackgroundGpuQueue,
+  createGpuLanePending,
+  GPU_WORK_PRIORITY,
+  type GpuLanePending,
+} from '../src/render/background_gpu_queue';
 import {
   resetContextRestoreHoldForTest,
   setContextRestorePacing,
@@ -350,5 +360,145 @@ describe('createGpuPrepAdmission link pacing', () => {
     admission.noteFrame?.();
     expect(admission.agesDeferral?.(held)).toBe(false);
     expect(admission.agesDeferral?.(other)).toBe(true);
+  });
+});
+
+describe('createGpuPrepAdmission under a SETTLE curtain', () => {
+  const lanesWith = (over: Partial<GpuLanePending> = {}) => {
+    const reads: number[] = [];
+    const fill = (out: GpuLanePending): GpuLanePending => {
+      reads.push(1);
+      Object.assign(out, createGpuLanePending(), over);
+      return out;
+    };
+    return { fill, reads };
+  };
+  const debt = {
+    label: 'programs.compile-post-paint:1',
+    priority: GPU_WORK_PRIORITY.BOOT_DEBT,
+    deferredFrames: 0,
+  };
+  const resume = { ...debt, label: 'resume:props', priority: GPU_WORK_PRIORITY.BOOT_RESUME };
+  const background = { ...debt, label: 'preview:1', priority: GPU_WORK_PRIORITY.BACKGROUND };
+  const arrival = {
+    label: 'reveal-gate:tavern:1',
+    priority: GPU_WORK_PRIORITY.LIVE_VIEW,
+    deferredFrames: 0,
+  };
+  const settleUp = () => {
+    setArrivalCover(true);
+    setArrivalSettle(true);
+  };
+
+  it('holds the debt while an arrival lane is still pending, then runs it once it drains', () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    const admission = createGpuPrepAdmission(budget);
+    settleUp();
+    for (const lane of ['actionableView', 'liveView', 'visiblePrewarm'] as const) {
+      admission.noteFrame?.(lanesWith({ [lane]: 1 }).fill);
+      expect(admission.admit(debt)).toBe(false);
+      expect(admission.admit(resume)).toBe(false);
+      // The arrival itself is never held behind its own drain.
+      expect(admission.admit(arrival)).toBe(true);
+    }
+    admission.noteFrame?.(lanesWith().fill);
+    expect(admission.admit(debt)).toBe(true);
+    expect(admission.admit(resume)).toBe(true);
+    // BACKGROUND is cosmetic and endless: still refused.
+    expect(admission.admit(background)).toBe(false);
+  });
+
+  it('holds the debt while an imminent reveal key is held, whatever the lanes say', () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    const admission = createGpuPrepAdmission(budget);
+    let imminent = 1;
+    const gate = { heldImminentKeys: () => imminent, heldKeys: () => imminent };
+    registerRevealGateForArrival(gate);
+    settleUp();
+    admission.noteFrame?.(lanesWith().fill);
+    expect(admission.admit(debt)).toBe(false);
+    imminent = 0;
+    // Judged on the frame's reading: the drain is seen on the next frame.
+    expect(admission.admit(debt)).toBe(false);
+    admission.noteFrame?.(lanesWith().fill);
+    expect(admission.admit(debt)).toBe(true);
+  });
+
+  it('reads the lanes only under a settle curtain, for a debt candidate, once per frame', () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    const admission = createGpuPrepAdmission(budget);
+    const lanes = lanesWith();
+    admission.noteFrame?.(lanes.fill);
+    admission.admit(debt);
+    setArrivalCover(true);
+    admission.noteFrame?.(lanes.fill);
+    admission.admit(debt);
+    // The settle flag alone, with the cover down, is inert.
+    setArrivalCover(false);
+    setArrivalSettle(true);
+    admission.noteFrame?.(lanes.fill);
+    admission.admit(debt);
+    expect(lanes.reads).toEqual([]);
+    setArrivalCover(true);
+    admission.noteFrame?.(lanes.fill);
+    // An arrival candidate never needs the reading.
+    admission.admit(arrival);
+    expect(lanes.reads).toEqual([]);
+    admission.admit(debt);
+    admission.admit(resume);
+    admission.admit(debt);
+    expect(lanes.reads).toEqual([1]);
+    admission.noteFrame?.(lanes.fill);
+    admission.admit(debt);
+    expect(lanes.reads).toEqual([1, 1]);
+  });
+
+  it('keeps the plain cover rule when the curtain is not a settle curtain', () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    const admission = createGpuPrepAdmission(budget);
+    setArrivalCover(true);
+    admission.noteFrame?.(lanesWith().fill);
+    expect(admission.admit(debt)).toBe(false);
+    expect(admission.admit(resume)).toBe(false);
+  });
+
+  it('never ages a refusal under the settle curtain, so the drop starts no starvation burst', () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    const admission = createGpuPrepAdmission(budget);
+    settleUp();
+    admission.noteFrame?.(lanesWith({ liveView: 1 }).fill);
+    for (const candidate of [debt, resume, background, arrival]) {
+      expect(admission.agesDeferral?.(candidate)).toBe(false);
+    }
+  });
+
+  it('drains a real queue: every arrival unit runs before the first debt unit', async () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    const order: string[] = [];
+    const queue = createBackgroundGpuQueue({ admission: createGpuPrepAdmission(budget) });
+    settleUp();
+    queue.noteFrame(0);
+    const unit = (priority: number, label: string) =>
+      queue.run(
+        () => {
+          order.push(label);
+        },
+        priority,
+        label,
+      );
+    const done = [
+      unit(GPU_WORK_PRIORITY.BOOT_DEBT, 'debt:1'),
+      unit(GPU_WORK_PRIORITY.BOOT_RESUME, 'resume:1'),
+      unit(GPU_WORK_PRIORITY.LIVE_VIEW, 'live:1'),
+      unit(GPU_WORK_PRIORITY.VISIBLE_PREWARM, 'warm:1'),
+    ];
+    for (let frame = 1; frame < 12 && order.length < 4; frame++) {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+      budget.noteFrame(100);
+      queue.noteFrame(frame * 100);
+    }
+    await Promise.all(done);
+    expect(order.slice(0, 2).sort()).toEqual(['live:1', 'warm:1']);
+    expect(order.slice(2).sort()).toEqual(['debt:1', 'resume:1']);
   });
 });

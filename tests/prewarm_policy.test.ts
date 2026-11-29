@@ -1694,10 +1694,19 @@ describe('constrained entry view creation ramp', () => {
     );
     const budgetMethod = renderer.slice(budgetMethodStart, budgetMethodEnd);
     // The decision itself lives in view_create_budget_core.ts (its own Vitest);
-    // the renderer feeds it and consumes the count before creating candidates.
+    // view_create_budget.ts feeds it (the tier, the cadence, the settle cover)
+    // and the renderer consumes the count before creating candidates.
     expect(budgetMethod).toContain(
-      'return runtimeViewCreateBudget(input, this.viewCreateBudgetState);',
+      'return this.viewCreateBudget.next(this.lowGfx, this.runtimeEntryElapsedMs, dt, this.frameMsEma);',
     );
+    expect(renderer).toContain('private readonly viewCreateBudget = createLiveViewCreateBudget();');
+    const feed = readFileSync(
+      new URL('../src/render/view_create_budget.ts', import.meta.url),
+      'utf8',
+    );
+    expect(feed).toContain('input.constrainedMemory = GFX.constrainedMemory;');
+    expect(feed).toContain('input.covered = arrivalSettleActive();');
+    expect(feed).toContain('return runtimeViewCreateBudget(input, state);');
     const core = readFileSync(
       new URL('../src/render/view_create_budget_core.ts', import.meta.url),
       'utf8',

@@ -71,6 +71,63 @@ export function gpuPrepCoverAdmits(priority: number | undefined): boolean {
   return priority >= GPU_WORK_PRIORITY.VISIBLE_PREWARM;
 }
 
+/**
+ * The SETTLE arm of the cover rule: a curtain that waits for the world to
+ * settle (src/game/load_settle.ts) must drain the debt behind it, or the debt
+ * the cover refuses keeps the verdict's `compile-debt` blocker up until the cap.
+ * The original reason for refusing it still holds, so the order is kept rather
+ * than dropped: the debt lanes (BOOT_DEBT, and BOOT_RESUME, which carries the
+ * dropped manifest entries and `programs.compile-post-paint`) are admitted only
+ * once the arrival's own keys have drained (`arrivalDrained`: no imminent held
+ * reveal key and nothing pending at ACTIONABLE_VIEW, LIVE_VIEW or
+ * VISIBLE_PREWARM, `gpuPrepArrivalDrained`). BACKGROUND stays refused: it is
+ * cosmetic and never ends, so a curtain that ran it would only lengthen itself.
+ */
+export function gpuPrepSettleCoverAdmits(
+  priority: number | undefined,
+  arrivalDrained: boolean,
+): boolean {
+  if (gpuPrepCoverAdmits(priority)) return true;
+  return arrivalDrained && gpuPrepIsDebtLane(priority);
+}
+
+/** The lanes the settle arm drains behind the arrival: BOOT_DEBT and
+ *  BOOT_RESUME (never BACKGROUND). */
+export function gpuPrepIsDebtLane(priority: number | undefined): boolean {
+  return priority === GPU_WORK_PRIORITY.BOOT_DEBT || priority === GPU_WORK_PRIORITY.BOOT_RESUME;
+}
+
+/** The lanes the settle arm waits on before it admits debt. */
+export interface GpuPrepArrivalLanes {
+  actionableView: number;
+  liveView: number;
+  visiblePrewarm: number;
+}
+
+/** Whether the arrival's own work has drained: every imminent reveal key has
+ *  warmed and the actionable, live and visible-prewarm lanes are empty. A bad
+ *  reading (NaN, negative) counts as work still pending, so a broken probe
+ *  keeps the debt waiting (the curtain cap is the backstop) rather than letting
+ *  it in ahead of the arrival. */
+export function gpuPrepArrivalDrained(
+  lanes: GpuPrepArrivalLanes,
+  heldImminentKeys: number,
+): boolean {
+  return (
+    heldImminentKeys === 0 &&
+    lanes.actionableView === 0 &&
+    lanes.liveView === 0 &&
+    lanes.visiblePrewarm === 0
+  );
+}
+
+/** The settle cover's per-frame ceiling on preparation, in ms. Under a
+ *  settle curtain there is no live frame to protect, so the cover budget
+ *  replaces the frame budget, but the curtain itself still paints (its
+ *  animation and the progress bar): with the frame's own work on top, about
+ *  70 ms of preparation keeps the curtain at roughly 10 fps or better. */
+export const SETTLE_COVER_FRAME_CEILING_MS = 70;
+
 /** Longest kind key retained. A label is caller-supplied, so the ledger's key
  *  space is bounded here rather than trusted. */
 const MAX_KIND_LENGTH = 48;
@@ -155,6 +212,13 @@ export interface GpuPrepAdmitInput {
   /** The candidate's queue priority. Read only by the cover rule
    *  (gpuPrepCoverAdmits); the ordinary path decides on `cls`. */
   priority?: number;
+  /** The cover is a SETTLE curtain (src/game/load_settle.ts): the settle arm
+   *  decides (gpuPrepSettleCoverAdmits) and the cover's frame ceiling paces
+   *  it. Read only with `cover`. */
+  settle?: boolean;
+  /** The arrival's own keys have drained (gpuPrepArrivalDrained). Read only
+   *  by the settle arm; absent means not drained. */
+  arrivalDrained?: boolean;
 }
 
 export type GpuPrepAdmitReason =
@@ -165,27 +229,39 @@ export type GpuPrepAdmitReason =
   | 'legacy'
   | 'first-sample'
   | 'cover'
+  | 'settle-cover'
   | 'no-headroom'
   | 'unknown-cap'
   | 'pressure'
-  | 'cover-not-arrival';
+  | 'cover-not-arrival'
+  | 'cover-ceiling';
+
+type GpuPrepAdmitted =
+  | 'actionable-floor'
+  | 'fits'
+  | 'progress'
+  | 'starvation'
+  | 'legacy'
+  | 'first-sample'
+  | 'cover'
+  | 'settle-cover';
+
+type GpuPrepDeferred =
+  | 'no-headroom'
+  | 'unknown-cap'
+  | 'pressure'
+  | 'cover-not-arrival'
+  | 'cover-ceiling';
 
 export type GpuPrepAdmitDecision =
   | {
       admit: true;
-      reason:
-        | 'actionable-floor'
-        | 'fits'
-        | 'progress'
-        | 'starvation'
-        | 'legacy'
-        | 'first-sample'
-        | 'cover';
+      reason: GpuPrepAdmitted;
       predictedMs: number;
     }
   | {
       admit: false;
-      reason: 'no-headroom' | 'unknown-cap' | 'pressure' | 'cover-not-arrival';
+      reason: GpuPrepDeferred;
       predictedMs: number;
       headroomMs: number;
     };
@@ -275,10 +351,12 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
     legacy: 0,
     'first-sample': 0,
     cover: 0,
+    'settle-cover': 0,
     'no-headroom': 0,
     'unknown-cap': 0,
     pressure: 0,
     'cover-not-arrival': 0,
+    'cover-ceiling': 0,
   };
   // Before a single frame is measured, assume the frame is already spending its
   // whole target: preparation then starts from the minSliceMs floor and grows
@@ -298,24 +376,11 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
   };
   const ledgerOf = (kind: string): KindLedger | undefined => kinds.get(gpuPrepKindOfLabel(kind));
   const predict = (kind: string): number => ledgerOf(kind)?.emaMs ?? cfg.unknownCostMs;
-  const admitted = (
-    reason:
-      | 'actionable-floor'
-      | 'fits'
-      | 'progress'
-      | 'starvation'
-      | 'legacy'
-      | 'first-sample'
-      | 'cover',
-    predictedMs: number,
-  ): GpuPrepAdmitDecision => {
+  const admitted = (reason: GpuPrepAdmitted, predictedMs: number): GpuPrepAdmitDecision => {
     decisions[reason]++;
     return { admit: true, reason, predictedMs };
   };
-  const deferred = (
-    reason: 'no-headroom' | 'unknown-cap' | 'pressure' | 'cover-not-arrival',
-    predictedMs: number,
-  ): GpuPrepAdmitDecision => {
+  const deferred = (reason: GpuPrepDeferred, predictedMs: number): GpuPrepAdmitDecision => {
     decisions[reason]++;
     return { admit: false, reason, predictedMs, headroomMs: headroom() };
   };
@@ -364,6 +429,26 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
       // no live frame to protect behind a loading screen, only an order to
       // impose. Nothing below is consulted, so the frame's first-sample and
       // progress slots stay unspent for the frames that do need them.
+      if (input.cover === true && input.settle === true) {
+        // The SETTLE cover: the arrival first, then the debt behind it, all
+        // paced by the cover's ceiling instead of the live frame budget (there
+        // is no player to stutter for, only a curtain that must keep
+        // painting). The first unit of a frame always runs, so the ceiling
+        // can slow the drain but never stop it, and the actionable floor is
+        // never paced at all. No hitch-era rule (progress slot, first-sample
+        // cap, pressure) applies here.
+        if (!gpuPrepSettleCoverAdmits(input.priority, input.arrivalDrained === true)) {
+          return deferred('cover-not-arrival', predictedMs);
+        }
+        if (input.cls === 'actionable') return admitted('actionable-floor', predictedMs);
+        if (
+          spentThisFrameMs > 0 &&
+          spentThisFrameMs + predictedMs > SETTLE_COVER_FRAME_CEILING_MS
+        ) {
+          return deferred('cover-ceiling', predictedMs);
+        }
+        return admitted('settle-cover', predictedMs);
+      }
       if (input.cover === true) {
         if (!gpuPrepCoverAdmits(input.priority)) return deferred('cover-not-arrival', predictedMs);
         if (input.coverPaced !== true) return admitted('cover', predictedMs);

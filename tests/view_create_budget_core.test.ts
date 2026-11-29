@@ -82,4 +82,34 @@ describe('runtimeViewCreateBudget', () => {
     expect(runtimeViewCreateBudget(input({ dt: Number.NaN }), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
     expect(runtimeViewCreateBudget(input({ dt: 0 }), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
   });
+
+  it('drops the one-per-frame hitch rule under a settle curtain, and clears the backoff', () => {
+    // Behind the curtain there is no player to stutter for: a 50 ms frame
+    // would otherwise hold the views the curtain is waiting on to one a frame.
+    const state = { backoffSeconds: 0 };
+    expect(runtimeViewCreateBudget(input({ dt: 0.05, covered: true }), state)).toBe(
+      VIEW_CREATE_BUDGET_HIGH,
+    );
+    expect(state.backoffSeconds).toBe(0);
+    // Slow frames and governor pressure do not halve it either.
+    expect(runtimeViewCreateBudget(input({ dt: 0.1, frameMsEma: 90, covered: true }), state)).toBe(
+      VIEW_CREATE_BUDGET_HIGH,
+    );
+    // A backoff armed before the curtain went up is cleared, not carried into
+    // the first live frames after the reveal.
+    expect(runtimeViewCreateBudget(input({ dt: 0.05 }), state)).toBe(1);
+    expect(state.backoffSeconds).toBeGreaterThan(0);
+    expect(runtimeViewCreateBudget(input({ covered: true }), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
+    expect(state.backoffSeconds).toBe(0);
+    expect(runtimeViewCreateBudget(input(), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
+    // The live rule is untouched once the curtain drops.
+    expect(runtimeViewCreateBudget(input({ dt: 0.05, covered: false }), state)).toBe(1);
+  });
+
+  it('keeps the constrained-memory entry ramp under the curtain: it guards memory, not frames', () => {
+    const state = { backoffSeconds: 0 };
+    const early = input({ constrainedMemory: true, entryElapsedMs: 0, covered: true });
+    const live = input({ constrainedMemory: true, entryElapsedMs: 0 });
+    expect(runtimeViewCreateBudget(early, state)).toBe(runtimeViewCreateBudget(live, state));
+  });
 });

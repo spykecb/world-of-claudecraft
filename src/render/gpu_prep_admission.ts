@@ -5,13 +5,19 @@
 //
 // It is deliberately the only place the two vocabularies meet, so the queue
 // never learns what a class is and the core never learns what a queue unit is.
-import { arrivalCoverActive } from './arrival_cover';
-import type { GpuWorkAdmission } from './background_gpu_queue';
+import { arrivalCoverActive, arrivalHeldImminentKeys, arrivalSettleActive } from './arrival_cover';
+import {
+  createGpuLanePending,
+  type GpuLanePending,
+  type GpuWorkAdmission,
+} from './background_gpu_queue';
 import { contextRestorePacingActive } from './context_restore_hold';
 import {
   type GpuPrepBudget,
+  gpuPrepArrivalDrained,
   gpuPrepClassForPriority,
   gpuPrepCoverAdmits,
+  gpuPrepIsDebtLane,
   gpuPrepKindOfLabel,
 } from './gpu_prep_budget_core';
 import {
@@ -29,8 +35,29 @@ import {
  *  the budget would say (so `?prep=legacy` keeps it), and that wait does not
  *  age it toward the budget's starvation bound. */
 export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission {
+  // The settle cover's arrival-first rule, read at most ONCE per frame, only
+  // while a settle curtain is up, and only when a debt candidate asks (reading
+  // the lanes walks the queue's pending set). Read lazily rather than at the
+  // frame's start, so the arrival units queued during the frame are counted
+  // before any debt is weighed against them. The frame keeps the answer: a
+  // drain seen mid-frame admits the debt from the next frame.
+  const lanes = createGpuLanePending();
+  let pendingByLaneOf: ((out: GpuLanePending) => GpuLanePending) | undefined;
+  let drainedRead = false;
+  let arrivalDrained = false;
+  const arrivalDrainedThisFrame = (): boolean => {
+    if (!drainedRead) {
+      drainedRead = true;
+      arrivalDrained =
+        pendingByLaneOf !== undefined &&
+        gpuPrepArrivalDrained(pendingByLaneOf(lanes), arrivalHeldImminentKeys());
+    }
+    return arrivalDrained;
+  };
   return {
-    noteFrame(): boolean {
+    noteFrame(pendingByLane): boolean {
+      pendingByLaneOf = pendingByLane;
+      drainedRead = false;
       return noteLinkFrame();
     },
     frameEnded(): void {
@@ -46,7 +73,11 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
       // (gpuPrepCoverAdmits): free admission for everything is what starved
       // the arrival, because the boot-debt and background lanes drained at
       // full speed ahead of the very keys the camera landed among. The boot
-      // cover has its own pacing lane and does not come through here.
+      // cover has its own pacing lane and does not come through here. A
+      // SETTLE curtain (arrivalSettleActive) runs the settle arm instead:
+      // the same order, then the debt once the arrival has drained, under the
+      // cover's frame ceiling.
+      const settle = arrivalSettleActive();
       return budget.admit({
         kind: gpuPrepKindOfLabel(candidate.label),
         cls,
@@ -54,6 +85,9 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
         cover: arrivalCoverActive(),
         coverPaced: contextRestorePacingActive(),
         priority: candidate.priority,
+        settle,
+        arrivalDrained:
+          settle && gpuPrepIsDebtLane(candidate.priority) && arrivalDrainedThisFrame(),
       }).admit;
     },
     agesDeferral(candidate): boolean {
@@ -70,6 +104,12 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
       // live frame: the entire debt lane, unpaced, into the frame the player
       // just got back.
       if (!arrivalCoverActive()) return true;
+      // Under a SETTLE curtain nothing ages: its refusals are either the
+      // arrival-first order or the cover's frame ceiling, and the first unit of
+      // every frame runs, so nothing there starves. An aged ceiling refusal
+      // would reach the drop past maxDeferFrames and admit as `starvation`,
+      // the same burst the rule above exists to prevent.
+      if (arrivalSettleActive()) return false;
       return gpuPrepCoverAdmits(candidate.priority);
     },
     spend(syncMs, label): void {

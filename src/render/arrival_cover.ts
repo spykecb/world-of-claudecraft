@@ -71,6 +71,12 @@ let coverDepth = 0;
 // (arrival_warmup.ts settleWorldEntryCover) is what gives it time to link.
 // Set only by the entry-cover owner, read only while the cover is up.
 let establishingShot = false;
+// The SETTLE curtain (src/game/load_settle.ts): while a curtain waits for the
+// world to settle, the admission runs its settle arm (gpu_prep_budget_core
+// gpuPrepSettleCoverAdmits), which drains the boot debt behind the arrival
+// keys instead of refusing it for the whole curtain. Depth-counted like the
+// cover, and inert while the cover is down.
+let settleDepth = 0;
 const gates = new Set<WeakRef<ArrivalRevealGate>>();
 // Module-level like the flag: a graphics rebuild mints a fresh renderer, and
 // the player's last position is not something a rebuild should forget.
@@ -105,6 +111,17 @@ export function setArrivalEstablishingShot(active: boolean): void {
  *  down the flag is inert, whatever its owner last wrote. */
 export function arrivalEstablishingShotActive(): boolean {
   return establishingShot && coverDepth > 0;
+}
+
+/** Raise (`true`) or drop (`false`) the settle arm, counted like the cover. */
+export function setArrivalSettle(active: boolean): void {
+  if (active) settleDepth++;
+  else if (settleDepth > 0) settleDepth--;
+}
+
+/** True while a settle curtain waits under a raised cover. */
+export function arrivalSettleActive(): boolean {
+  return settleDepth > 0 && coverDepth > 0;
 }
 
 /** Imminent keys still held across every registered gate. */
@@ -218,6 +235,7 @@ export function noteArrivalIfTeleported(x: number, z: number, missingViews: numb
 
 export function resetArrivalCoverForTest(): void {
   coverDepth = 0;
+  settleDepth = 0;
   establishingShot = false;
   gates.clear();
   arrivalDetector = createArrivalDetector();

@@ -148,8 +148,12 @@ export interface GpuWorkAdmission {
   /** One rendered frame began, before refused candidates age and the loop is
    *  woken: a policy whose answer depends on frames elapsing (the deferred link
    *  pacing, link_frame_ledger.ts) advances here, on the queue's own clock.
-   *  Returning true asks for `frameEnded` once this frame's task is over. */
-  noteFrame?(): boolean | void;
+   *  Returning true asks for `frameEnded` once this frame's task is over.
+   *  `pendingByLane` is the queue's own lane count, for a policy whose answer
+   *  depends on what is still queued (the settle cover's arrival-first rule,
+   *  gpu_prep_admission.ts); reading it walks the pending set, so a policy
+   *  reads it only when it needs it. */
+  noteFrame?(pendingByLane?: (out: GpuLanePending) => GpuLanePending): boolean | void;
   /** The frame a `noteFrame` asked about has ended: its callbacks ran, so its
    *  draws are recorded and its present issued. Called from a task of its own
    *  (the queue's `afterFrame`), and the parked loop is woken right after, so a
@@ -1033,6 +1037,35 @@ export function createBackgroundGpuQueue(opts?: {
     void Promise.resolve().then(drain);
   };
 
+  const fillPendingByLane = (out: GpuLanePending): GpuLanePending => {
+    out.bootResume = 0;
+    out.background = 0;
+    out.tailPiece = 0;
+    out.bootDebt = 0;
+    out.visiblePrewarm = 0;
+    out.liveView = 0;
+    out.actionableView = 0;
+    out.waitingTails = 0;
+    // Every unit is counted in its settle lane (GpuWorkRunOptions.settleLane), which is its
+    // priority unless a gate piece named the gate's own lane.
+    for (let index = 0; index < pending.length; index++)
+      countLanePriority(out, pending[index].settleLane);
+    // The unit that is running has left `pending` but not finished: it still belongs to its
+    // lane, or the last unit of a lane would read as drained while it executes. A unit that
+    // released its tail is in `waitingTails` instead, never both.
+    if (running && !waitingTails.has(running)) countLanePriority(out, running.entry.settleLane);
+    for (const tail of waitingTails) {
+      // The tails of the cosmetic lanes (BACKGROUND, BOOT_RESUME) are as endless as the lanes
+      // themselves (the preview and spirit-veil lanes release tails), so they stay out.
+      if (
+        tail.entry.settleLane !== GPU_WORK_PRIORITY.BACKGROUND &&
+        tail.entry.settleLane !== GPU_WORK_PRIORITY.BOOT_RESUME
+      )
+        out.waitingTails++;
+    }
+    return out;
+  };
+
   return {
     run<T>(
       work: () => T | Promise<T>,
@@ -1071,7 +1104,7 @@ export function createBackgroundGpuQueue(opts?: {
     },
     noteFrame(atMs: number): void {
       if (admission) {
-        if (admission.noteFrame?.() === true && !frameEndPending) {
+        if (admission.noteFrame?.(fillPendingByLane) === true && !frameEndPending) {
           frameEndPending = true;
           afterFrame(() => {
             frameEndPending = false;
@@ -1185,34 +1218,7 @@ export function createBackgroundGpuQueue(opts?: {
         recent: recent.stats(now()),
       };
     },
-    pendingByLane(out: GpuLanePending): GpuLanePending {
-      out.bootResume = 0;
-      out.background = 0;
-      out.tailPiece = 0;
-      out.bootDebt = 0;
-      out.visiblePrewarm = 0;
-      out.liveView = 0;
-      out.actionableView = 0;
-      out.waitingTails = 0;
-      // Every unit is counted in its settle lane (GpuWorkRunOptions.settleLane), which is its
-      // priority unless a gate piece named the gate's own lane.
-      for (let index = 0; index < pending.length; index++)
-        countLanePriority(out, pending[index].settleLane);
-      // The unit that is running has left `pending` but not finished: it still belongs to its
-      // lane, or the last unit of a lane would read as drained while it executes. A unit that
-      // released its tail is in `waitingTails` instead, never both.
-      if (running && !waitingTails.has(running)) countLanePriority(out, running.entry.settleLane);
-      for (const tail of waitingTails) {
-        // The tails of the cosmetic lanes (BACKGROUND, BOOT_RESUME) are as endless as the lanes
-        // themselves (the preview and spirit-veil lanes release tails), so they stay out.
-        if (
-          tail.entry.settleLane !== GPU_WORK_PRIORITY.BACKGROUND &&
-          tail.entry.settleLane !== GPU_WORK_PRIORITY.BOOT_RESUME
-        )
-          out.waitingTails++;
-      }
-      return out;
-    },
+    pendingByLane: fillPendingByLane,
     setPaused(next: boolean): void {
       if (paused === next) return;
       paused = next;
