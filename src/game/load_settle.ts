@@ -101,6 +101,9 @@ const waitedMs = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0
 /** How many outcomes the debug record keeps (a login plus a few teleports). */
 export const LOAD_SETTLE_OUTCOME_LIMIT = 8;
 const outcomes: LoadSettleOutcome[] = [];
+// Published from module load, so a capture reads `[]` (a settle build with no
+// curtain ended yet) apart from `undefined` (a build without the settle curtain).
+(globalThis as { __wocLoadSettle?: readonly LoadSettleOutcome[] }).__wocLoadSettle = outcomes;
 
 /** The last waits' outcomes, oldest first: the bench reads them as
  *  `window.__wocLoadSettle` (scripts/profiler/bench_session.mjs), because the
@@ -163,21 +166,43 @@ export function waitForWorldSettle(
     paintedPercent = rounded;
     deps.setPercent(percent);
   };
+  // While the run is open the painted bar stays below full: the loading screen
+  // rounds the percent, and 99.6 painted as 100 is the full bar under a screen
+  // still up that the core's 0.99 clamp exists to prevent.
+  const openCeiling = band.to - 1;
   setSettle(true);
   return new Promise<LoadSettleOutcome>((resolve) => {
+    let finished = false;
     const done = (end: LoadSettleEnd): void => {
-      setSettle(false);
-      const outcome: LoadSettleOutcome = {
+      // Once only: a frame source that registered a poll and then threw would
+      // otherwise end the run twice and drop another owner's settle arm.
+      if (finished) return;
+      finished = true;
+      let outcome: LoadSettleOutcome = {
         arrival: deps.arrival,
         end,
         waitedMs: waitedMs(run.endedAtMs - run.startedAtMs),
         capMs,
         polls: run.polls,
-        blockersAtLift: end === 'settled' ? '' : describeBlockers(blocked),
+        blockersAtLift: '',
       };
-      rememberOutcome(outcome);
+      try {
+        setSettle(false);
+      } catch (err) {
+        console.warn('Load settle arm release failed', err);
+      }
+      try {
+        if (end !== 'settled') outcome = { ...outcome, blockersAtLift: describeBlockers(blocked) };
+        rememberOutcome(outcome);
+      } catch (err) {
+        console.warn('Load settle outcome record failed', err);
+      }
       try {
         paint(band.to);
+      } catch (err) {
+        console.warn('Load settle progress failed', err);
+      }
+      try {
         recordGpuPrepEvent({
           kind: 'arrival',
           key: loadSettleEventKey(deps.arrival, establishingShot),
@@ -195,6 +220,7 @@ export function waitForWorldSettle(
       } catch (err) {
         console.warn('Load settle report failed', err);
       }
+      // The curtain must always lift, whatever the record above did.
       resolve(outcome);
     };
     const poll = (): void => {
@@ -220,7 +246,7 @@ export function waitForWorldSettle(
         return;
       }
       try {
-        paint(loadSettleBandPercent(band.from, band.to, run.progress));
+        paint(Math.min(openCeiling, loadSettleBandPercent(band.from, band.to, run.progress)));
       } catch (err) {
         console.warn('Load settle progress failed', err);
       }

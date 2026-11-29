@@ -206,12 +206,15 @@ describe('waitForWorldSettle (the wiring)', () => {
     expect(r.snapshots).toEqual([{ radius: LOAD_SETTLE_RADIUS_YD, reset: true }]);
     r.verdict.settled = true;
     r.verdict.weightedRemaining = 0;
-    r.verdict.blockers = [];
+    // The blockers are left set on purpose: a settled lift names none, even
+    // when the probe's scratch still carries an earlier poll's list.
     r.frame();
     const outcome = await wait;
     expect(r.snapshots[1]).toEqual({ radius: LOAD_SETTLE_RADIUS_YD, reset: false });
     expect(outcome).toMatchObject({ arrival: 'login', end: 'settled', polls: 2, waitedMs: 32 });
     expect(outcome.blockersAtLift).toBe('');
+    // The settle arm is raised once and dropped once, on a settled end too.
+    expect(r.settleCalls).toEqual([true, false]);
     // The bar ends full.
     expect(r.percents.at(-1)).toBe(LOGIN_SETTLE_BAND.to);
     expect(r.frames).toHaveLength(0);
@@ -436,5 +439,88 @@ describe('waitForWorldSettle (the wiring)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(lifted).toBe(true);
+  });
+});
+
+describe('waitForWorldSettle: Phase 4 QA', () => {
+  it('pins the wire tokens and bounds to literals', () => {
+    expect(LOAD_SETTLE_RADIUS_YD).toBe(80);
+    expect(LOAD_SETTLE_OUTCOME_LIMIT).toBe(8);
+    expect(ENTRY_WAIT_EVENT_KEY).toBe('entry-wait');
+    expect(ENTRY_WAIT_ESTABLISHING_EVENT_KEY).toBe('entry-wait:establishing-shot');
+  });
+
+  it('never paints a full bar while the screen is still up', async () => {
+    for (const arrival of ['login', 'teleport'] as const) {
+      const r = waitRig();
+      r.verdict.weightedRemaining = 1000;
+      const wait = waitForWorldSettle({ ...r.deps, arrival });
+      r.frame();
+      // Nearly done: the core holds progress at 0.99, which the bar would
+      // round to 100 without the open ceiling.
+      r.verdict.weightedRemaining = 1;
+      r.frame(5);
+      const open = [...r.percents];
+      expect(open.length).toBeGreaterThan(0);
+      for (const percent of open) expect(Math.round(percent)).toBeLessThan(100);
+      expect(Math.max(...open)).toBe(99);
+      r.verdict.settled = true;
+      r.verdict.weightedRemaining = 0;
+      r.frame();
+      await wait;
+      expect(r.percents.at(-1)).toBe(100);
+    }
+  });
+
+  it('ends once: a frame source that registers a poll and then throws', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const frames: (() => void)[] = [];
+    let calls = 0;
+    const r = waitRig({
+      nextFrame: (callback) => {
+        calls++;
+        frames.push(callback);
+        if (calls === 2) throw new Error('frame source broke after registering');
+      },
+    });
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'teleport' });
+    frames.shift()?.();
+    const outcome = await wait;
+    expect(outcome.end).toBe('probe-error');
+    // The registered poll still runs later: it must not end the run again.
+    frames.shift()?.();
+    expect(r.settleCalls).toEqual([true, false]);
+    expect(loadSettleOutcomes()).toHaveLength(1);
+  });
+
+  it('lifts even when releasing the settle arm throws', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = waitRig({
+      setSettle: (active) => {
+        if (!active) throw new Error('arm broke');
+      },
+    });
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });
+    r.frame(1000, 100);
+    expect((await wait).end).toBe('cap');
+    expect(loadSettleOutcomes().at(-1)?.end).toBe('cap');
+  });
+
+  it('lifts even when a blocker list cannot be described', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = waitRig();
+    (r.verdict as { blockers: unknown }).blockers = 7;
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'teleport' });
+    r.frame(1000, 100);
+    expect((await wait).end).toBe('cap');
+  });
+
+  it('publishes the outcome record at module load, before any curtain ends', async () => {
+    vi.resetModules();
+    const g = globalThis as { __wocLoadSettle?: unknown };
+    delete g.__wocLoadSettle;
+    const fresh = await import('../src/game/load_settle');
+    expect(g.__wocLoadSettle).toEqual([]);
+    expect(g.__wocLoadSettle).toBe(fresh.loadSettleOutcomes());
   });
 });
