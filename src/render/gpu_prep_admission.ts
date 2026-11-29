@@ -43,6 +43,7 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
   // drain seen mid-frame admits the debt from the next frame.
   const lanes = createGpuLanePending();
   let pendingByLaneOf: ((out: GpuLanePending) => GpuLanePending) | undefined;
+  let arrivalTailsOf: (() => number) | undefined;
   let drainedRead = false;
   let arrivalDrained = false;
   const arrivalDrainedThisFrame = (): boolean => {
@@ -50,13 +51,18 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
       drainedRead = true;
       arrivalDrained =
         pendingByLaneOf !== undefined &&
-        gpuPrepArrivalDrained(pendingByLaneOf(lanes), arrivalHeldImminentKeys());
+        gpuPrepArrivalDrained(
+          pendingByLaneOf(lanes),
+          arrivalHeldImminentKeys(),
+          arrivalTailsOf?.() ?? 0,
+        );
     }
     return arrivalDrained;
   };
   return {
-    noteFrame(pendingByLane): boolean {
+    noteFrame(pendingByLane, arrivalTailsInFlight): boolean {
       pendingByLaneOf = pendingByLane;
+      arrivalTailsOf = arrivalTailsInFlight;
       drainedRead = false;
       return noteLinkFrame();
     },

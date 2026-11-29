@@ -1607,6 +1607,52 @@ describe('createBackgroundGpuQueue admission', () => {
     expect(queue.stats().admission).toEqual({ enabled: true, deferred: 0, parks: 0 });
   });
 
+  it('hands noteFrame the lane counter and the count of arrival tails in flight', async () => {
+    // The settle cover's arrival-first rule (gpu_prep_admission.ts) needs both:
+    // a released arrival link has left its lane, and only the tail count says
+    // it is still the arrival's. Cosmetic and debt tails are not arrival tails.
+    let tails: (() => number) | undefined;
+    let lanes: ((out: GpuLanePending) => GpuLanePending) | undefined;
+    const queue = createBackgroundGpuQueue({
+      tailLimit: 4,
+      admission: {
+        admit: () => true,
+        spend: () => undefined,
+        noteFrame: (pendingByLane, arrivalTailsInFlight) => {
+          lanes = pendingByLane;
+          tails = arrivalTailsInFlight;
+        },
+      },
+    });
+    queue.noteFrame(0);
+    expect(tails?.()).toBe(0);
+    const settles: (() => void)[] = [];
+    const tailUnit = (priority: number, label: string) =>
+      queue.run(
+        () =>
+          new Promise<void>((resolve) => {
+            settles.push(resolve);
+          }),
+        priority,
+        label,
+        { releaseTail: true },
+      );
+    const runs = [
+      tailUnit(GPU_WORK_PRIORITY.LIVE_VIEW, 'live-gate:wolf'),
+      tailUnit(GPU_WORK_PRIORITY.VISIBLE_PREWARM, 'reveal-gate:tavern:1'),
+      tailUnit(GPU_WORK_PRIORITY.BOOT_DEBT, 'resume:props'),
+      tailUnit(GPU_WORK_PRIORITY.BACKGROUND, 'preview:1'),
+    ];
+    await settle();
+    queue.noteFrame(16);
+    expect(queue.stats().waitingTails).toHaveLength(4);
+    expect(tails?.()).toBe(2);
+    expect(lanes?.(createGpuLanePending()).liveView).toBe(0);
+    for (const done of settles) done();
+    await Promise.all(runs);
+    expect(tails?.()).toBe(0);
+  });
+
   it('wakes a cap-full park on the frame clock and on an arrival, and runs the tail-free unit under the cap', async () => {
     // The one park that serves BOTH notifiers: the cap is full (a released
     // tail in flight) and the only tail-free candidate is budget-refused, so

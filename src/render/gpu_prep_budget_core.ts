@@ -102,22 +102,31 @@ export interface GpuPrepArrivalLanes {
   actionableView: number;
   liveView: number;
   visiblePrewarm: number;
+  /** Work queued at TAIL_PIECE in its own right: BELOW the debt lane, so once
+   *  the debt is in, strict priority would run it ahead of these. */
+  tailPiece: number;
 }
 
 /** Whether the arrival's own work has drained: every imminent reveal key has
- *  warmed and the actionable, live and visible-prewarm lanes are empty. A bad
- *  reading (NaN, negative) counts as work still pending, so a broken probe
- *  keeps the debt waiting (the curtain cap is the backstop) rather than letting
- *  it in ahead of the arrival. */
+ *  warmed, the actionable, live, visible-prewarm and tail-piece lanes are
+ *  empty, and no arrival link is still in flight (`arrivalTailsInFlight`: a
+ *  released tail has left its lane, and debt links admitted in that gap would
+ *  take the tail-cap slots the arrival's next piece needs). A bad reading
+ *  (NaN, negative) counts as work still pending, so a broken probe keeps the
+ *  debt waiting (the curtain cap is the backstop) rather than letting it in
+ *  ahead of the arrival. */
 export function gpuPrepArrivalDrained(
   lanes: GpuPrepArrivalLanes,
   heldImminentKeys: number,
+  arrivalTailsInFlight = 0,
 ): boolean {
   return (
     heldImminentKeys === 0 &&
+    arrivalTailsInFlight === 0 &&
     lanes.actionableView === 0 &&
     lanes.liveView === 0 &&
-    lanes.visiblePrewarm === 0
+    lanes.visiblePrewarm === 0 &&
+    lanes.tailPiece === 0
   );
 }
 
@@ -435,12 +444,24 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
         // is no player to stutter for, only a curtain that must keep
         // painting). The first unit of a frame always runs, so the ceiling
         // can slow the drain but never stop it, and the actionable floor is
-        // never paced at all. No hitch-era rule (progress slot, first-sample
-        // cap, pressure) applies here.
+        // never paced at all. The hitch-era rules (progress slot, pressure) do
+        // not apply here; the first-sample cap does. A context restore during
+        // a settle curtain is paced by this ceiling too (the curtain covers the
+        // HUD the restore hold keeps live).
         if (!gpuPrepSettleCoverAdmits(input.priority, input.arrivalDrained === true)) {
           return deferred('cover-not-arrival', predictedMs);
         }
         if (input.cls === 'actionable') return admitted('actionable-floor', predictedMs);
+        // An unmeasured kind is priced by a guess, so the first-sample rule
+        // holds here too: one per frame, whatever the ceiling says. A burst of
+        // unknowns priced at the prior would otherwise run as one long
+        // main-thread slice under a 70 ms ceiling (the iOS responsiveness
+        // watchdog's trigger, prewarm_policy.ts header).
+        if (ledgerOf(input.kind) === undefined) {
+          if (firstSampleUsedThisFrame) return deferred('unknown-cap', predictedMs);
+          firstSampleUsedThisFrame = true;
+          return admitted('first-sample', predictedMs);
+        }
         if (
           spentThisFrameMs > 0 &&
           spentThisFrameMs + predictedMs > SETTLE_COVER_FRAME_CEILING_MS

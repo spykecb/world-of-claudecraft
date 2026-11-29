@@ -152,8 +152,14 @@ export interface GpuWorkAdmission {
    *  `pendingByLane` is the queue's own lane count, for a policy whose answer
    *  depends on what is still queued (the settle cover's arrival-first rule,
    *  gpu_prep_admission.ts); reading it walks the pending set, so a policy
-   *  reads it only when it needs it. */
-  noteFrame?(pendingByLane?: (out: GpuLanePending) => GpuLanePending): boolean | void;
+   *  reads it only when it needs it. `arrivalTailsInFlight` counts the released
+   *  tails of the arrival lanes (VISIBLE_PREWARM and up, by settle lane): an
+   *  arrival link in flight has left its lane, and only this says it is still
+   *  the arrival's. */
+  noteFrame?(
+    pendingByLane?: (out: GpuLanePending) => GpuLanePending,
+    arrivalTailsInFlight?: () => number,
+  ): boolean | void;
   /** The frame a `noteFrame` asked about has ended: its callbacks ran, so its
    *  draws are recorded and its present issued. Called from a task of its own
    *  (the queue's `afterFrame`), and the parked loop is woken right after, so a
@@ -1037,6 +1043,13 @@ export function createBackgroundGpuQueue(opts?: {
     void Promise.resolve().then(drain);
   };
 
+  const countArrivalTails = (): number => {
+    let count = 0;
+    for (const tail of waitingTails) {
+      if (tail.entry.settleLane >= GPU_WORK_PRIORITY.VISIBLE_PREWARM) count++;
+    }
+    return count;
+  };
   const fillPendingByLane = (out: GpuLanePending): GpuLanePending => {
     out.bootResume = 0;
     out.background = 0;
@@ -1104,7 +1117,10 @@ export function createBackgroundGpuQueue(opts?: {
     },
     noteFrame(atMs: number): void {
       if (admission) {
-        if (admission.noteFrame?.(fillPendingByLane) === true && !frameEndPending) {
+        if (
+          admission.noteFrame?.(fillPendingByLane, countArrivalTails) === true &&
+          !frameEndPending
+        ) {
           frameEndPending = true;
           afterFrame(() => {
             frameEndPending = false;

@@ -392,16 +392,23 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
 
   it('holds the debt while an arrival lane is still pending, then runs it once it drains', () => {
     const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    for (const kind of ['programs.compile-post-paint', 'resume', 'reveal-gate']) {
+      budget.record(kind, 1);
+    }
     const admission = createGpuPrepAdmission(budget);
     settleUp();
-    for (const lane of ['actionableView', 'liveView', 'visiblePrewarm'] as const) {
+    for (const lane of ['actionableView', 'liveView', 'visiblePrewarm', 'tailPiece'] as const) {
       admission.noteFrame?.(lanesWith({ [lane]: 1 }).fill);
       expect(admission.admit(debt)).toBe(false);
       expect(admission.admit(resume)).toBe(false);
       // The arrival itself is never held behind its own drain.
       expect(admission.admit(arrival)).toBe(true);
     }
-    admission.noteFrame?.(lanesWith().fill);
+    // An arrival link in flight (a released tail) has left its lane but is
+    // still the arrival's: the debt waits for it too.
+    admission.noteFrame?.(lanesWith().fill, () => 1);
+    expect(admission.admit(debt)).toBe(false);
+    admission.noteFrame?.(lanesWith().fill, () => 0);
     expect(admission.admit(debt)).toBe(true);
     expect(admission.admit(resume)).toBe(true);
     // BACKGROUND is cosmetic and endless: still refused.

@@ -795,6 +795,7 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
     for (const priority of DEBT_LANES) {
       expect(gpuPrepSettleCoverAdmits(priority, true)).toBe(true);
       const budget = budgetAt(16);
+      budget.record('debt:0', 2);
       expect(
         budget.admit({
           kind: 'debt:1',
@@ -881,6 +882,46 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
     expect(ask()).toMatchObject({ admit: false, reason: 'cover-ceiling' });
   });
 
+  it('keeps the first-sample cap: one unmeasured kind per frame, whatever the ceiling', () => {
+    // An unknown kind is priced at the prior; a burst of them under the
+    // ceiling would run as one long main-thread slice.
+    const budget = budgetAt(16);
+    const ask = (kind: string) =>
+      budget.admit({
+        kind,
+        cls: 'approaching',
+        deferredFrames: 0,
+        priority: P.BOOT_DEBT,
+        cover: true,
+        settle: true,
+        arrivalDrained: true,
+      });
+    expect(ask('fresh-a:1')).toMatchObject({ admit: true, reason: 'first-sample' });
+    expect(ask('fresh-b:1')).toMatchObject({ admit: false, reason: 'unknown-cap' });
+    budget.noteFrame(16);
+    expect(ask('fresh-b:1')).toMatchObject({ admit: true, reason: 'first-sample' });
+  });
+
+  it('paces a context restore during a settle curtain by the cover ceiling', () => {
+    const budget = budgetAt(16);
+    budget.record('restore-link:0', 30);
+    const ask = () =>
+      budget.admit({
+        kind: 'restore-link:1',
+        cls: 'approaching',
+        deferredFrames: 0,
+        priority: P.VISIBLE_PREWARM,
+        cover: true,
+        coverPaced: true,
+        settle: true,
+      });
+    expect(ask()).toMatchObject({ admit: true, reason: 'settle-cover' });
+    budget.spend(30);
+    expect(ask()).toMatchObject({ admit: true, reason: 'settle-cover' });
+    budget.spend(30);
+    expect(ask()).toMatchObject({ admit: false, reason: 'cover-ceiling' });
+  });
+
   it('never paces the actionable floor', () => {
     const budget = budgetAt(16);
     budget.spend(SETTLE_COVER_FRAME_CEILING_MS * 2);
@@ -903,9 +944,15 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
   });
 
   it('reads the arrival as drained only when every lane and every imminent key is clear', () => {
-    const clear = { actionableView: 0, liveView: 0, visiblePrewarm: 0 };
+    const clear = { actionableView: 0, liveView: 0, visiblePrewarm: 0, tailPiece: 0 };
     expect(gpuPrepArrivalDrained(clear, 0)).toBe(true);
+    expect(gpuPrepArrivalDrained(clear, 0, 0)).toBe(true);
     expect(gpuPrepArrivalDrained(clear, 1)).toBe(false);
+    // A tail piece queued below the debt lane would lose to the debt on strict
+    // priority, and an arrival link in flight has left its lane: both pend.
+    expect(gpuPrepArrivalDrained({ ...clear, tailPiece: 1 }, 0)).toBe(false);
+    expect(gpuPrepArrivalDrained(clear, 0, 1)).toBe(false);
+    expect(gpuPrepArrivalDrained(clear, 0, Number.NaN)).toBe(false);
     expect(gpuPrepArrivalDrained({ ...clear, actionableView: 1 }, 0)).toBe(false);
     expect(gpuPrepArrivalDrained({ ...clear, liveView: 1 }, 0)).toBe(false);
     expect(gpuPrepArrivalDrained({ ...clear, visiblePrewarm: 1 }, 0)).toBe(false);
