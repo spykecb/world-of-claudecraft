@@ -10,7 +10,7 @@
 | 3 | Readiness signals | DONE (bench not run) | see git log (`feat(render)` x3 + `test(render)`) | read-only `worldSettle` verdict; the bench A/B is deferred to Phase 4, see the notes |
 | 3 QA | | PASS-WITH-FOLLOWUPS | see git log (`fix(render)` x2 + `test(render)`) | one false-unsettle source fixed (cosmetic tail pieces); test gaps closed; Phase 4 and 5 contracts recorded |
 | 4 | World-entry settle curtain | DONE (acceptance item 4 NOT met at login) | `7e2dce29ce` `5e31e14a49` `28f0a1e1f1` `1882a5bc42` `61f70d0824` `cfc199b7ba` `3d6070a616` `1d6ca99fa8` | login hitches 28 to 1 median, but every login wait reaches its cap on the horizon's scene-compile debt (Phase 5); teleports settle in about 2 s |
-| 4 QA | | NOT STARTED | | |
+| 4 QA | | PASS-WITH-FOLLOWUPS | `08db0bd6ee` `843d0b437d` `a16a6e37ec` `0b8eed6dcc` `bcccf14297` `eb6e424799` `09108d3fa7` + docs | the tail-piece blocker identified (debt tails, now compile-debt); end reason on the entry-wait event; a teleport inside the login curtain replayed; pad Cancel gated; the wait always lifts once; look-around cells captured (login hitches 35 to 2); login still caps on the horizon (Phase 5) |
 | 5 | Warm radius: streaming drain | NOT STARTED | | |
 | 5 QA | | NOT STARTED | | |
 | 6 | Warm radius: all headings + archetypes | NOT STARTED | | |
@@ -581,3 +581,146 @@ High, warm profile, 5 runs per cell, ABBA; `tmp/p4ab/final/`, not committed):
   queued at `TAIL_PIECE` in their own right, unidentified); the end reason in the `entry-wait`
   event.
 - To Phase 5: the horizon's scene-compile debt behind the curtain (above).
+
+### Phase 4 QA (2026-11-30): PASS-WITH-FOLLOWUPS
+Audits on `866ef12426..41129e1dc7`, run in parallel with a tool budget each:
+- a fresh correctness audit;
+- `test-coverage-auditor`, `render-performance-reviewer`, `frontend-seam-reviewer` and
+  `cross-platform-sync`;
+- then `qa-checklist` over the whole range including the fixes (READY, 0 BLOCKING).
+
+**Findings** (deduplicated across reviewers):
+- **BLOCKING: 2, both fixed.** Two test gaps: "no blockers on a settled lift" passed with the guard
+  removed, and main.ts's `loadingCurtainUp` producer had no pin.
+- **SHOULD-FIX: 25.** 20 fixed, 5 deferred with owners (below).
+- **NIT: 24.** 5 fixed, the rest are listed under Deferred.
+
+**Fixed** (one commit each):
+- `08db0bd6ee` **The tail-piece blocker, the Phase 4 deferral.** The "one or two units at
+  TAIL_PIECE" were not TAIL_PIECE units. They were the boot debt's own released link tails (the
+  prewarm resume's debt pieces release theirs at BOOT_DEBT), which the verdict folded into
+  `tail-piece`. They are a real debt unit, not a stuck one, and they already carried their
+  lane, so no producer needs a `settleLane`. The queue now counts them as
+  `GpuLanePending.debtTails` and the verdict sums them into `compile-debt`. Bench proof: the
+  Phase 4 head's capped logins read `tail-piece:1,horizon:1`, and this head's read
+  `compile-debt:1,horizon:1`.
+- `843d0b437d` **The end reason, the Phase 4 deferral.** The `entry-wait` event carries how the
+  wait ended (`GpuPrepEvent.detail`: `settled`, `cap`, `probe-error`), and the beacon's
+  `entryReveal.waits[].end` reports it. The server stores `entryReveal` opaquely, so no
+  server change is needed.
+- `a16a6e37ec` **A teleport inside the login curtain lost its own curtain** (a Phase 4
+  regression; correctness, parity and frontend all found it).
+  - Cause: main.ts holds the login curtain as its in-flight warmup for up to the cap, and the
+    zone warm tracker consumed the jump.
+  - Fix: the tracker latches a teleport-sized jump or a rift exit while a warmup is in flight
+    (`createZoneWarmTracker(isRiftBand, busy)`) and replays it once the warmup clears. Walking
+    never latches.
+  - Also fixed: the curtain's fade delay is read at the reveal, the same moment revealWorld reads
+    its own, so a reduced-motion flip mid-wait can no longer end the warmup before input returns.
+  - main.ts stays at its ceiling.
+- `0b8eed6dcc` The gamepad's Cancel cleared the target from behind the curtain.
+- `bcccf14297` **The wait lifts once, always, and its bar is honest.**
+  - A throw while recording the outcome left the curtain up for good.
+  - A frame source that registered a poll and then threw ended the run twice, dropping another
+    owner's settle arm.
+  - The bar rounded to 100% while the screen was still up.
+  - `__wocLoadSettle` is published at module load, so `[]` (nothing ended yet) reads apart from
+    `undefined` (no settle build).
+- `eb6e424799` Pins: the tail cap is pinned to 6, inert with the cover down, and widened mid-park
+  on the next frame. In the coverage auditor's list, S1 to S10, B1, B2 and N2 are closed across
+  the commits above.
+- `09108d3fa7` Docs:
+  - the settle arm's "BACKGROUND stays refused" now names the TAIL_PIECE pieces it admits;
+  - the fairness entry no longer describes the instance transfer-pending state as built;
+  - the fairness entry states the teleport's movement-then-keys split (350 ms).
+
+**Regression bench**:
+- Setup: same session, interleaved. A = `866ef12426`, B = QA head `09108d3fa7`, each a
+  production bundle. Local `ALLOW_DEV_COMMANDS=1` server on the bench DB. Online, High, warm
+  profile, `--warmup 1` per block, ABBA.
+- Raw files: `tmp/p4qa/` and `tmp/p4qa-c/` (not committed).
+- Evidence quality, stated first: this session ran on a slow and memory-pressed box.
+  - The login curtain rose 10 to 26 s after page start (Phase 4: about 2 s).
+  - Claude Code reaped the background shells once on low memory; the processes survived.
+  - Several A runs failed the harness's 30 s boot wait, so some cells have 2 or 3 valid runs.
+  - Every look-around run on both arms is flagged `walk-blocked` (geometry stops the walk at
+    24.2 of 60 yd at the spawn), so the look cells are read from all runs.
+
+| cell | visible >50 ms, median (range) | max frame | live programs | curtain up | wait end |
+|---|---|---|---|---|---|
+| login-look A | 35 (18 to 41), 5 runs | 254 to 1692 ms | 2 per run | 25.8 s | (no wait) |
+| login-look B | **2 (1 to 5)**, 5 runs | 54 to 410 ms | 0 to 1 | 43.1 s | cap 5/5 (`horizon:1`, `compile-debt:1` in 4) |
+| login A | 28.5 (27 to 30), 2 runs | 1010 to 1368 ms | 1 to 2 | 25.8 s | (no wait) |
+| login B | **1 (1 to 2)**, 5 runs | 56 to 111 ms | 0 | 36.0 s | cap 5/5 |
+| teleport A | 4 (1 to 5), 5 runs | 66 to 129 ms | 0 | 11.2 s | (no wait); transfer to settled 16.6 s (4/5) |
+| teleport B, slow box | 3 (0 to 4), 5 runs | 50 to 612 ms | 0 | 21.1 s | teleport cap 5/5 (`horizon:1`); 27.4 s (3/5) |
+| teleport-look A | 1.5 (1 to 2), 2 runs | 66 to 67 ms | 1 | 11.7 s | (no wait) |
+| teleport-look B, slow box | 5 (4 to 7), 3 runs | 573 to 972 ms | 1 | 21.5 s | teleport cap 2 of 3 (`horizon:1`) |
+
+**Teleport check.** The B teleport capped where Phase 4's settled in about 2 s. To separate code
+from machine, the Phase 4 head (C = `41129e1dc7`) ran interleaved C, B, B, C, 3 runs per block,
+once the box had recovered (login curtain rising at about 2 s):
+
+| block | visible >50 ms, median (range) | curtain up | teleport wait | transfer to settled |
+|---|---|---|---|---|
+| C 1 (box still slow) | 3 (3 to 5) | 23.3 s | cap 3/3 (`horizon:1`) | 32.6 s |
+| B 2 | 2 (1 to 2) | 15.3 s | settled 3/3 (1.9 to 2.2 s) | 22.8 s |
+| B 3 | 2 (2 to 15) | 16.9 s | settled 3/3 (2.2 to 6.1 s) | 25.7 s |
+| C 4 | 0 (0 to 1) | 15.3 s | settled 3/3 (1.9 to 2.1 s) | 16.4 s |
+
+- The bench fires the teleport about 19 s after the login reveal.
+- On a slow box the post-login horizon (the boot's scene-compile debt) is still running at that
+  point, so the teleport wait inherits `horizon:1` and runs to its cap. That holds on the Phase 4
+  head and the QA head alike.
+- On a recovered box both settle in about 2 s. The QA fixes are not a teleport regression; the
+  horizon debt is the coupling.
+
+**Comparison rule (state.md decision 7):**
+- **Login, with and without look-around:** visible hitches drop far beyond both IQRs (35 to 2,
+  28.5 to 1), with 0 or 1 live programs during the look-around against 2. Time to settled is
+  still worse and every wait reaches its cap, so the acceptance item still fails at login. This
+  is the Phase 4 result, reconfirmed.
+- **Teleport:** hitches tie, and the wait settles in about 2 s on a recovered box.
+- **Teleport-look:** inconclusive. It was captured in the slow window with 2 and 3 valid runs.
+  The B orbit frames of 573 to 972 ms sit on the capped `horizon:1` wait. Recapture it in
+  Phase 5's bench on a clean box.
+
+**Validation:**
+- `tsc` clean.
+- The state.md matrix rows "Render" and "Game / curtain", plus every suite this QA touched,
+  `--maxWorkers=2`: 32 files, 1006 tests, all pass.
+- Biome on the changed files: no errors.
+- `main.ts` stays at its ceiling.
+- Not run: `node scripts/gate_select.mjs` (stops at biome on files this program never touched,
+  Phase 3 notes), the browser prewarm suites, and `mobile_visual` (no curtain DOM change).
+
+**Deferred (state.md OPEN):**
+- To Phase 5:
+  - The widened tail cap is shared by debt and BOOT_RESUME links.
+  - One roughly 2 s unit can run past the 70 ms ceiling as the frame's first unit.
+  - Debt has no progress guarantee while arrival lanes refill.
+  - The drain test sees only queue-resident arrival work.
+  - Recapture teleport-look on a clean box.
+- To Phase 7: a dungeon-entry edge or a ferry landing seen behind another curtain is still
+  dropped.
+- NITs left:
+  - The per-frame drain cache.
+  - The Electron hidden shell runs the cap unseen and records `cap`.
+  - `startUnderCover` shares one try across its three steps.
+  - A `revealWorld` throw leaves an inert client (pre-existing).
+  - Redundant bar writes at the band start and the end.
+  - Pointer-lock mouselook behind a teleport curtain.
+  - A graphics rebuild mid-wait has no landing-frame protection.
+  - Stale `entryReveal` server fixtures.
+  - Negative-only source pins and comment stripping in older scans.
+
+**Handoff to Phase 5.**
+- The login bar ("once controllable, loading has stopped") is decided by the horizon's
+  scene-compile debt. Nine deferred `scene:N` boot-compile units resume one at a time with a held
+  tail, about 2 s each, and the entry detail horizon holds its first ring (240 yd,
+  `compile-debt`) until they settle. That is about 20 s of serial driver time on a fast box and
+  more on a slow one.
+- That debt holds every login to its cap. On a slow box it also reaches the next arrival: a
+  teleport 19 s after login inherits `horizon:1`.
+- The horizon cover arm must parallelize or release that compile behind the curtain. Read its
+  success off the `end` reason: login waits ending `settled`, not `cap`.
