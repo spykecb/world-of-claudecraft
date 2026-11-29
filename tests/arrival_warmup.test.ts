@@ -532,6 +532,11 @@ describe('settleWorldEntryCover', () => {
     expect(start).toBeGreaterThan(-1);
     const call = src.slice(start, src.indexOf('});', start));
     expect(call).toContain("loadingCurtainUp: $('#loading-screen').classList.contains('visible'),");
+    // The pad's Cancel cannot clear the target from behind the curtain either.
+    const cancel = src.slice(src.indexOf('if (id === GAMEPAD_CANCEL) {'));
+    expect(cancel.slice(0, cancel.indexOf('return;\n    }'))).toContain(
+      "if (!$('#loading-screen').classList.contains('visible')) world.targetEntity(null);",
+    );
   });
 
   it('reads a fade-delay function after the reveal, not when the wait starts', async () => {

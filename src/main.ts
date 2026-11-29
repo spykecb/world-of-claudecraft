@@ -2075,7 +2075,7 @@ async function startGame(
     // what keeps this distinct from the menu button rather than a second copy.
     if (id === GAMEPAD_CANCEL) {
       if (dismissCameraPrompt() || hud.cancelGroundAim() || hud.closeAll()) return;
-      world.targetEntity(null);
+      if (!$('#loading-screen').classList.contains('visible')) world.targetEntity(null);
       return;
     }
     if (id === GAMEPAD_CYCLE_HUD) {
