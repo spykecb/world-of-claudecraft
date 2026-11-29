@@ -477,9 +477,16 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     expect(admission.tailLimit?.()).toBeUndefined();
     setArrivalSettle(true);
     expect(admission.tailLimit?.()).toBe(SETTLE_COVER_TAIL_LIMIT);
-    expect(SETTLE_COVER_TAIL_LIMIT).toBeGreaterThan(2);
+    // Bounded, not lifted: what is in flight at the lift is what the first live
+    // frames wait behind.
+    expect(SETTLE_COVER_TAIL_LIMIT).toBe(6);
     setArrivalSettle(false);
     expect(admission.tailLimit?.()).toBeUndefined();
+    // The settle arm with the cover down is inert: the live cap again.
+    setArrivalCover(false);
+    setArrivalSettle(true);
+    expect(admission.tailLimit?.()).toBeUndefined();
+    setArrivalSettle(false);
   });
 
   it('never ages a refusal under the settle curtain, so the drop starts no starvation burst', () => {

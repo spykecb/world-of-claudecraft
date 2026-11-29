@@ -1642,6 +1642,47 @@ describe('createBackgroundGpuQueue admission', () => {
     }
   });
 
+  it('sees a cap widened while parked on the frame clock, and the cap shrink back', async () => {
+    // The settle arm raises the cap mid-park (gpu_prep_admission.ts tailLimit):
+    // the next frame wakes the park, so the widening starts without waiting for
+    // a tail to settle; dropping the arm brings the live cap back for new tails.
+    let cap: number | undefined = 2;
+    const queue = createBackgroundGpuQueue({
+      tailLimit: 2,
+      admission: { admit: () => true, spend: () => undefined, tailLimit: () => cap },
+    });
+    const settles: (() => void)[] = [];
+    const runs = Array.from({ length: 8 }, (_, i) =>
+      queue.run(
+        () =>
+          new Promise<void>((resolve) => {
+            settles.push(resolve);
+          }),
+        GPU_WORK_PRIORITY.LIVE_VIEW,
+        `live-gate:${i}`,
+        { releaseTail: true },
+      ),
+    );
+    await settle();
+    expect(queue.stats().waitingTails).toHaveLength(2);
+    cap = 5;
+    queue.noteFrame(16);
+    await settle();
+    expect(queue.stats().waitingTails).toHaveLength(5);
+    cap = undefined;
+    // Settle two: four tails are still above the live cap, so nothing new starts.
+    for (const done of settles.splice(0, 2)) done();
+    await settle();
+    queue.noteFrame(32);
+    await settle();
+    expect(queue.stats().waitingTails).toHaveLength(3);
+    while (settles.length > 0) {
+      for (const done of settles.splice(0)) done();
+      await settle();
+    }
+    await Promise.all(runs);
+  });
+
   it('hands noteFrame the lane counter and the count of arrival tails in flight', async () => {
     // The settle cover's arrival-first rule (gpu_prep_admission.ts) needs both:
     // a released arrival link has left its lane, and only the tail count says
