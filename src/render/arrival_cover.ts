@@ -7,8 +7,9 @@
 //
 // Two consumers read it, and both change only PACING, never what the
 // player can see or act on:
-// - the arrival chain itself, which WAITS on this registry before it lifts the
-//   screen (awaitArrivalReveals): while the curtain is up a hold costs the
+// - the curtain itself, which WAITS for the world to settle before it lifts the
+//   screen (src/game/load_settle.ts, over the world-settle verdict, which reads
+//   this registry's held keys): while the curtain is up a hold costs the
 //   player nothing, so the decor the camera landed among is given the chance
 //   to link behind the screen instead of after it,
 // - the GPU-prep admission, which under the cover decides on the cover rule
@@ -25,7 +26,7 @@
 // make every arrival wait its whole budget out.
 
 import { createArrivalDetector } from './arrival_event_core';
-import { gpuPrepNow, recordGpuPrepEvent } from './gpu_prep_events';
+import { recordGpuPrepEvent } from './gpu_prep_events';
 
 /** The slice of a reveal gate the cover reads (reveal_gate_core). */
 export interface ArrivalRevealGate {
@@ -35,27 +36,15 @@ export interface ArrivalRevealGate {
   heldKeys(): number;
 }
 
-/** How often the arrival wait re-reads the gates. Fine enough that a settle
- *  costs at most one poll of curtain time, coarse enough to be free. */
-export const ARRIVAL_REVEAL_POLL_MS = 50;
-
-/** The `arrival` event keys the wait's outcome rides under (gpu_prep_events):
- *  `ageMs` is the time actually waited, `units` the bound it was given,
- *  `totalRoots` the imminent keys still held when the curtain lifted. A
- *  zero-budget wait records nothing. The perf beacon summarizes them beside
- *  the reveal counters (src/game/perf_entry_reveal_core.ts), so the fleet can
- *  read how long the establishing-shot curtain really holds. */
+/** The `arrival` event keys the settle wait's outcome rides under
+ *  (gpu_prep_events, recorded by src/game/load_settle.ts): `ageMs` is the time
+ *  actually waited, `units` the cap it was given, `totalRoots` the imminent keys
+ *  still held when the curtain lifted. A blocking teleport rides
+ *  `entry-wait:teleport`. The perf beacon summarizes them beside the reveal
+ *  counters (src/game/perf_entry_reveal_core.ts), so the fleet can read how long
+ *  the curtain really holds. */
 export const ENTRY_WAIT_EVENT_KEY = 'entry-wait';
 export const ENTRY_WAIT_ESTABLISHING_EVENT_KEY = 'entry-wait:establishing-shot';
-
-export interface ArrivalRevealWaitOptions {
-  /** Clock, defaulting to the shared GPU-prep clock the gates measure on. */
-  now?: () => number;
-  /** Timer, defaulting to `setTimeout`. Injected by tests so a wait resolves
-   *  without real time passing. */
-  schedule?: (poll: () => void, ms: number) => void;
-  pollMs?: number;
-}
 
 // The curtain is a DEPTH, not a flag: two independent owners raise it (the
 // blocking arrival chain and the world-entry settle), and a teleport-sized
@@ -149,65 +138,6 @@ export function arrivalHeldKeys(): number {
 export function setArrivalCover(active: boolean): void {
   if (active) coverDepth++;
   else if (coverDepth > 0) coverDepth--;
-}
-
-/**
- * Resolves once no registered gate reports an imminent key still held, or
- * after `maxMs`, whichever comes first. The caller holds the curtain up for
- * the duration, so `maxMs` is what keeps a stuck driver link from holding a
- * loading screen open forever: it bounds the WAIT, never the hold, and a key
- * still held when it expires simply stays hidden past the lift.
- *
- * The first check happens after ONE poll interval, never synchronously. A wait
- * is started by the arrival chain the moment the teleport lands, which is
- * before any cull has consulted a gate at the new position: at that instant no
- * key is held yet simply because none has been asked, so a synchronous first
- * check read "nothing held" and lifted the curtain on the frame the reveals
- * were about to be requested in. The floor stays bounded by `maxMs`, so a
- * caller that asks for no wait at all still gets none.
- */
-export function awaitArrivalReveals(
-  maxMs: number,
-  options: ArrivalRevealWaitOptions = {},
-): Promise<void> {
-  const now = options.now ?? gpuPrepNow;
-  const schedule =
-    options.schedule ??
-    ((poll: () => void, ms: number): void => {
-      setTimeout(poll, ms);
-    });
-  const pollMs = options.pollMs ?? ARRIVAL_REVEAL_POLL_MS;
-  const boundMs = Number.isFinite(maxMs) && maxMs > 0 ? maxMs : 0;
-  const startedAt = now();
-  const deadline = startedAt + boundMs;
-  const establishing = arrivalEstablishingShotActive();
-  return new Promise<void>((resolve) => {
-    const finish = (): void => {
-      if (boundMs > 0) {
-        recordGpuPrepEvent({
-          kind: 'arrival',
-          key: establishing ? ENTRY_WAIT_ESTABLISHING_EVENT_KEY : ENTRY_WAIT_EVENT_KEY,
-          ageMs: now() - startedAt,
-          units: Math.round(boundMs),
-          totalRoots: arrivalHeldImminentKeys(),
-        });
-      }
-      resolve();
-    };
-    const poll = (): void => {
-      if (arrivalHeldImminentKeys() === 0 || now() >= deadline) {
-        finish();
-        return;
-      }
-      schedule(poll, pollMs);
-    };
-    const firstDelay = Math.min(pollMs, deadline - now());
-    if (firstDelay <= 0) {
-      poll();
-      return;
-    }
-    schedule(poll, firstDelay);
-  });
 }
 
 /**

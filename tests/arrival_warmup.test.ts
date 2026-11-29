@@ -1,30 +1,25 @@
 // The blocking arrival chain lifted out of main.ts
 // (src/game/arrival_warmup.ts). Every dependency is faked, so these cases pin
 // the ORDER the steps run in, the curtain flag's lifetime (including on a
-// failure), the bounded wait for the held reveals, and the frame-loop state
-// main.ts gets back.
+// failure), the settle wait (load_settle.ts, the same online and offline per
+// the WoW model), and the frame-loop state main.ts gets back.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ARRIVAL_REVEAL_SETTLE_MAX_MS,
-  arrivalRevealSettleMaxMs,
   type BlockingArrivalWarmupDeps,
-  ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS,
   runBlockingArrivalWarmup,
   settleWorldEntryCover,
 } from '../src/game/arrival_warmup';
-import { WORLD_ENTRY_GPU_SETTLE_COVER_MS } from '../src/game/ui_effects_profile';
 import {
   arrivalCoverActive,
   arrivalEstablishingShotActive,
   resetArrivalCoverForTest,
   setArrivalCover,
 } from '../src/render/arrival_cover';
-import { REVEAL_GATE_WATCHDOG_MS } from '../src/render/reveal_gate';
 
 interface Rig {
   calls: string[];
-  waited: number[];
+  waited: string[];
   deps: BlockingArrivalWarmupDeps;
   revealed: number;
   settled: number;
@@ -32,7 +27,7 @@ interface Rig {
 
 function rig(overrides: Partial<BlockingArrivalWarmupDeps> = {}): Rig {
   const calls: string[] = [];
-  const waited: number[] = [];
+  const waited: string[] = [];
   const state = { revealed: 0, settled: 0 };
   const deps: BlockingArrivalWarmupDeps = {
     renderer: {
@@ -64,7 +59,10 @@ function rig(overrides: Partial<BlockingArrivalWarmupDeps> = {}): Rig {
     technicalErrorMessage: (error) => String(error),
     zoneX: 120,
     zoneZ: -40,
-    online: false,
+    waitForSettle: async (arrival) => {
+      waited.push(arrival);
+      calls.push('waitForSettle');
+    },
     neighborRadiusYd: 240,
     onRevealed: () => {
       state.revealed++;
@@ -76,10 +74,6 @@ function rig(overrides: Partial<BlockingArrivalWarmupDeps> = {}): Rig {
     },
     setCover: (active) => calls.push(`cover:${active}`),
     holdWorldDraw: (held) => calls.push(`worldDraw:${held ? 'held' : 'free'}`),
-    awaitReveals: async (maxMs) => {
-      waited.push(maxMs);
-      calls.push('awaitReveals');
-    },
     ...overrides,
   };
   return {
@@ -101,7 +95,7 @@ afterEach(() => {
 });
 
 describe('runBlockingArrivalWarmup', () => {
-  it('runs the arrival under the curtain, in order, and lifts it with the reveals settled', async () => {
+  it('runs the arrival under the curtain, in order, and lifts it once the world settles', async () => {
     const r = rig();
     await runBlockingArrivalWarmup(r.deps);
 
@@ -119,7 +113,8 @@ describe('runBlockingArrivalWarmup', () => {
       'progress:1/1:55-94',
       'percent:96',
       'prewarmZoneAt:120,-40',
-      'awaitReveals',
+      // The settle wait paints the 96 to 100 band itself (load_settle.ts).
+      'waitForSettle',
       'markGpuHitchReveal',
       // Released before the last paint, so the frame under the lifting screen
       // already shows the destination; released again when the chain ends.
@@ -132,7 +127,7 @@ describe('runBlockingArrivalWarmup', () => {
       'cover:false',
       'onSettled',
     ]);
-    expect(r.waited).toEqual([ARRIVAL_REVEAL_SETTLE_MAX_MS]);
+    expect(r.waited).toEqual(['teleport']);
     expect(r.revealed).toBe(1);
     expect(r.settled).toBe(1);
   });
@@ -142,7 +137,7 @@ describe('runBlockingArrivalWarmup', () => {
     return runBlockingArrivalWarmup(r.deps).then(() => {
       expect(r.calls.filter((call) => call === 'markGpuHitchReveal')).toHaveLength(1);
       expect(r.calls.indexOf('markGpuHitchReveal')).toBeGreaterThan(
-        r.calls.indexOf('awaitReveals'),
+        r.calls.indexOf('waitForSettle'),
       );
       expect(r.calls.indexOf('markGpuHitchReveal')).toBeLessThan(r.calls.lastIndexOf('nextPaint'));
     });
@@ -152,7 +147,7 @@ describe('runBlockingArrivalWarmup', () => {
     const seen: boolean[] = [];
     const r = rig({
       setCover: undefined,
-      awaitReveals: async () => {
+      waitForSettle: async () => {
         seen.push(arrivalCoverActive());
       },
     });
@@ -206,7 +201,7 @@ describe('runBlockingArrivalWarmup', () => {
     await runBlockingArrivalWarmup(r.deps);
 
     expect(warn).toHaveBeenCalled();
-    expect(r.calls).toContain('awaitReveals');
+    expect(r.calls).toContain('waitForSettle');
     expect(r.calls).toContain('hideLoadingScreen');
     expect(r.revealed).toBe(1);
   });
@@ -258,16 +253,14 @@ describe('runBlockingArrivalWarmup', () => {
     // puts the two owners on the same curtain. Whichever finishes first must
     // not un-refuse the boot-debt and background admission lanes mid-arrival.
     const entryCalls: string[] = [];
-    let flushEntry = (): void => {};
+    let releaseEntry = (): void => {};
     settleWorldEntryCover({
-      adaptiveBudget: false,
-      constrainedMemory: false,
-      online: true,
+      startUnderCover: () => undefined,
+      waitForSettle: () =>
+        new Promise<void>((resolve) => {
+          releaseEntry = resolve;
+        }),
       revealWorld: () => entryCalls.push('revealWorld'),
-      afterActiveAnimationMs: (_ms, callback) => {
-        flushEntry = callback;
-      },
-      awaitReveals: async () => undefined,
     });
     expect(arrivalCoverActive()).toBe(true);
 
@@ -275,10 +268,10 @@ describe('runBlockingArrivalWarmup', () => {
     const arrivalWait = new Promise<void>((resolve) => {
       releaseArrival = resolve;
     });
-    const r = rig({ setCover: undefined, awaitReveals: () => arrivalWait });
+    const r = rig({ setCover: undefined, waitForSettle: () => arrivalWait });
     const chain = runBlockingArrivalWarmup(r.deps);
 
-    flushEntry();
+    releaseEntry();
     for (let i = 0; i < 8; i++) await Promise.resolve();
     expect(entryCalls).toEqual(['revealWorld']);
     expect(arrivalCoverActive()).toBe(true);
@@ -288,189 +281,212 @@ describe('runBlockingArrivalWarmup', () => {
     expect(arrivalCoverActive()).toBe(false);
   });
 
-  it('pins the settle budget to three seconds', () => {
-    // Long enough for a town kit's links on an integrated GPU, short enough
-    // that a stuck driver cannot hold a loading screen open.
-    expect(ARRIVAL_REVEAL_SETTLE_MAX_MS).toBe(3_000);
-  });
-
-  it('never adds a cosmetic wait for an online character, who is live on the server', async () => {
-    expect(arrivalRevealSettleMaxMs(true)).toBe(0);
-    expect(arrivalRevealSettleMaxMs(false)).toBe(ARRIVAL_REVEAL_SETTLE_MAX_MS);
-    const r = rig({ online: true });
+  it('online teleports wait for the world to settle like offline ones (the WoW model)', async () => {
+    // Online used to wait 0: the character is live on the server, so no
+    // cosmetic wait was allowed. The WoW model holds a teleport's loading
+    // screen until the client has the world it lands in, with no server
+    // change, bounded by the cap; the chain no longer knows online from offline.
+    const r = rig();
     await runBlockingArrivalWarmup(r.deps);
-    expect(r.waited).toEqual([0]);
-    // The cover still ran for the structural prepare: raised first, dropped last.
-    expect(r.calls.indexOf('cover:true')).toBeLessThan(r.calls.indexOf('prepareZoneAt:120,-40'));
+    expect(r.waited).toEqual(['teleport']);
+    // The cover spans the wait: raised first, dropped last.
+    expect(r.calls.indexOf('cover:true')).toBeLessThan(r.calls.indexOf('waitForSettle'));
     expect(r.calls.at(-1)).toBe('onSettled');
     expect(r.calls.at(-2)).toBe('cover:false');
+  });
+
+  it('holds the world draw through the settle wait and releases it before the lift', async () => {
+    let releaseSettle = (): void => {};
+    const r = rig({
+      waitForSettle: () =>
+        new Promise<void>((resolve) => {
+          releaseSettle = resolve;
+        }),
+    });
+    const chain = runBlockingArrivalWarmup(r.deps);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(r.calls.at(-1)).toBe('prewarmZoneAt:120,-40');
+    expect(r.calls.filter((c) => c === 'worldDraw:free')).toEqual([]);
+    expect(r.calls).not.toContain('hideLoadingScreen');
+    releaseSettle();
+    await chain;
+    expect(r.calls.indexOf('worldDraw:free')).toBeLessThan(r.calls.indexOf('hideLoadingScreen'));
+  });
+
+  it('lifts the screen even when the settle wait rejects', async () => {
+    const r = rig({
+      waitForSettle: async () => {
+        throw new Error('settle exploded');
+      },
+    });
+    await runBlockingArrivalWarmup(r.deps);
+    // A rejected wait is a fatal like any other step: the overlay explains it,
+    // and the cover and the world draw are still released.
+    expect(r.calls).toContain(
+      'fatalOverlay:loading.rendererFailed({"error":"Error: settle exploded"})',
+    );
+    expect(r.calls.at(-2)).toBe('cover:false');
+    expect(r.calls.lastIndexOf('worldDraw:free')).toBeGreaterThan(
+      r.calls.indexOf('worldDraw:held'),
+    );
   });
 });
 
 describe('settleWorldEntryCover', () => {
   afterEach(() => resetArrivalCoverForTest());
 
-  function entryRig(
-    online: boolean,
-    tier: { adaptiveBudget?: boolean; constrainedMemory?: boolean } = {},
-  ) {
+  function entryRig(establishingShot?: boolean) {
     const calls: string[] = [];
-    const waited: number[] = [];
-    let settleMs = -1;
-    let flush: (() => void) | null = null;
+    const waited: string[] = [];
+    let release = (): void => {};
     settleWorldEntryCover({
-      adaptiveBudget: tier.adaptiveBudget ?? true,
-      constrainedMemory: tier.constrainedMemory ?? false,
-      online,
-      revealWorld: () => calls.push('revealWorld'),
-      afterActiveAnimationMs: (ms, callback) => {
-        settleMs = ms;
-        flush = callback;
+      establishingShot,
+      startUnderCover: () => calls.push(`startUnderCover:cover=${arrivalCoverActive()}`),
+      revealWorld: () => calls.push(`revealWorld:shot=${arrivalEstablishingShotActive()}`),
+      setCover: (active) => {
+        calls.push(active ? 'cover:on' : 'cover:off');
+        setArrivalCover(active);
       },
-      setCover: (active) => calls.push(active ? 'cover:on' : 'cover:off'),
-      awaitReveals: async (maxMs) => {
-        waited.push(maxMs);
-        calls.push('awaitReveals');
+      waitForSettle: (arrival) => {
+        waited.push(arrival);
+        calls.push(`waitForSettle:shot=${arrivalEstablishingShotActive()}`);
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
       },
     });
-    return { calls, waited, settleMs: () => settleMs, flush: () => flush?.() };
+    return { calls, waited, release: () => release() };
   }
 
-  it('raises the cover at once, then reveals after the settle and the bounded wait (offline)', async () => {
-    const r = entryRig(false);
-    expect(r.calls).toEqual(['cover:on']);
-    expect(r.settleMs()).toBeGreaterThan(0);
-    r.flush();
+  it('raises the cover, starts the deferred work under it, then waits for the login settle', async () => {
+    const r = entryRig();
+    expect(r.calls).toEqual([
+      'cover:on',
+      // The resume gate, the character stream and the far vista start BEHIND
+      // the curtain now, not at first paint or after the reveal.
+      'startUnderCover:cover=true',
+      'waitForSettle:shot=false',
+    ]);
+    expect(r.waited).toEqual(['login']);
+    r.release();
     await Promise.resolve();
     await Promise.resolve();
-    expect(r.calls).toEqual(['cover:on', 'awaitReveals', 'revealWorld', 'cover:off']);
-    expect(r.waited).toEqual([ARRIVAL_REVEAL_SETTLE_MAX_MS]);
+    expect(r.calls.slice(3)).toEqual(['revealWorld:shot=false', 'cover:off']);
   });
 
-  it('online: no settle time and no cosmetic wait, the cover only spans the curtain', async () => {
-    const r = entryRig(true);
-    expect(r.settleMs()).toBe(0);
-    r.flush();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(r.calls).toEqual(['cover:on', 'awaitReveals', 'revealWorld', 'cover:off']);
-    expect(r.waited).toEqual([0]);
+  it('online and offline login take the same settle wait (no 0-ms online arm)', () => {
+    // The world entry no longer takes an `online` input at all: the WoW model
+    // holds the login screen until the world settles, up to the cap, whoever
+    // is authoritative for the character.
+    const src = readFileSync(new URL('../src/game/arrival_warmup.ts', import.meta.url), 'utf8');
+    const start = src.indexOf('export function settleWorldEntryCover(');
+    const signature = src.slice(start, src.indexOf('): void {', start));
+    expect(signature).not.toContain('online');
+    expect(signature).not.toContain('adaptiveBudget');
+    expect(src).not.toContain('arrivalRevealSettleMaxMs');
   });
 
-  it('passes the settle the graphics tier asks for, not a constant', async () => {
-    // The cover exists to hide the GPU settling behind a still frame, and only
-    // a host that adapts its budget and is not memory-constrained gets one.
-    // Without a case per input, the offline case above passes on any positive
-    // number and this whole dimension is untested.
-    expect(entryRig(false, { adaptiveBudget: true, constrainedMemory: false }).settleMs()).toBe(
-      WORLD_ENTRY_GPU_SETTLE_COVER_MS,
+  it('still waits and reveals when the start under the cover throws', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls: string[] = [];
+    settleWorldEntryCover({
+      startUnderCover: () => {
+        throw new Error('start failed');
+      },
+      waitForSettle: async () => {
+        calls.push('waitForSettle');
+      },
+      revealWorld: () => calls.push('revealWorld'),
+      setCover: (active) => calls.push(active ? 'cover:on' : 'cover:off'),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toEqual(['cover:on', 'waitForSettle', 'revealWorld', 'cover:off']);
+    expect(report).toHaveBeenCalledWith(
+      'World entry start under the cover failed',
+      expect.any(Error),
     );
-    expect(WORLD_ENTRY_GPU_SETTLE_COVER_MS).toBeGreaterThan(0);
-    // A fixed budget has nothing to settle into, and a constrained device pays
-    // the wait without the benefit: both go straight through.
-    expect(entryRig(false, { adaptiveBudget: false, constrainedMemory: false }).settleMs()).toBe(0);
-    expect(entryRig(false, { adaptiveBudget: true, constrainedMemory: true }).settleMs()).toBe(0);
-    expect(entryRig(false, { adaptiveBudget: false, constrainedMemory: true }).settleMs()).toBe(0);
-    // Online outranks the tier on every arm: a live character never waits.
-    for (const adaptiveBudget of [true, false]) {
-      for (const constrainedMemory of [true, false]) {
-        expect(entryRig(true, { adaptiveBudget, constrainedMemory }).settleMs()).toBe(0);
-      }
-    }
   });
 
   it('drops the cover even when revealWorld throws, and reports the throw', async () => {
     const calls: string[] = [];
-    let flush = (): void => {};
     const report = vi.spyOn(console, 'error').mockImplementation(() => {});
     settleWorldEntryCover({
-      adaptiveBudget: false,
-      constrainedMemory: false,
-      online: true,
+      startUnderCover: () => undefined,
+      waitForSettle: async () => undefined,
       revealWorld: () => {
         throw new Error('reveal failed');
       },
-      afterActiveAnimationMs: (_ms, callback) => {
-        flush = callback;
-      },
       setCover: (active) => calls.push(active ? 'cover:on' : 'cover:off'),
-      awaitReveals: async () => undefined,
     });
-    flush();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
     expect(calls).toEqual(['cover:on', 'cover:off']);
     expect(report).toHaveBeenCalledWith('World reveal failed', expect.any(Error));
-    report.mockRestore();
+  });
+
+  it('reveals when the wait throws synchronously', async () => {
+    const calls: string[] = [];
+    settleWorldEntryCover({
+      startUnderCover: () => undefined,
+      waitForSettle: () => {
+        throw new Error('wait threw');
+      },
+      revealWorld: () => calls.push('revealWorld'),
+      setCover: (active) => calls.push(active ? 'cover:on' : 'cover:off'),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toEqual(['cover:on', 'revealWorld', 'cover:off']);
   });
 });
 
 describe('the entry cover on the establishing shot', () => {
   afterEach(() => resetArrivalCoverForTest());
 
-  it('is the one online entry that waits, bounded, for the held reveals', () => {
-    expect(arrivalRevealSettleMaxMs(true, true)).toBe(ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS);
-    expect(arrivalRevealSettleMaxMs(true, false)).toBe(0);
-    expect(arrivalRevealSettleMaxMs(true)).toBe(0);
-    expect(arrivalRevealSettleMaxMs(false, true)).toBe(ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS);
-    expect(arrivalRevealSettleMaxMs(false, false)).toBe(ARRIVAL_REVEAL_SETTLE_MAX_MS);
-  });
-
-  it('pins the establishing-shot bound between the town-kit bound and the reveal watchdog', () => {
-    expect(ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS).toBe(6_000);
-    expect(ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS).toBeGreaterThan(ARRIVAL_REVEAL_SETTLE_MAX_MS);
-    expect(ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS).toBeLessThan(REVEAL_GATE_WATCHDOG_MS);
-  });
-
-  function shotRig(online: boolean, establishingShot: boolean | undefined) {
+  function shotRig(establishingShot: boolean | undefined) {
     const calls: string[] = [];
-    const waited: number[] = [];
-    let flush = (): void => {};
+    let release = (): void => {};
     settleWorldEntryCover({
-      adaptiveBudget: true,
-      constrainedMemory: false,
-      online,
       establishingShot,
+      startUnderCover: () => undefined,
       revealWorld: () => calls.push(`revealWorld:shot=${arrivalEstablishingShotActive()}`),
-      afterActiveAnimationMs: (_ms, callback) => {
-        flush = callback;
-      },
-      awaitReveals: async (maxMs) => {
-        waited.push(maxMs);
-        calls.push(`awaitReveals:shot=${arrivalEstablishingShotActive()}`);
+      waitForSettle: () => {
+        calls.push(`waitForSettle:shot=${arrivalEstablishingShotActive()}`);
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
       },
     });
-    return { calls, waited, flush: () => flush() };
+    return { calls, release: () => release() };
   }
 
-  it('online: the shot arms the flag for the whole cover and gets the bounded wait', async () => {
-    const r = shotRig(true, true);
+  it('arms the flag for the whole cover: through the settle wait and the reveal', async () => {
+    const r = shotRig(true);
     expect(arrivalCoverActive()).toBe(true);
     expect(arrivalEstablishingShotActive()).toBe(true);
-    r.flush();
+    r.release();
     await Promise.resolve();
     await Promise.resolve();
-    expect(r.waited).toEqual([ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS]);
     // The flag stands through the wait and the reveal, and drops with the cover.
-    expect(r.calls).toEqual(['awaitReveals:shot=true', 'revealWorld:shot=true']);
+    expect(r.calls).toEqual(['waitForSettle:shot=true', 'revealWorld:shot=true']);
     expect(arrivalCoverActive()).toBe(false);
     expect(arrivalEstablishingShotActive()).toBe(false);
   });
 
-  it('online without the shot: no flag, no wait (the live-character rule stands)', async () => {
-    const r = shotRig(true, undefined);
+  it('without the shot: no flag, the same settle wait', async () => {
+    const r = shotRig(undefined);
     expect(arrivalEstablishingShotActive()).toBe(false);
-    r.flush();
+    r.release();
     await Promise.resolve();
     await Promise.resolve();
-    expect(r.waited).toEqual([0]);
-    expect(r.calls).toEqual(['awaitReveals:shot=false', 'revealWorld:shot=false']);
+    expect(r.calls).toEqual(['waitForSettle:shot=false', 'revealWorld:shot=false']);
   });
 
   it('never leaves the flag armed for a later plain cover', async () => {
-    const r = shotRig(true, true);
-    r.flush();
+    const r = shotRig(true);
+    r.release();
     await Promise.resolve();
     await Promise.resolve();
     setArrivalCover(true);
@@ -480,22 +496,15 @@ describe('the entry cover on the establishing shot', () => {
 
   it('drops the flag with the cover when revealWorld throws', async () => {
     const report = vi.spyOn(console, 'error').mockImplementation(() => {});
-    let flush = (): void => {};
     settleWorldEntryCover({
-      adaptiveBudget: true,
-      constrainedMemory: false,
-      online: true,
       establishingShot: true,
+      startUnderCover: () => undefined,
       revealWorld: () => {
         throw new Error('reveal failed');
       },
-      afterActiveAnimationMs: (_ms, callback) => {
-        flush = callback;
-      },
-      awaitReveals: async () => undefined,
+      waitForSettle: async () => undefined,
     });
     expect(arrivalEstablishingShotActive()).toBe(true);
-    flush();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -508,21 +517,14 @@ describe('the entry cover on the establishing shot', () => {
 
   it('drops the flag with the cover when the wait itself rejects', async () => {
     const calls: string[] = [];
-    let flush = (): void => {};
     settleWorldEntryCover({
-      adaptiveBudget: true,
-      constrainedMemory: false,
-      online: true,
       establishingShot: true,
+      startUnderCover: () => undefined,
       revealWorld: () => calls.push('revealWorld'),
-      afterActiveAnimationMs: (_ms, callback) => {
-        flush = callback;
-      },
-      awaitReveals: async () => {
+      waitForSettle: async () => {
         throw new Error('wait failed');
       },
     });
-    flush();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -541,14 +543,35 @@ describe('the entry cover on the establishing shot', () => {
     );
     const start = src.indexOf('settleWorldEntryCover({');
     expect(start).toBeGreaterThan(-1);
-    const call = src.slice(start, src.indexOf('});', start));
+    const call = src.slice(start, src.indexOf('\n      });', start));
     expect(call).toContain('establishingShot: intro !== null');
-    expect(call).toContain('online: online !== null');
+    expect(call).toContain('waitForSettle,');
+    // The work that used to start at first paint now starts under the cover.
+    expect(call).toContain('initialPrewarmResumeStartGate.release();');
+    expect(call).toContain('kickCharacterPreloadStream({');
+    expect(call).toContain('void runPostEntryWarmups({');
     // The intro is decided (and `intro` assigned) before the cover call.
     expect(src.indexOf('intro = {')).toBeGreaterThan(-1);
     expect(src.indexOf('intro = {')).toBeLessThan(start);
     // Both halves of the seen marker read the same per-character scope.
     expect(src).toContain('readSpawnIntroSeen(keybindScope)');
     expect(src).toContain('markSpawnIntroSeen(keybindScope)');
+  });
+
+  it('main.ts releases the resume gate only under the cover, and arms the backstop for the rest', () => {
+    const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8').replace(
+      /^\s*\/\/.*$/gm,
+      '',
+    );
+    // One release, inside the cover's start; the 2 s backstop stays armed after
+    // the prewarm for an entry whose first paint never comes.
+    expect(src.split('initialPrewarmResumeStartGate.release();')).toHaveLength(2);
+    expect(src).toContain('initialPrewarmResumeStartGate.armBackstop();');
+    const releaseAt = src.indexOf('initialPrewarmResumeStartGate.release();');
+    expect(releaseAt).toBeGreaterThan(src.indexOf('startUnderCover: () => {'));
+    // The far vista no longer starts in the reveal's fade timeout.
+    const revealAt = src.indexOf('const revealWorld = (): void => {');
+    const coverAt = src.indexOf('settleWorldEntryCover({', revealAt);
+    expect(src.slice(revealAt, coverAt)).not.toContain('runPostEntryWarmups');
   });
 });

@@ -29,10 +29,11 @@
 // pending, so `compile-debt` cannot reach 0 while only the arrival cover is up.
 // That is deliberate: draining the post-reveal debt wave behind the curtain is the
 // whole point of the feature, so the verdict must see it. The curtain that waits on
-// `settled` (Phase 4) therefore MUST bring its own admission arm that runs debt once
-// the arrival keys have drained (state.md "Known gotchas"); a curtain that waits on
-// this verdict without that arm would idle to its cap. This core cannot know the
-// cover state, so it does not hide the lane.
+// `settled` (src/game/load_settle.ts) therefore raises the SETTLE admission arm
+// (arrival_cover.ts setArrivalSettle, gpu_prep_budget_core.ts
+// gpuPrepSettleCoverAdmits), which runs the debt once the arrival keys have
+// drained; a curtain that waited on this verdict without that arm would idle to
+// its cap. This core cannot know the cover state, so it does not hide the lane.
 //
 // INPUTS THAT CAN OUTLAST THE WORLD'S OWN READINESS. None of these is excluded here
 // (an exclusion would be a false settle); the host's curtain cap is the backstop:
@@ -55,8 +56,8 @@
 // the view candidate list and the horizon advance in the renderer's frame, so a
 // poll taken before one frame has run at a new origin can read settled over a
 // world it has not looked at yet. A curtain polls from the second frame at the
-// new origin onward (the same rule `awaitArrivalReveals` keeps by skipping its
-// synchronous first check); this core cannot see frames.
+// new origin onward (src/game/load_settle_core.ts LOAD_SETTLE_FIRST_TRUSTED_POLL);
+// this core cannot see frames.
 // 'delve-interior' and 'static-interior' count builds already scheduled or in
 // flight; an interior whose builds have not been scheduled yet reads 0 (Phase 7
 // owns that readiness bit, with the instance arrival curtain).

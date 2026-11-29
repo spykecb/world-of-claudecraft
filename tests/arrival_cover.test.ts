@@ -1,24 +1,23 @@
 // The arrival curtain flag plus the registry the reveal gates join
 // (src/render/arrival_cover.ts): who reads the flag is tested where they read
 // it (gpu_prep_admission), so these cases pin the flag's own contract, the
-// aggregate held-key view, and the bounded wait.
+// aggregate held-key view, and the settle arm's depth. The curtain's wait is
+// src/game/load_settle.ts (tests/load_settle.test.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ARRIVAL_REVEAL_POLL_MS,
   type ArrivalRevealGate,
   arrivalCoverActive,
   arrivalEstablishingShotActive,
   arrivalHeldImminentKeys,
   arrivalHeldKeys,
-  awaitArrivalReveals,
-  ENTRY_WAIT_ESTABLISHING_EVENT_KEY,
-  ENTRY_WAIT_EVENT_KEY,
+  arrivalSettleActive,
   noteArrivalEvent,
   noteArrivalIfTeleported,
   registerRevealGateForArrival,
   resetArrivalCoverForTest,
   setArrivalCover,
   setArrivalEstablishingShot,
+  setArrivalSettle,
 } from '../src/render/arrival_cover';
 import { gpuPrepEventsSnapshot, resetGpuPrepEventsForTest } from '../src/render/gpu_prep_events';
 
@@ -36,25 +35,6 @@ function fakeGate(
     heldKeys(): number {
       return this.heldAll;
     },
-  };
-}
-
-/** A timer fake: every scheduled poll runs on `flush`, so a wait resolves
- *  without real time passing. */
-function fakeTimer() {
-  const pending: (() => void)[] = [];
-  const armedMs: number[] = [];
-  return {
-    armedMs,
-    schedule: (poll: () => void, ms: number): void => {
-      armedMs.push(ms);
-      pending.push(poll);
-    },
-    flush: (): void => {
-      const due = pending.splice(0, pending.length);
-      for (const poll of due) poll();
-    },
-    pending: (): number => pending.length,
   };
 }
 
@@ -179,180 +159,35 @@ describe('arrival cover flag', () => {
   });
 });
 
-describe('awaitArrivalReveals', () => {
-  it('waits ONE poll before its first check, then resolves with nothing held', async () => {
-    // The wait starts the moment the teleport lands, BEFORE any cull has
-    // consulted a gate at the new position. A synchronous first check
-    // therefore read "nothing held" because nothing had been asked yet, and
-    // lifted the curtain on the very frame the reveals were about to be
-    // requested in. One poll of floor is what gives the culls a frame to ask.
-    const timer = fakeTimer();
-    const gate = fakeGate(0);
-    registerRevealGateForArrival(gate);
-    let settled = false;
-    const wait = awaitArrivalReveals(3_000, { now: () => 0, schedule: timer.schedule }).then(() => {
-      settled = true;
-    });
-
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    expect(timer.pending()).toBe(1);
-    expect(timer.armedMs).toEqual([ARRIVAL_REVEAL_POLL_MS]);
-
-    timer.flush();
-    await wait;
-    expect(settled).toBe(true);
-    expect(timer.pending()).toBe(0);
-  });
-
-  it('holds the wait for a key a cull only requests after the floor', async () => {
-    // The defect in one case: nothing is held at the call, and the first cull
-    // of the new position marks a key imminent one poll later. The wait must
-    // still be running to see it.
-    const gate = fakeGate(0);
-    registerRevealGateForArrival(gate);
-    const timer = fakeTimer();
-    let settled = false;
-    const wait = awaitArrivalReveals(3_000, { now: () => 0, schedule: timer.schedule }).then(() => {
-      settled = true;
-    });
-
-    gate.held = 3;
-    timer.flush();
-    await Promise.resolve();
-    expect(settled).toBe(false);
-
-    gate.held = 0;
-    timer.flush();
-    await wait;
-    expect(settled).toBe(true);
-  });
-
-  it('records how long it waited, the bound and the keys still held, under the shot key when the establishing shot is up', async () => {
-    let t = 0;
-    const timer = fakeTimer();
-    const gate = fakeGate(2);
-    registerRevealGateForArrival(gate);
+describe('arrival settle arm', () => {
+  it('is inert while the cover is down, and depth-counted like the cover', () => {
+    expect(arrivalSettleActive()).toBe(false);
+    setArrivalSettle(true);
+    // A settle curtain always rides a raised cover; alone it changes nothing.
+    expect(arrivalSettleActive()).toBe(false);
     setArrivalCover(true);
-    setArrivalEstablishingShot(true);
-    const wait = awaitArrivalReveals(6_000, { now: () => t, schedule: timer.schedule });
-    t = 50;
-    timer.flush();
-    await Promise.resolve();
-    gate.held = 1;
-    t = 3_700;
-    timer.flush();
-    await Promise.resolve();
-    gate.held = 0;
-    t = 3_750;
-    timer.flush();
-    await wait;
-    setArrivalEstablishingShot(false);
+    expect(arrivalSettleActive()).toBe(true);
+    // Two overlapping settle owners (a teleport landing inside the login wait):
+    // the arm stands until the last of them drops it.
+    setArrivalSettle(true);
+    setArrivalSettle(false);
+    expect(arrivalSettleActive()).toBe(true);
+    setArrivalSettle(false);
+    expect(arrivalSettleActive()).toBe(false);
+    // A drop with no matching raise never goes negative.
+    setArrivalSettle(false);
+    setArrivalSettle(true);
+    expect(arrivalSettleActive()).toBe(true);
     setArrivalCover(false);
-    const events = gpuPrepEventsSnapshot().events;
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      kind: 'arrival',
-      key: ENTRY_WAIT_ESTABLISHING_EVENT_KEY,
-      ageMs: 3_750,
-      units: 6_000,
-      totalRoots: 0,
-    });
+    expect(arrivalSettleActive()).toBe(false);
   });
 
-  it('records a wait that ran out of its bound with the keys it lifted on, under the plain key', async () => {
-    let t = 0;
-    const timer = fakeTimer();
-    registerRevealGateForArrival(fakeGate(5));
-    const wait = awaitArrivalReveals(3_000, { now: () => t, schedule: timer.schedule });
-    while (timer.pending() > 0) {
-      t += 50;
-      timer.flush();
-      await Promise.resolve();
-    }
-    await wait;
-    const events = gpuPrepEventsSnapshot().events;
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      kind: 'arrival',
-      key: ENTRY_WAIT_EVENT_KEY,
-      ageMs: 3_000,
-      units: 3_000,
-      totalRoots: 5,
-    });
-  });
-
-  it('records nothing for a zero-budget wait', async () => {
-    const timer = fakeTimer();
-    registerRevealGateForArrival(fakeGate(4));
-    await awaitArrivalReveals(0, { now: () => 0, schedule: timer.schedule });
-    expect(gpuPrepEventsSnapshot().events).toHaveLength(0);
-  });
-
-  it('keeps the floor inside maxMs, so a zero-budget wait still costs nothing', async () => {
-    // The online arrival asks for no wait at all. The floor may not turn that
-    // into a poll interval of curtain.
-    const timer = fakeTimer();
-    registerRevealGateForArrival(fakeGate(4));
-    await awaitArrivalReveals(0, { now: () => 0, schedule: timer.schedule });
-    expect(timer.pending()).toBe(0);
-    expect(timer.armedMs).toEqual([]);
-
-    // ...and a budget SHORTER than one poll is armed at the budget, never at
-    // the poll interval.
-    const short = fakeTimer();
-    void awaitArrivalReveals(ARRIVAL_REVEAL_POLL_MS / 2, {
-      now: () => 0,
-      schedule: short.schedule,
-    });
-    expect(short.armedMs).toEqual([ARRIVAL_REVEAL_POLL_MS / 2]);
-  });
-
-  it('polls until the last held key settles', async () => {
-    const gate = fakeGate(2);
-    registerRevealGateForArrival(gate);
-    const timer = fakeTimer();
-    let settled = false;
-    const wait = awaitArrivalReveals(3_000, { now: () => 0, schedule: timer.schedule }).then(() => {
-      settled = true;
-    });
-
-    timer.flush();
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    gate.held = 0;
-    timer.flush();
-    await wait;
-    expect(settled).toBe(true);
-    expect(timer.armedMs).toEqual([ARRIVAL_REVEAL_POLL_MS, ARRIVAL_REVEAL_POLL_MS]);
-  });
-
-  it('gives up at maxMs so a stuck link cannot hold the screen open', async () => {
-    registerRevealGateForArrival(fakeGate(1));
-    const timer = fakeTimer();
-    let now = 0;
-    let settled = false;
-    const wait = awaitArrivalReveals(3_000, { now: () => now, schedule: timer.schedule }).then(
-      () => {
-        settled = true;
-      },
-    );
-
-    now = 2_999;
-    timer.flush();
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    now = 3_000;
-    timer.flush();
-    await wait;
-    expect(settled).toBe(true);
-  });
-
-  it('resolves at once on a non-positive budget', async () => {
-    registerRevealGateForArrival(fakeGate(5));
-    const timer = fakeTimer();
-    await awaitArrivalReveals(0, { now: () => 0, schedule: timer.schedule });
-    expect(timer.pending()).toBe(0);
+  it('is cleared by the test reset', () => {
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    resetArrivalCoverForTest();
+    setArrivalCover(true);
+    expect(arrivalSettleActive()).toBe(false);
   });
 });
 

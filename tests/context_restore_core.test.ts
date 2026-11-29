@@ -1,7 +1,6 @@
 // The pure half of a WebGL context restore (src/render/context_restore_core.ts):
 // the reset registry and the pass sequencing the host drives.
 import { describe, expect, it, vi } from 'vitest';
-import { ARRIVAL_REVEAL_SETTLE_MAX_MS } from '../src/game/arrival_warmup';
 import {
   CONTEXT_RESTORE_HOLD_MAX_MS,
   createContextRestoreRegistry,
@@ -97,9 +96,10 @@ describe('context restore registry', () => {
 });
 
 describe('context restore pass sequencing', () => {
-  it('holds for at most the arrival bound, online and offline alike', () => {
+  it('holds for at most three seconds, online and offline alike', () => {
+    // Sized as the old offline arrival bound (3 s); the settle curtain replaced
+    // that bound with its own cap, and the restore hold keeps the 3 s value.
     expect(CONTEXT_RESTORE_HOLD_MAX_MS).toBe(3000);
-    expect(CONTEXT_RESTORE_HOLD_MAX_MS).toBe(ARRIVAL_REVEAL_SETTLE_MAX_MS);
     const sequence = createContextRestoreSequence();
     sequence.lost(0);
     const pass = sequence.restored(1000);

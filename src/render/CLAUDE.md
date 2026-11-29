@@ -656,23 +656,23 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   far: nothing it draws rides the reveal lane.
   The ARRIVAL COVER (`arrival_cover.ts`, raised by `src/game/arrival_warmup.ts`
   for the whole blocking teleport chain, and at world entry) does two things and
-  neither of them reveals anything. It makes the curtain WAIT on the gates
-  (`awaitArrivalReveals`, at most `ARRIVAL_REVEAL_SETTLE_MAX_MS`, zero online
-  with ONE exception: the world entry that opens on the first-spawn cinematic's
-  ESTABLISHING SHOT, `settleWorldEntryCover` `establishingShot`, waits the same
-  bound online, and while that cover is up EVERY reveal consult is imminent,
-  `arrival_cover.ts` `arrivalEstablishingShotActive` read by `reveal_gate.ts`,
-  because the wide opening view of the village is what a new player sees
-  first and the chase camera's imminence radius does not describe it)
-  so an arrival lifts with its decor linked the way boot does. The wait's outcome
-  is an `arrival` event keyed `entry-wait` or `entry-wait:establishing-shot`
-  (waited ms, the bound, the imminent keys still held at the lift), which the
-  perf beacon summarizes with the reveal counters as `rawSummary.entryReveal`
-  (`src/game/perf_entry_reveal_core.ts`): the fleet-side watch for the bound. Its first check
-  happens after ONE poll interval, never synchronously: the wait starts before
-  any cull has consulted a gate at the new position, so a synchronous check read
-  "nothing held" because nothing had been asked yet. At world entry that wait
-  sits behind `afterActiveAnimationMs`, which is driven by
+  neither of them reveals anything. It makes the curtain WAIT for the world to
+  SETTLE (`src/game/load_settle.ts` over `renderer.worldSettleSnapshot`, the
+  `world_settle_core.ts` verdict, until settled or the cap in
+  `ui_effects_profile.ts` `worldSettleCapMs`: about 10 s, 15 s on a constrained
+  device), online and offline alike: the WoW model, a loading screen holds until
+  the client has the world it lands in while the character is live on the
+  server, with no server change. A settled reading is trusted from the SECOND
+  poll at the new origin only (the landing frame). The world entry that opens on
+  the first-spawn cinematic's ESTABLISHING SHOT (`settleWorldEntryCover`
+  `establishingShot`) also arms a flag under which EVERY reveal consult is
+  imminent (`arrivalEstablishingShotActive`, read by `reveal_gate.ts`), because
+  the wide opening view of the village is what a new player sees first. The
+  wait's outcome is an `arrival` event keyed `entry-wait`,
+  `entry-wait:establishing-shot` or `entry-wait:teleport` (waited ms, the cap,
+  the imminent keys still held at the lift), which the perf beacon summarizes
+  with the reveal counters as `rawSummary.entryReveal`
+  (`src/game/perf_entry_reveal_core.ts`). The wait polls on
   `requestAnimationFrame`, so a HIDDEN TAB keeps the cover raised until frames
   resume; nothing renders meanwhile, so nothing is being hidden from anyone. It
   also switches
@@ -687,7 +687,20 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   false for it (`background_gpu_queue.ts` consults the hook in `noteFrame`),
   because ticking `deferredFrames` through a whole curtain left every one of
   those units past `maxDeferFrames` and admitted the entire debt lane as
-  `starvation` on the first live frame after the drop. The cover is DEPTH-counted
+  `starvation` on the first live frame after the drop. While a SETTLE curtain
+  waits (`setArrivalSettle`, depth-counted, inert with the cover down) the
+  adapter runs the SETTLE ARM instead (`gpuPrepSettleCoverAdmits`): the same
+  order, then `BOOT_DEBT` and `BOOT_RESUME` once the arrival has drained
+  (`gpuPrepArrivalDrained`: no imminent held key, nothing pending at
+  `ACTIONABLE_VIEW`, `LIVE_VIEW` or `VISIBLE_PREWARM`, read lazily once per frame
+  through the lane counter the queue hands `noteFrame`), `BACKGROUND` still
+  refused, every admission paced by the cover's frame ceiling
+  (`SETTLE_COVER_FRAME_CEILING_MS`, so the curtain keeps painting near 10 fps; the
+  first unit of a frame and the actionable floor always run) instead of the live
+  frame budget, and no refusal ages. The view-create budget drops its
+  hitch rule under the same arm (`view_create_budget.ts` `covered`). Without
+  the arm the verdict's `compile-debt` blocker could never reach zero under a
+  cover. The cover is DEPTH-counted
   (`setArrivalCover(true|false)` increments and decrements, floored at zero): the
   blocking arrival and the world-entry settle are independent owners that can
   overlap, and the curtain stands until the last of them drops it. Beside the

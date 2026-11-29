@@ -7,59 +7,27 @@
 // The screen is a CURTAIN, so this module treats it as one, exactly like boot:
 // it raises the arrival cover for the whole chain, which puts the GPU-prep
 // queue on the cover admission rule (everything the camera is arriving at, no
-// boot debt and no background warmers), waits a bounded moment for the streamed
-// decor the camera landed among to finish linking, and only then marks the
-// reveal and lifts the screen. Without that wait the decor stayed hidden into
-// the live frames after the lift and linked its programs there, which is the
-// stall the curtain was there to hide in the first place.
+// boot debt and no background warmers), then waits for the world around the
+// player to SETTLE (load_settle.ts: the world-settle verdict, bounded by the
+// cap, with the debt drained behind the arrival's own keys), and only then
+// marks the reveal and lifts the screen. Without that wait the decor stayed
+// hidden into the live frames after the lift and linked its programs there,
+// which is the stall the curtain was there to hide in the first place.
 //
 // main.ts is a firewall: it owns the frame loop state (the input flag and the
 // tick accumulator, restored through `onRevealed`) and nothing else here.
 
 import {
-  awaitArrivalReveals as awaitRevealsDefault,
   setArrivalEstablishingShot,
   setArrivalCover as setCoverDefault,
 } from '../render/arrival_cover';
-import { afterActiveAnimationMs as afterActiveAnimationMsDefault } from './active_animation_timer';
-import { worldEntryGpuSettleCoverMs } from './ui_effects_profile';
+import type { LoadSettleArrival } from './load_settle';
 
-/**
- * How long the curtain waits for the arrival's held reveals, OFFLINE. Long
- * enough for a town kit's links on an integrated GPU, short enough that a
- * stuck driver cannot hold a loading screen open on a player who is already
- * home: past it the screen lifts and whatever is still held stays hidden until
- * its own compile lands (there is no wall-clock reveal bound). ONLINE the wait
- * is zero (`arrivalRevealSettleMaxMs`): the character is live on the
- * authoritative server while the screen is up, so no cosmetic GPU-settle wait
- * may hold movement past the structural prepare (ui_effects_profile.ts
- * worldEntryGpuSettleCoverMs states the same rule for the entry cover); the
- * cover still puts the admission on its arrival rule for the prepare's own
- * duration, and whatever is unlinked at the lift keeps linking behind the
- * reach floors.
- *
- * The ONE online exception is the entry that opens on the first-spawn
- * cinematic's ESTABLISHING SHOT (arrival_cover.ts): a level-1 character's
- * first seconds are that wide view of the village, nothing is actionable
- * while the cinematic runs, and the curtain lifting on a village still
- * revealing piecewise is the only thing that shot can show. That entry waits
- * longer, online and offline alike: the town-kit bound below was sized for
- * the decor a chase camera lands among, while the opening view marks the
- * whole village imminent, and the offline probe still showed the village
- * linking after a 3 s wait. Six seconds is the maintainer's call on the
- * trade (a longer first loading screen on a slow machine, once per new
- * character, against a cinematic that pops), between the town-kit bound and
- * the reveal watchdog past which nothing can still be held. Both are bounds
- * on the WAIT: what is held past them lifts with the curtain and reveals as
- * its own compile lands.
- */
-export const ARRIVAL_REVEAL_SETTLE_MAX_MS = 3_000;
-export const ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS = 6_000;
-
-export function arrivalRevealSettleMaxMs(online: boolean, establishingShot = false): number {
-  if (establishingShot) return ESTABLISHING_SHOT_REVEAL_SETTLE_MAX_MS;
-  return online ? 0 : ARRIVAL_REVEAL_SETTLE_MAX_MS;
-}
+/** Waits for the world around the player to settle, or the cap
+ *  (load_settle.ts createWorldSettleWait). The same policy online and offline,
+ *  per the WoW model: the character is live on the server while the screen is
+ *  up, and nothing about it changes. Never rejects. */
+export type WorldSettleWait = (arrival: LoadSettleArrival) => Promise<unknown>;
 
 /** The loading-screen strings this chain renders. */
 export type ArrivalWarmupTextKey =
@@ -103,9 +71,8 @@ export interface BlockingArrivalWarmupDeps {
   technicalErrorMessage: (error: unknown) => string;
   zoneX: number;
   zoneZ: number;
-  /** An online character is live on the server while the screen is up: no
-   *  cosmetic settle wait (see arrivalRevealSettleMaxMs). */
-  online: boolean;
+  /** Holds the screen until the world settles (paints the 96 to 100 band). */
+  waitForSettle: WorldSettleWait;
   /** How far around the arrival point to stream behind the same screen. A
    *  rift exit passes a wider radius: the instance band sits outside the
    *  overworld, so the whole ring around the exit may have been evicted. */
@@ -125,7 +92,6 @@ export interface BlockingArrivalWarmupDeps {
   holdWorldDraw: (held: boolean) => void;
   /** Injected by tests; defaults to the real arrival cover. */
   setCover?: (active: boolean) => void;
-  awaitReveals?: (maxMs: number) => Promise<void>;
 }
 
 /**
@@ -135,7 +101,6 @@ export interface BlockingArrivalWarmupDeps {
 export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promise<void> {
   const { renderer, ui, t, zoneX, zoneZ } = deps;
   const setCover = deps.setCover ?? setCoverDefault;
-  const awaitReveals = deps.awaitReveals ?? awaitRevealsDefault;
   // The raise sits in its own try: a synchronous throw out of it (a broken
   // loading screen, a broken cover) happens before the promise chain exists,
   // so nothing downstream would ever release the hold or drop the curtain.
@@ -186,7 +151,7 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
         } catch (err) {
           console.warn('Zone shader prewarm failed', err);
         }
-        await awaitReveals(arrivalRevealSettleMaxMs(deps.online));
+        await deps.waitForSettle('teleport');
         renderer.markGpuHitchReveal();
         deps.holdWorldDraw(false);
       })
@@ -216,33 +181,30 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
  * curtain, and the bands and town the camera stands among consult as IMMINENT
  * on the first frames, so their compiles go to the front of the reveal lane.
  * Raising the arrival cover here puts the admission on its arrival rule for as
- * long as the curtain is up, so those compiles and their tail pieces are what
- * the covered frames run. `settleMs` is the existing GPU-settle cover (zero
- * online, per the same live-character rule); the offline reveal also waits,
- * bounded, for the imminent held keys, and so does an entry that opens on the
- * cinematic's establishing shot (`establishingShot`), online included: for as
- * long as this cover is up, every reveal consult is imminent (arrival_cover.ts
- * arrivalEstablishingShotActive), so the wait covers what that shot sees.
+ * long as the curtain is up, and the settle wait (load_settle.ts) holds the
+ * curtain until the world around the player has settled, or the cap, online
+ * and offline alike (the WoW model).
+ *
+ * `startUnderCover` runs right after the cover goes up and before the wait: the
+ * work that used to start at first paint or after the reveal (the prewarm resume
+ * gate, the character stream, the far vista) starts behind the curtain, so the
+ * settle arm can drain it there instead of in the first live frames. A throw out
+ * of it is reported and the wait still runs, so the curtain always lifts.
+ *
+ * An entry that opens on the cinematic's establishing shot (`establishingShot`)
+ * arms the flag for as long as this cover is up: every reveal consult is then
+ * imminent (arrival_cover.ts arrivalEstablishingShotActive), so the wait covers
+ * what that wide opening view sees, not only what the chase camera would.
  */
 export function settleWorldEntryCover(deps: {
-  adaptiveBudget: boolean;
-  constrainedMemory: boolean;
-  online: boolean;
   /** The curtain lifts on the first-spawn cinematic's wide opening view. */
   establishingShot?: boolean;
+  startUnderCover: () => void;
+  waitForSettle: WorldSettleWait;
   revealWorld: () => void;
-  afterActiveAnimationMs?: (ms: number, callback: () => void) => void;
   setCover?: (active: boolean) => void;
-  awaitReveals?: (maxMs: number) => Promise<void>;
 }): void {
   const setCover = deps.setCover ?? setCoverDefault;
-  const awaitReveals = deps.awaitReveals ?? awaitRevealsDefault;
-  const afterActiveAnimationMs = deps.afterActiveAnimationMs ?? afterActiveAnimationMsDefault;
-  const settleMs = worldEntryGpuSettleCoverMs({
-    adaptiveBudget: deps.adaptiveBudget,
-    constrainedMemory: deps.constrainedMemory,
-    online: deps.online,
-  });
   const establishingShot = deps.establishingShot === true;
   setCover(true);
   if (establishingShot) setArrivalEstablishingShot(true);
@@ -254,11 +216,18 @@ export function settleWorldEntryCover(deps: {
       if (establishingShot) setArrivalEstablishingShot(false);
     }
   };
-  afterActiveAnimationMs(settleMs, () => {
-    // The wait never rejects on its own; a throw out of revealWorld is a real
-    // bug the console must show, but the cover has already been dropped above.
-    awaitReveals(arrivalRevealSettleMaxMs(deps.online, establishingShot))
-      .then(reveal, reveal)
-      .catch((err) => console.error('World reveal failed', err));
-  });
+  try {
+    deps.startUnderCover();
+  } catch (err) {
+    console.error('World entry start under the cover failed', err);
+  }
+  // The wait never rejects on its own; a throw out of revealWorld is a real
+  // bug the console must show, but the cover has already been dropped above.
+  let waited: Promise<unknown>;
+  try {
+    waited = deps.waitForSettle('login');
+  } catch (err) {
+    waited = Promise.reject(err);
+  }
+  waited.then(reveal, reveal).catch((err) => console.error('World reveal failed', err));
 }

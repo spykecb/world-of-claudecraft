@@ -178,6 +178,7 @@ import {
   resetLoadProfile,
   summarizeLoadProfile,
 } from './game/load_profiler';
+import { createWorldSettleWait } from './game/load_settle';
 import { trackCommunityLinkClicks, trackMetaPixel } from './game/meta_pixel';
 import {
   interfaceModeFromSetting,
@@ -3639,6 +3640,13 @@ async function startGame(
   let raceMovementWasLocked = world.mountRaceView()?.phase === 'countdown';
   let gameInputReady = false;
   let zoneWarmup: Promise<void> | null = null;
+  // Login and blocking teleports hold the curtain until the world settles (load_settle.ts).
+  const waitForSettle = createWorldSettleWait({
+    renderer: () => renderer,
+    online: online !== null,
+    tier: { constrainedMemory: GFX.constrainedMemory, tightMemory: GFX.tightMemory },
+    setPercent: (percent) => setLoadingPercent(percent, t('loading.enteringWorld')),
+  });
 
   // Rift exits block and stream widely because their arrival ring may be evicted.
   const warmTracker = createZoneWarmTracker(isRiftPos);
@@ -3766,7 +3774,7 @@ async function startGame(
       technicalErrorMessage,
       zoneX,
       zoneZ,
-      online: online !== null,
+      waitForSettle,
       neighborRadiusYd: riftExit ? RIFT_EXIT_STREAM_RADIUS : ARRIVAL_NEIGHBOR_STREAM_RADIUS,
       onRevealed: () => {
         gameInputReady = resumeInput;
@@ -4877,13 +4885,8 @@ async function startGame(
       console.warn('Character preview shell prewarm failed', err);
     }
   }
-  // The mob-body stream and far-vista settle no longer hold the curtain either.
-  // The mob-body stream starts at the
-  // first-paint checkpoint below (on iOS these are the actionable creature
-  // bodies, and the entry allocation spike has cleared by first paint), while
-  // runPostEntryWarmups (revealWorld below) starts the other two fail-soft once
-  // the revealed world is interactive.
-  setLoadingPercent(100, t('loading.enteringWorld'));
+  // The settle band (92 to 100) is painted by the settle wait below.
+  setLoadingPercent(92, t('loading.enteringWorld'));
   loadPhaseStart('first-frame-wait');
   await nextPaint();
   last = performance.now();
@@ -4899,22 +4902,7 @@ async function startGame(
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       entryDiagnostics.checkpoint('first-paint');
-      initialPrewarmResumeStartGate.release();
       loadPhaseEnd('first-frame-wait');
-      // Kick the deferred creature-body fetches now, before the settle cover and
-      // the curtain fade: until a creature GLB arrives its view, nameplate, and
-      // click target do not exist, so every ms the stream waits past first paint
-      // widens the pop-in window on the tight-memory profile (desktop's creature
-      // set is empty: there the same kick starts the WOC crowd prefetch). The
-      // allocation spike the stream was deferred past has cleared by this frame.
-      kickCharacterPreloadStream({
-        startCharacterPreloads: startStreamedCharacterPreloads,
-        onCharacterPreloadsStarted: (count) => {
-          if (count > 0) {
-            console.info(`[entry-guard] streaming ${count} deferred character assets`);
-          }
-        },
-      });
       loadPhaseStart('settle-cover');
       const revealWorld = (): void => {
         loadPhaseEnd('settle-cover');
@@ -5013,11 +5001,26 @@ async function startGame(
               },
             );
           }
-          // The far-vista stand-in settles after the revealed world is
-          // interactive (the mob-body stream already left at first paint above).
-          // The classic fog remains the complete fallback while the far grid
-          // finishes in parallel. Optional secondary WebGL previews stay lazy:
-          // warming them here would contend with the player's first input.
+        }, loadingCurtainFadeDelayMs());
+      };
+      settleWorldEntryCover({
+        // The intro opens on a wide establishing shot of the village: hold the
+        // curtain, bounded, until what that shot sees has linked.
+        establishingShot: intro !== null,
+        // What used to start at first paint or after the reveal starts behind the
+        // curtain, so the settle wait drains it there: the prewarm resume gate (the
+        // post-paint compiles and scenery reveals), the character stream with the
+        // crowd prefetch, and the far vista the settle verdict waits on.
+        startUnderCover: () => {
+          initialPrewarmResumeStartGate.release();
+          kickCharacterPreloadStream({
+            startCharacterPreloads: startStreamedCharacterPreloads,
+            onCharacterPreloadsStarted: (count) => {
+              if (count > 0) {
+                console.info(`[entry-guard] streaming ${count} deferred character assets`);
+              }
+            },
+          });
           void runPostEntryWarmups({
             settleFarVista: () => renderer.farVistaReady(),
             onFarVistaSettled: (farVistaReady) => {
@@ -5030,15 +5033,8 @@ async function startGame(
               if (source === 'far-vista') console.warn('Far vista settlement failed', error);
             },
           });
-        }, loadingCurtainFadeDelayMs());
-      };
-      settleWorldEntryCover({
-        adaptiveBudget: GFX.autoGovernor,
-        constrainedMemory: GFX.constrainedMemory,
-        online: online !== null,
-        // The intro opens on a wide establishing shot of the village: hold the
-        // curtain, bounded, until what that shot sees has linked.
-        establishingShot: intro !== null,
+        },
+        waitForSettle,
         revealWorld,
       });
     }),

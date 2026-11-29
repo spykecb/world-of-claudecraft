@@ -58,23 +58,40 @@ export const EFFECTS_QUALITY_LOW_CUTOFF = 0.5;
 
 /** The loading curtain's normal opacity duration, also mirrored in shell.css. */
 export const LOADING_CURTAIN_FADE_MS = 350;
-export const WORLD_ENTRY_GPU_SETTLE_COVER_MS = 1800;
 
 /** Reduced motion removes the curtain synchronously instead of waiting on a visual fade. */
 export function loadingCurtainFadeMs(reduceMotion: boolean): number {
   return reduceMotion ? 0 : LOADING_CURTAIN_FADE_MS;
 }
 
-export function worldEntryGpuSettleCoverMs(input: {
-  adaptiveBudget: boolean;
+/**
+ * The SETTLE curtain's cap (src/game/load_settle.ts): the longest a login or a
+ * blocking teleport holds its loading screen waiting for the world around the
+ * player to settle. The curtain lifts the moment the settle verdict is reached;
+ * the cap is only the backstop for a world that never settles (a stuck link, a
+ * failed vista bake). Online and offline alike, per the WoW model: the
+ * character is live on the authoritative server while the screen is up, exactly
+ * as a WoW character is during its loading screen, and no server state changes.
+ *
+ * Read from the STATIC device profile only (the memory profile the preset is
+ * resolved under), never the FPS governor: a constrained or phone-class device
+ * gets the longer cap because it prepares the same world more slowly, not
+ * because it happens to be running slowly right now.
+ */
+export const WORLD_SETTLE_CAP_MS = 10_000;
+export const WORLD_SETTLE_CAP_CONSTRAINED_MS = 15_000;
+
+export function worldSettleCapMs(input: {
+  /** GFX.constrainedMemory: every iOS WebKit host and every phone-class browser. */
   constrainedMemory: boolean;
-  online: boolean;
+  /** GFX.tightMemory: the stricter 4 GB-class iOS rung. */
+  tightMemory: boolean;
 }): number {
-  // An online character is already live on the authoritative server. Do not
-  // hold movement behind a cosmetic GPU-settle cover after the first frame.
-  if (input.online) return 0;
-  return input.adaptiveBudget && !input.constrainedMemory ? WORLD_ENTRY_GPU_SETTLE_COVER_MS : 0;
+  return input.constrainedMemory || input.tightMemory
+    ? WORLD_SETTLE_CAP_CONSTRAINED_MS
+    : WORLD_SETTLE_CAP_MS;
 }
+
 /**
  * Resolve the UI effects profile from the static preset label, the effectsQuality
  * slider, and the effective reduced-motion flag. Pure: same input always yields the

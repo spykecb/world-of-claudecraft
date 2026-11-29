@@ -1,0 +1,213 @@
+// The SETTLE curtain's wiring: holds a loading screen (login, a blocking
+// teleport) until the world around the player has settled or the cap passes,
+// polling the renderer's world-settle verdict once per animation frame. The
+// decisions are load_settle_core.ts's; this module owns the clock, the frame
+// source, the settle admission arm and the record of how each wait ended.
+//
+// The WoW model, online and offline alike: a WoW loading screen holds until the
+// client has the world it lands in, while the character is already live on the
+// server. Here the same: the server is never told, nothing about the character
+// changes, input stays suspended until the reveal (main.ts gameInputReady), and
+// the cap bounds how long a live character can sit behind the screen. The one
+// documented difference online is that the world may change around the player
+// during the wait (entities arrive with the snapshots), which is exactly what
+// the verdict watches.
+//
+// While it waits it raises the SETTLE arm of the GPU-prep admission
+// (arrival_cover.ts setArrivalSettle): under the cover its callers already hold,
+// the boot debt then drains behind the arrival's own keys instead of being
+// refused for the whole curtain, which is what lets the verdict's compile-debt
+// blocker reach zero at all (world_settle_core.ts "COMPILE DEBT").
+//
+// A HIDDEN TAB keeps the curtain up: no animation frame runs, so no poll is
+// taken, exactly as nothing renders. The cap is measured on the wall clock at
+// each poll, so the first frame after the tab returns past the cap lifts it.
+
+import {
+  arrivalEstablishingShotActive,
+  arrivalHeldImminentKeys,
+  ENTRY_WAIT_ESTABLISHING_EVENT_KEY,
+  ENTRY_WAIT_EVENT_KEY,
+  setArrivalSettle,
+} from '../render/arrival_cover';
+import { gpuPrepNow, recordGpuPrepEvent } from '../render/gpu_prep_events';
+import {
+  createLoadSettleRun,
+  LOAD_SETTLE_RADIUS_YD,
+  LOGIN_SETTLE_BAND,
+  type LoadSettleEnd,
+  type LoadSettleReading,
+  loadSettleBandPercent,
+  stepLoadSettle,
+  TELEPORT_SETTLE_BAND,
+} from './load_settle_core';
+import { worldSettleCapMs } from './ui_effects_profile';
+
+/** Which curtain is waiting: the world entry or a blocking teleport. */
+export type LoadSettleArrival = 'login' | 'teleport';
+
+/** The renderer slice the wait reads (Renderer.worldSettleSnapshot). */
+export interface LoadSettleRenderer {
+  worldSettleSnapshot(
+    radius: number,
+    reset?: boolean,
+  ): {
+    settled: boolean;
+    weightedRemaining: number;
+    blockers: readonly { kind: string; remaining: number }[];
+  };
+}
+
+export interface LoadSettleOutcome {
+  arrival: LoadSettleArrival;
+  end: LoadSettleEnd;
+  waitedMs: number;
+  capMs: number;
+  polls: number;
+  /** The blockers still up when the curtain lifted (`kind:remaining`, comma
+   *  separated, empty when settled): what the cap had to cut short. */
+  blockersAtLift: string;
+}
+
+export interface WorldSettleWaitDeps {
+  /** Read per poll: a graphics rebuild swaps the live renderer. */
+  renderer: () => LoadSettleRenderer;
+  online: boolean;
+  /** The STATIC device profile (GFX.constrainedMemory / GFX.tightMemory),
+   *  never the governor: it picks the cap. */
+  tier: { constrainedMemory: boolean; tightMemory: boolean };
+  /** Paints the loading-bar percent (main.ts setLoadingPercent). */
+  setPercent: (percent: number) => void;
+  /** Injected by tests; default to the GPU-prep clock, requestAnimationFrame,
+   *  the real settle arm and the dev console. */
+  now?: () => number;
+  nextFrame?: (callback: () => void) => void;
+  setSettle?: (active: boolean) => void;
+  log?: (line: string) => void;
+}
+
+/** The event key a wait's outcome rides under (gpu_prep_events `arrival`), the
+ *  same prefix the perf beacon's entry-reveal summary reads
+ *  (src/game/perf_entry_reveal_core.ts). */
+export function loadSettleEventKey(arrival: LoadSettleArrival, establishingShot: boolean): string {
+  if (arrival === 'teleport') return `${ENTRY_WAIT_EVENT_KEY}:teleport`;
+  return establishingShot ? ENTRY_WAIT_ESTABLISHING_EVENT_KEY : ENTRY_WAIT_EVENT_KEY;
+}
+
+const waitedMs = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0);
+
+function describeBlockers(blockers: readonly { kind: string; remaining: number }[]): string {
+  let out = '';
+  for (const blocker of blockers) {
+    out += `${out.length > 0 ? ',' : ''}${blocker.kind}:${blocker.remaining}`;
+  }
+  return out;
+}
+
+/**
+ * Wait for the world around the player to settle, or for the cap. Never
+ * rejects: a probe that throws ends the wait at once ('probe-error'), so the
+ * curtain always lifts. The caller holds the arrival cover for the duration.
+ */
+export function waitForWorldSettle(
+  deps: WorldSettleWaitDeps & { arrival: LoadSettleArrival },
+): Promise<LoadSettleOutcome> {
+  const now = deps.now ?? gpuPrepNow;
+  const nextFrame =
+    deps.nextFrame ??
+    ((callback: () => void): void => {
+      requestAnimationFrame(() => callback());
+    });
+  const setSettle = deps.setSettle ?? setArrivalSettle;
+  const log = deps.log ?? ((line: string): void => console.info(line));
+  const band = deps.arrival === 'login' ? LOGIN_SETTLE_BAND : TELEPORT_SETTLE_BAND;
+  const capMs = worldSettleCapMs(deps.tier);
+  const establishingShot = arrivalEstablishingShotActive();
+  const run = createLoadSettleRun(now(), capMs);
+  const reading: LoadSettleReading = { settled: false, weightedRemaining: 0 };
+  let blockersAtLift = '';
+  let warned = false;
+  setSettle(true);
+  return new Promise<LoadSettleOutcome>((resolve) => {
+    const done = (end: LoadSettleEnd): void => {
+      setSettle(false);
+      const outcome: LoadSettleOutcome = {
+        arrival: deps.arrival,
+        end,
+        waitedMs: waitedMs(run.endedAtMs - run.startedAtMs),
+        capMs,
+        polls: run.polls,
+        blockersAtLift: end === 'settled' ? '' : blockersAtLift,
+      };
+      try {
+        deps.setPercent(band.to);
+        recordGpuPrepEvent({
+          kind: 'arrival',
+          key: loadSettleEventKey(deps.arrival, establishingShot),
+          ageMs: outcome.waitedMs,
+          units: capMs,
+          totalRoots: arrivalHeldImminentKeys(),
+        });
+        // Dev channel, English on purpose (like [load-profile]).
+        log(
+          `[load-settle] ${deps.arrival} ${end} ${Math.round(outcome.waitedMs)}ms ` +
+            `cap=${capMs} polls=${run.polls} online=${deps.online}` +
+            (outcome.blockersAtLift ? ` blockers=${outcome.blockersAtLift}` : ''),
+        );
+      } catch (err) {
+        console.warn('Load settle report failed', err);
+      }
+      resolve(outcome);
+    };
+    const poll = (): void => {
+      let ok = true;
+      try {
+        // The first poll starts a new run in the probe: its progress peak and
+        // the perf readout restart, so a teleport is not read against the boot.
+        const verdict = deps.renderer().worldSettleSnapshot(LOAD_SETTLE_RADIUS_YD, run.polls === 0);
+        // The verdict is the probe's reused scratch: copy before the next poll.
+        reading.settled = verdict.settled;
+        reading.weightedRemaining = verdict.weightedRemaining;
+        blockersAtLift = describeBlockers(verdict.blockers);
+      } catch (err) {
+        ok = false;
+        if (!warned) {
+          warned = true;
+          console.warn('World settle probe failed; lifting the curtain', err);
+        }
+      }
+      const end = stepLoadSettle(run, now(), ok ? reading : null);
+      if (end !== null) {
+        done(end);
+        return;
+      }
+      try {
+        deps.setPercent(loadSettleBandPercent(band.from, band.to, run.progress));
+      } catch (err) {
+        console.warn('Load settle progress failed', err);
+      }
+      schedule();
+    };
+    // A frame source that cannot be armed ends the wait like a broken probe:
+    // the curtain must always lift.
+    const schedule = (): void => {
+      try {
+        nextFrame(poll);
+      } catch (err) {
+        console.warn('Load settle frame source failed; lifting the curtain', err);
+        done(stepLoadSettle(run, now(), null) ?? 'probe-error');
+      }
+    };
+    // The first poll waits for a frame: the wait starts before the renderer has
+    // run a frame for this curtain (see the landing frame in the core).
+    schedule();
+  });
+}
+
+/** Bind the session-wide inputs once (main.ts), so each curtain only names its
+ *  arrival. */
+export function createWorldSettleWait(
+  deps: WorldSettleWaitDeps,
+): (arrival: LoadSettleArrival) => Promise<LoadSettleOutcome> {
+  return (arrival) => waitForWorldSettle({ ...deps, arrival });
+}

@@ -1072,7 +1072,9 @@ const MONOLITHS: MonolithRow[] = [
     // Lowered again when the deferred link pacing moved into the queue
     // admission (link_frame_ledger.ts) and the arms lost their lane argument.
     // Exact count.
-    ceiling: 12173,
+    // Lowered again by the load-screen settle Phase 4: the view-create budget
+    // feed moved to src/render/view_create_budget.ts (wc -l on the tree).
+    ceiling: 12155,
     seam: 'a new src/render/<thing>.ts module the renderer calls (src/render/CLAUDE.md)',
   },
   {
@@ -1585,7 +1587,10 @@ const MONOLITHS: MonolithRow[] = [
     // Landing-first integration extracts the project counter and community tracking.
     // Re-pin the combined release entrypoint at its measured size, with zero slack.
     // LOWERED to 10773 at the merge of PR 4390 (riding ranks) over release/v0.45.0. wc -l.
-    ceiling: 10773,
+    // LOWERED to 10763 by the load-screen settle Phase 4: the world-entry curtain's
+    // start under the cover and its settle wait live in src/game (arrival_warmup.ts,
+    // load_settle.ts); main.ts only calls them. wc -l. Exact count.
+    ceiling: 10763,
     seam: 'a src/game/ or src/ui/ sibling module; main.ts is a firewall, not a home',
   },
   {

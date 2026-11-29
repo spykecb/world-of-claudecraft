@@ -856,6 +856,9 @@ const UI_PURE_CORES = [
   // Imported by the diagnosis core above: the purity scan does not follow imports.
   'src/game/perf_frame_health_core.ts',
   'src/game/post_entry_warmups_core.ts',
+  // The settle curtain's decision core: when a loading screen may lift and what
+  // its bar shows. Clock-free (the wiring in load_settle.ts passes the time).
+  'src/game/load_settle_core.ts',
   'src/game/perf_shader_warm_core.ts',
   'src/game/ui_effects_profile.ts',
   'src/game/glider_pitch_input.ts',

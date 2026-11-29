@@ -9,7 +9,9 @@ import {
   uiEffectsAllowFctCrit,
   uiEffectsProfilesEqual,
   uiEffectsTokens,
-  worldEntryGpuSettleCoverMs,
+  WORLD_SETTLE_CAP_CONSTRAINED_MS,
+  WORLD_SETTLE_CAP_MS,
+  worldSettleCapMs,
 } from '../src/game/ui_effects_profile';
 
 describe('loading curtain reduced-motion timing', () => {
@@ -19,36 +21,34 @@ describe('loading curtain reduced-motion timing', () => {
   });
 });
 
-it('keeps offline desktop settling covered without delaying an authoritative online player', () => {
-  expect(
-    worldEntryGpuSettleCoverMs({
-      adaptiveBudget: true,
-      constrainedMemory: false,
-      online: false,
-    }),
-  ).toBe(1800);
-  expect(
-    worldEntryGpuSettleCoverMs({
-      adaptiveBudget: true,
-      constrainedMemory: false,
-      online: true,
-    }),
-  ).toBe(0);
-  expect(
-    worldEntryGpuSettleCoverMs({
-      adaptiveBudget: false,
-      constrainedMemory: false,
-      online: false,
-    }),
-  ).toBe(0);
-  expect(
-    worldEntryGpuSettleCoverMs({
-      adaptiveBudget: true,
-      constrainedMemory: true,
-      online: false,
-    }),
-  ).toBe(0);
+describe('the settle curtain cap (online login and teleports wait for settle up to the cap)', () => {
+  // The WoW model: a loading screen holds until the client has the world it
+  // lands in while the character is already live on the server. So online and
+  // offline take the SAME cap (there is no online input at all, where online
+  // used to wait 0), and only the static device profile moves it.
+  it('caps desktop at 10 s and constrained or phone-class devices at 15 s', () => {
+    expect(WORLD_SETTLE_CAP_MS).toBe(10_000);
+    expect(WORLD_SETTLE_CAP_CONSTRAINED_MS).toBe(15_000);
+    expect(worldSettleCapMs({ constrainedMemory: false, tightMemory: false })).toBe(10_000);
+    expect(worldSettleCapMs({ constrainedMemory: true, tightMemory: false })).toBe(15_000);
+    expect(worldSettleCapMs({ constrainedMemory: false, tightMemory: true })).toBe(15_000);
+    expect(worldSettleCapMs({ constrainedMemory: true, tightMemory: true })).toBe(15_000);
+  });
+
+  it('reads only the static profile: no online input and no governor reading', () => {
+    // Fairness: tier knobs read the static preset, never the FPS governor.
+    const src = readFileSync(
+      fileURLToPath(new URL('../src/game/ui_effects_profile.ts', import.meta.url)),
+      'utf8',
+    );
+    const start = src.indexOf('export function worldSettleCapMs(');
+    const body = src.slice(start, src.indexOf('\n}\n', start));
+    expect(body).not.toContain('online');
+    expect(body).not.toMatch(/governor|frameMs|fps/i);
+    expect(src).not.toContain('worldEntryGpuSettleCoverMs');
+  });
 });
+
 // The resolver is the ONLY place the HUD effect precedence lives. These tests pin
 // every documented rule so a regression (a dropped clamp, glass dropped under
 // reduced-motion, low no longer cutting cost) fails here instead of in the page.

@@ -23,8 +23,8 @@
 // `nowMs`), no randomness. Registered in RENDER_PURE_CORES.
 
 /** The longest the world draw is withheld after a restore, online and
- *  offline alike: the offline arrival bound (src/game/arrival_warmup.ts
- *  ARRIVAL_REVEAL_SETTLE_MAX_MS, pinned equal by the tests). Shorter than the
+ *  offline alike: sized as the old offline arrival bound (3 s, before the
+ *  settle curtain replaced it with its own cap). Shorter than the
  *  frozen restore frame it replaces (2.3 s on an RTX 3090, 3.3 s in a traced
  *  AMD session, both with the whole client frozen), and everything but the 3D
  *  view stays live meanwhile. */
