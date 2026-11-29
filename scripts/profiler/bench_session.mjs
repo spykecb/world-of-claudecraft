@@ -108,6 +108,14 @@ export function readLoadProfileSummary() {
   return summary ? JSON.parse(JSON.stringify(summary)) : null;
 }
 
+/** Page function (self-contained): the settle curtain's recorded outcomes
+ *  (src/game/load_settle.ts `window.__wocLoadSettle`: arrival, end reason, waited ms, cap,
+ *  polls, the blockers at the lift), or null on a build without the settle curtain. */
+export function readLoadSettleOutcomes() {
+  const outcomes = window.__wocLoadSettle;
+  return Array.isArray(outcomes) ? JSON.parse(JSON.stringify(outcomes)) : null;
+}
+
 /**
  * Compact a load-profile summary to names and durations only (the phase tree keeps its nesting;
  * counts, start offsets and self times are dropped). null for anything that is not a summary.
@@ -172,7 +180,13 @@ async function readSessionTail(p) {
   } catch {
     // best effort, like the environment read
   }
-  return { browserVersion, input, environment, loadProfile };
+  let loadSettle = null;
+  try {
+    loadSettle = await p.page.evaluate(readLoadSettleOutcomes);
+  } catch {
+    // best effort, like the environment read
+  }
+  return { browserVersion, input, environment, loadProfile, loadSettle };
 }
 
 /**
@@ -182,7 +196,8 @@ async function readSessionTail(p) {
  * absent: no seed, `onMissingSeed` is called instead). session: { p, chromiumFlags, policy,
  * runFields() } where runFields() reads the end-of-run page facts and returns the shared run
  * record fields in order (input, browserVersion, chromiumFlags, headless, environment,
- * loadProfile, policy, tier, url, viewport). Returns whatever body returns; always closes.
+ * loadProfile, loadSettle, policy, tier, url, viewport). Returns whatever body returns; always
+ * closes.
  */
 export async function withBenchSession(
   {
@@ -205,7 +220,8 @@ export async function withBenchSession(
   const chromiumFlags = effectiveChromiumArgs(p);
   const policy = { intro, allowDev: allowDev === true };
   const runFields = async () => {
-    const { browserVersion, input, environment, loadProfile } = await readSessionTail(p);
+    const { browserVersion, input, environment, loadProfile, loadSettle } =
+      await readSessionTail(p);
     return {
       input,
       browserVersion,
@@ -213,6 +229,7 @@ export async function withBenchSession(
       headless: p.headless === true,
       ...environment,
       loadProfile,
+      loadSettle,
       policy,
       tier: tier ?? null,
       url: postLoadUrl(targets.gameUrl, tier, extraQuery),

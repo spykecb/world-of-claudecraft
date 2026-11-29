@@ -7,8 +7,9 @@
 // The WoW model, online and offline alike: a WoW loading screen holds until the
 // client has the world it lands in, while the character is already live on the
 // server. Here the same: the server is never told, nothing about the character
-// changes, movement stays suspended until the reveal (main.ts gameInputReady;
-// ability keys are not blocked by the curtain, as before it), and
+// changes, the player is not controllable until the reveal (movement through
+// main.ts gameInputReady, every gameplay key through gameplay_input_gate.ts
+// loadingCurtainUp), and
 // the cap bounds how long a live character can sit behind the screen. The one
 // documented difference online is that the world may change around the player
 // during the wait (entities arrive with the snapshots), which is exactly what
@@ -97,6 +98,29 @@ export function loadSettleEventKey(arrival: LoadSettleArrival, establishingShot:
 
 const waitedMs = (ms: number): number => (Number.isFinite(ms) && ms > 0 ? ms : 0);
 
+/** How many outcomes the debug record keeps (a login plus a few teleports). */
+export const LOAD_SETTLE_OUTCOME_LIMIT = 8;
+const outcomes: LoadSettleOutcome[] = [];
+
+/** The last waits' outcomes, oldest first: the bench reads them as
+ *  `window.__wocLoadSettle` (scripts/profiler/bench_session.mjs), because the
+ *  end reason and the blockers cut short at a cap are what a capture must
+ *  attribute. Debug surface only; plain data. */
+export function loadSettleOutcomes(): readonly LoadSettleOutcome[] {
+  return outcomes;
+}
+
+function rememberOutcome(outcome: LoadSettleOutcome): void {
+  outcomes.push(outcome);
+  if (outcomes.length > LOAD_SETTLE_OUTCOME_LIMIT) outcomes.shift();
+  (globalThis as { __wocLoadSettle?: readonly LoadSettleOutcome[] }).__wocLoadSettle = outcomes;
+}
+
+/** Test reset for the outcome record. */
+export function resetLoadSettleOutcomesForTest(): void {
+  outcomes.length = 0;
+}
+
 function describeBlockers(blockers: readonly { kind: string; remaining: number }[]): string {
   let out = '';
   for (const blocker of blockers) {
@@ -151,6 +175,7 @@ export function waitForWorldSettle(
         polls: run.polls,
         blockersAtLift: end === 'settled' ? '' : describeBlockers(blocked),
       };
+      rememberOutcome(outcome);
       try {
         paint(band.to);
         recordGpuPrepEvent({

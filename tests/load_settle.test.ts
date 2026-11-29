@@ -4,8 +4,11 @@
 // faked, so a case drives the whole wait with plain numbers.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  LOAD_SETTLE_OUTCOME_LIMIT,
   type LoadSettleRenderer,
   loadSettleEventKey,
+  loadSettleOutcomes,
+  resetLoadSettleOutcomesForTest,
   type WorldSettleWaitDeps,
   waitForWorldSettle,
 } from '../src/game/load_settle';
@@ -33,6 +36,7 @@ import {
 import { gpuPrepEventsSnapshot, resetGpuPrepEventsForTest } from '../src/render/gpu_prep_events';
 
 afterEach(() => {
+  resetLoadSettleOutcomesForTest();
   resetArrivalCoverForTest();
   resetGpuPrepEventsForTest();
   vi.restoreAllMocks();
@@ -394,6 +398,21 @@ describe('waitForWorldSettle (the wiring)', () => {
     expect(outcome.end).toBe('settled');
     const events = gpuPrepEventsSnapshot().events.filter((e) => e.kind === 'arrival');
     expect(events.at(-1)?.key).toBe(ENTRY_WAIT_ESTABLISHING_EVENT_KEY);
+  });
+
+  it('keeps a bounded record of the outcomes for the bench (window.__wocLoadSettle)', async () => {
+    for (let i = 0; i < LOAD_SETTLE_OUTCOME_LIMIT + 3; i++) {
+      const r = waitRig();
+      const wait = waitForWorldSettle({ ...r.deps, arrival: i === 0 ? 'login' : 'teleport' });
+      r.frame(1000, 100);
+      await wait;
+    }
+    const record = loadSettleOutcomes();
+    expect(record).toHaveLength(LOAD_SETTLE_OUTCOME_LIMIT);
+    // Oldest dropped first: the login fell out, the latest teleports stay.
+    expect(record.every((o) => o.arrival === 'teleport')).toBe(true);
+    expect(record.at(-1)).toMatchObject({ end: 'cap', blockersAtLift: 'compile-debt:10' });
+    expect((globalThis as { __wocLoadSettle?: unknown }).__wocLoadSettle).toBe(record);
   });
 
   it('a hidden tab keeps the curtain up: no frame, no poll, no lift', async () => {

@@ -5,6 +5,7 @@ import {
   POST_LOAD_ANTI_THROTTLE_ARGS,
   POST_LOAD_DESKTOP_POINTER_ARGS,
   postLoadUrl,
+  readLoadSettleOutcomes,
   withBenchSession,
 } from '../scripts/profiler/bench_session.mjs';
 import * as postLoadCollector from '../scripts/profiler/post_load_collector.mjs';
@@ -69,6 +70,9 @@ function makeFake(log) {
           }
           if (text.includes('scriptSrcs')) return { scriptSrcs: ['/assets/main-abc.js'], gpu: 'G' };
           if (text.includes('__loadProfile')) return { totalMs: 5, unattributedMs: 0, phases: [] };
+          if (text.includes('__wocLoadSettle')) {
+            return [{ arrival: 'login', end: 'cap', waitedMs: 10000, blockersAtLift: 'horizon:1' }];
+          }
           if (text.includes('performance.now')) return 0;
           return null;
         },
@@ -101,11 +105,31 @@ const SHARED_FIELDS = [
   'entryScript',
   'entryHash',
   'loadProfile',
+  'loadSettle',
   'policy',
   'tier',
   'url',
   'viewport',
 ];
+
+describe('readLoadSettleOutcomes', () => {
+  it('reads window.__wocLoadSettle as plain data, null on a build without it', () => {
+    const prior = globalThis.window;
+    try {
+      const outcomes = [
+        { arrival: 'teleport', end: 'settled', waitedMs: 1200, blockersAtLift: '' },
+      ];
+      globalThis.window = { __wocLoadSettle: outcomes };
+      const read = readLoadSettleOutcomes();
+      expect(read).toEqual(outcomes);
+      expect(read).not.toBe(outcomes);
+      globalThis.window = {};
+      expect(readLoadSettleOutcomes()).toBeNull();
+    } finally {
+      globalThis.window = prior;
+    }
+  });
+});
 
 describe('bench session: both runners share it', () => {
   it('issues identical launch options, pre-navigation registrations and enter for the same options', async () => {
@@ -191,6 +215,8 @@ describe('bench session: both runners share it', () => {
       url: 'http://127.0.0.1:5199/?perf&gfx=high&fpscap=display&governor=0',
       viewport: { width: 1920, height: 1080 },
       loadProfile: { totalMs: 5, unattributedMs: 0, phases: [] },
+      // The end reason and the blockers cut short at the cap ride every run record.
+      loadSettle: [{ arrival: 'login', end: 'cap', waitedMs: 10000, blockersAtLift: 'horizon:1' }],
     });
   });
 
@@ -212,6 +238,8 @@ describe('bench session: both runners share it', () => {
       'entryScript',
       'entryHash',
       'loadProfile',
+      // The settle curtain's outcomes (window.__wocLoadSettle), after the load profile.
+      'loadSettle',
       'policy',
       'tier',
       'url',
