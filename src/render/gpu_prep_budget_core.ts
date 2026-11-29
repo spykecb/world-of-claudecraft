@@ -80,8 +80,12 @@ export function gpuPrepCoverAdmits(priority: number | undefined): boolean {
  * dropped manifest entries and `programs.compile-post-paint`) are admitted only
  * once the arrival's own keys have drained (`arrivalDrained`: no imminent held
  * reveal key and nothing pending at ACTIONABLE_VIEW, LIVE_VIEW or
- * VISIBLE_PREWARM, `gpuPrepArrivalDrained`). BACKGROUND stays refused: it is
- * cosmetic and never ends, so a curtain that ran it would only lengthen itself.
+ * VISIBLE_PREWARM, `gpuPrepArrivalDrained`). BACKGROUND link units stay
+ * refused: they are cosmetic and never end, so a curtain that ran them would
+ * only lengthen itself. The rule decides on the RUN priority, so every gate's
+ * touch and upload pieces (TAIL_PIECE, whatever their gate's lane) are
+ * admitted as `gpuPrepCoverAdmits` admits them, ahead of the debt only by
+ * their own rank; they exist only once their gate's link has run.
  */
 export function gpuPrepSettleCoverAdmits(
   priority: number | undefined,
