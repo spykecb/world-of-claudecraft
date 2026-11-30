@@ -69,7 +69,7 @@ import { createAmbienceState } from './ambience_state_core';
 import { isVisuallyDead } from './anim_state';
 import { AOE_RING_LIFETIME } from './aoe_ring';
 import { buildAoeRingMesh } from './aoe_ring_mesh';
-import { arrivalCoverActive, noteArrivalIfTeleported } from './arrival_cover';
+import { arrivalCoverActive, arrivalSettleActive, noteArrivalIfTeleported } from './arrival_cover';
 import { ktx2RetainedSourceBytes } from './assets/ktx2_mip_release';
 import { formatResidencyBudget, residencyBudget } from './assets/residency_budget';
 import type { AmbientPointSource, SpatialAudioSink, Surface } from './audio_sink';
@@ -462,7 +462,7 @@ import { characterGhostLook } from './ghost_style_core';
 import { GlacialFrontVisual } from './glacial_front_visual';
 import { GoblinRocketSledFx } from './goblin_rocket_sled_fx';
 import { updateGodRayShafts } from './god_ray_shafts';
-import { createGpuPrepAdmission } from './gpu_prep_admission';
+import { arrivalOutsideWorkOf, createGpuPrepAdmission } from './gpu_prep_admission';
 import { createGpuPrepBudget } from './gpu_prep_budget_core';
 import { gpuPrepEventsSnapshot } from './gpu_prep_events';
 import { createGpuTimerProbe, type GpuTimerProbe } from './gpu_timer_probe';
@@ -930,6 +930,7 @@ import {
   WarlockMeteorFx,
   warlockMeteorDensityScale,
 } from './warlock_meteor_fx';
+import { warmRadiiOf } from './warm_radius_core';
 import {
   isMobEngageCue,
   type WarriorCastVisualPlan,
@@ -999,8 +1000,11 @@ import { zonePrewarmTemplateIds } from './zone_prewarm_templates_core';
 import {
   claimZoneStreamRecheck,
   createZoneStreamRecheck,
+  escalatePendingZonePrepares,
+  escalatesAllPendingZones,
   INITIAL_SKY_PREWARM_RADIUS,
   MAX_OUTDOOR_FOG_FAR,
+  warmZoneRingYd,
   zoneEntryPoint,
   zonesWithinStreamingHorizon,
 } from './zone_streaming';
@@ -1919,7 +1923,10 @@ export class Renderer {
   // before the frame it lands in stops being a frame the player got.
   private gpuPrepBudget = createGpuPrepBudget({ targetFrameMs: GFX.budget.dropFrameMs });
   readonly backgroundGpuWork = createBackgroundGpuQueue({
-    admission: createGpuPrepAdmission(this.gpuPrepBudget),
+    admission: createGpuPrepAdmission(
+      this.gpuPrepBudget,
+      arrivalOutsideWorkOf(() => this.viewCandidates),
+    ),
   });
   // Serial tail for spirit-puppet construction: several models resolve at once
   // when a class is first sighted, so the builds queue behind one another and
@@ -3680,6 +3687,11 @@ export class Renderer {
         !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone),
       origin: () => this.sim.player.pos,
       farVistaReady: () => !this.farVista.enabled || this.vistaLive(),
+      streaming: {
+        zoneRingYd: () => warmRadiiOf(GFX).zoneRingYd,
+        grassPending: () => this.foliage.settlePending(),
+        placedAssetsPending: () => this.placedAssetsView?.streamSettlePending() ?? 0,
+      },
     });
     return this.worldSettle;
   }
@@ -9139,6 +9151,7 @@ export class Renderer {
         residencyFar,
         frameLoadMs(Math.max(0, dt * 1000)),
         this.renderBudgetState.externalFrameCap || chosenCadenceMissShare() >= 0,
+        arrivalSettleActive(),
       );
       if (vista) {
         // Entry settle (one-shot, armed by farVistaReady behind the opaque
@@ -11374,40 +11387,25 @@ export class Renderer {
       this.vistaLive() && this.fogState === 'outdoor'
         ? Math.min((this.scene.fog as THREE.Fog).near, fogFar * 0.55)
         : (this.scene.fog as THREE.Fog).near;
-    this.queueVisibleZonePrepares(Math.max(fogFar, this.lastRequestedFogFar));
-    // The player standing in a zone whose background prepare is still running
-    // escalates that build to fast pacing: the ground under their feet must
-    // not keep crawling in at idle-slot speed (a border walk arrives before
-    // the neighbour's idle prepare finishes by design; this is its handoff).
-    {
-      const standingZoneId = this.zoneIdAt(p.pos.x, p.pos.z);
-      if (standingZoneId !== null && this.pendingZonePrepares.has(standingZoneId)) {
-        this.terrainView.escalateZone(standingZoneId);
-      }
-      // ...and so does a NEIGHBOUR's unbuilt ground while it is holding the
-      // detail horizon in. Standing-zone-only escalation left the common case
-      // unserved: unbuilt ground a couple of hundred yards over a border
-      // collapses the horizon the player is looking through and hands the
-      // mid-field to the coarse vista mesh, which carries no splat texture and
-      // takes no shadows. (The clamp is directional now, so this fires on
-      // ground actually in frame rather than on anything within a radius; that
-      // makes it rarer, not less worth escalating.) Every prepare in flight is
-      // escalated rather than the one owning the binding chunk: the queue is
-      // urgency-ordered nearest-first and runs one zone at a time, so that is
-      // the same zone in all but a race, at no spatial-query cost. See
-      // detail_horizon_core.ts for why this is safe to leave on.
-      //
-      // Vista arm only, deliberately. The fogged arm hides the same clamp
-      // behind its murk wall rather than showing coarse ground through it, so
-      // the artifact this trades frame time for does not exist there, and its
-      // tiers are the ones least able to afford the trade.
-      const vistaOutdoor = this.farVista.enabled && this.fogState === 'outdoor';
-      if (vistaOutdoor && detailHorizonStarved(fogFar, this.entryDetailHorizon.demandFar())) {
-        for (const zoneId of this.pendingZonePrepares.keys()) {
-          this.terrainView.escalateZone(zoneId);
-        }
-      }
-    }
+    const settleCovered = arrivalSettleActive();
+    this.queueVisibleZonePrepares(
+      warmZoneRingYd(
+        Math.max(fogFar, this.lastRequestedFogFar),
+        warmRadiiOf(GFX).zoneRingYd,
+        settleCovered,
+      ),
+    );
+    // Escalation rule and rationale: zone_streaming.ts escalatePendingZonePrepares.
+    escalatePendingZonePrepares(
+      this.pendingZonePrepares,
+      this.zoneIdAt(p.pos.x, p.pos.z),
+      escalatesAllPendingZones(
+        settleCovered,
+        this.farVista.enabled && this.fogState === 'outdoor',
+        detailHorizonStarved(fogFar, this.entryDetailHorizon.demandFar()),
+      ),
+      this.terrainView,
+    );
     this.terrainView.update(this.camera.position.x, this.camera.position.z, fogFar, focusX, focusZ);
     this.authoredLayers?.updateDecals(this.camera.position.x, this.camera.position.z, fogFar);
     this.farTerrainView.update(

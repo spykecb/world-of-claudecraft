@@ -9,6 +9,7 @@ import {
 } from '../sim/data';
 import { grassClearedAt } from '../sim/grass_clear';
 import { roadDistance, terrainCutAtHeight, terrainHeight, zoneBiomeAt } from '../sim/world';
+import { arrivalSettleActive } from './arrival_cover';
 import {
   activateDenseSlot,
   type DenseSlotState,
@@ -52,6 +53,7 @@ import {
 } from './meadow_tuning';
 import { paletteLabPanelEnabled } from './palette_lab';
 import { bladeSectorAxis, renderLayerDisabled } from './render_dev_flags';
+import { bladePlaceBudget } from './streaming_cover_core';
 import { groundGrassColorAt, groundLushnessAt } from './terrain_chunk_build';
 import { GRASS_WIND_TIME_SCALE } from './tree_sway';
 
@@ -546,7 +548,8 @@ export function buildBladeGrass(
       // re-placed slots this frame. Ranges are queued per sector, never
       // cleared here: the renderer clears them after it actually uploads, so
       // a skipped frame keeps its pending spans alive.
-      const budget = fastRefill ? Math.max(PLACE_BUDGET, Math.ceil(POOL / 4)) : PLACE_BUDGET;
+      // Under the settle arm the carpet fills at the fast-refill budget.
+      const budget = bladePlaceBudget(arrivalSettleActive(), fastRefill, PLACE_BUDGET, POOL);
       pending = scanTargetBlock(baseI, baseJ, budget);
       if (!pending) fastRefill = false;
       sectorPool.queueUploads();

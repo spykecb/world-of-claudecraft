@@ -1074,7 +1074,10 @@ const MONOLITHS: MonolithRow[] = [
     // Exact count.
     // Lowered again by the load-screen settle Phase 4: the view-create budget
     // feed moved to src/render/view_create_budget.ts (wc -l on the tree).
-    ceiling: 12155,
+    // Lowered again by Phase 5: the pending-zone escalation moved into
+    // zone_streaming.ts (escalatePendingZonePrepares), which paid for the
+    // warm-radius wiring. Exact count.
+    ceiling: 12153,
     seam: 'a new src/render/<thing>.ts module the renderer calls (src/render/CLAUDE.md)',
   },
   {

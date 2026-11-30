@@ -3,6 +3,11 @@
 // reconciles as they travel, the editor's zone-stream discipline. Editor
 // hosts (rebuildAll) never stream.
 import { describe, expect, it } from 'vitest';
+import {
+  resetArrivalCoverForTest,
+  setArrivalCover,
+  setArrivalSettle,
+} from '../src/render/arrival_cover';
 import { PlacedAssetsView } from '../src/render/placed_assets';
 import { GRASS_PATCH_PATH } from '../src/sim/map_doc';
 import type { PlacedAsset } from '../src/sim/types';
@@ -46,6 +51,48 @@ describe('placed-asset residency streaming', () => {
     const midSwap = residentCount(view);
     view.streamResidency(19_990, 0);
     expect(Math.abs(residentCount(view) - midSwap)).toBeLessThanOrEqual(24);
+  });
+
+  it('behind a settle curtain lifts the op cap and settles its count to zero', () => {
+    const view = new PlacedAssetsView(linePlacements(), 1, { streamAround: { x: 0, z: 0 } });
+    // Boot (force) reconciled the whole map around the spawn: nothing owed.
+    expect(view.streamSettlePending()).toBe(0);
+    // Live teleport to the middle of the line (~131 slots inside 650 yd):
+    // the 24-op cap holds, and the count owes the new keep radius.
+    view.streamResidency(10_000, 0);
+    expect(view.streamSettlePending()).toBeGreaterThan(0);
+    const live = new PlacedAssetsView(linePlacements(), 1, { streamAround: { x: 0, z: 0 } });
+    let liveFrames = 0;
+    while (live.streamSettlePending() > 0 || liveFrames === 0) {
+      live.streamResidency(10_000, 0);
+      if (++liveFrames > 200) break;
+    }
+    expect(liveFrames).toBeGreaterThanOrEqual(6);
+
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    try {
+      let coverFrames = 0;
+      while (view.streamSettlePending() > 0 && coverFrames < 200) {
+        view.streamResidency(10_000, 0);
+        coverFrames++;
+      }
+      // one pass examines every slot; the 8 ms ceiling may split it once
+      expect(coverFrames).toBeLessThanOrEqual(3);
+      expect(view.streamSettlePending()).toBe(0);
+      const entries = (view as unknown as { entries: Map<number, unknown> }).entries;
+      for (let i = 935; i <= 1065; i++) expect(entries.has(i)).toBe(true);
+      expect(entries.has(0)).toBe(false);
+    } finally {
+      resetArrivalCoverForTest();
+    }
+    // With the arm down the live cap is back: one slice moves at most 24.
+    const before = residentCount(view);
+    view.streamResidency(0, 0);
+    expect(Math.abs(residentCount(view) - before)).toBeLessThanOrEqual(24);
+    // An editor host owes nothing.
+    view.rebuildAll([]);
+    expect(view.streamSettlePending()).toBe(0);
   });
 
   it('never streams on an editor host (rebuildAll owns residency)', () => {

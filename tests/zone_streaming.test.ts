@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { fogFarForBuiltGround } from '../src/render/chunk_residency_core';
+import { ZONE_EVICTION_RADIUS, zonesEligibleForEviction } from '../src/render/zone_eviction_core';
 import {
   ARRIVAL_NEIGHBOR_STREAM_RADIUS,
   claimZoneStreamRecheck,
   createZoneStreamRecheck,
   distanceSqToZone,
+  escalatePendingZonePrepares,
+  escalatesAllPendingZones,
   INITIAL_SKY_PREWARM_RADIUS,
+  MAX_OUTDOOR_FOG_FAR,
+  warmZoneRingYd,
   ZONE_STREAM_RECHECK_DISTANCE,
   zoneEntryPoint,
   zonesWithinStreamingHorizon,
@@ -225,5 +230,68 @@ describe('active world streaming zones', () => {
     } finally {
       setActiveWorldContent(null);
     }
+  });
+});
+
+describe('settle-curtain zone arms', () => {
+  it('leaves the live radius untouched without a cover, whatever the warm ring', () => {
+    for (const live of [180, 420, 700, 850]) {
+      for (const ring of [0, 300, 700, 2000, Number.NaN]) {
+        expect(warmZoneRingYd(live, ring, false)).toBe(live);
+      }
+    }
+  });
+
+  it('widens to the warm ring under the cover, never narrows, never past the fog ceiling', () => {
+    expect(warmZoneRingYd(320, 700, true)).toBe(700);
+    expect(warmZoneRingYd(760, 700, true)).toBe(760);
+    expect(warmZoneRingYd(320, 5000, true)).toBe(MAX_OUTDOOR_FOG_FAR);
+    expect(warmZoneRingYd(320, Number.NaN, true)).toBe(320);
+  });
+
+  it('never queues a zone the constrained eviction would release from the same spot', () => {
+    // The camera rides the boom within a few dozen yards of the player; the
+    // eviction margin over the ring ceiling must swallow that and more.
+    const boomSlackYd = 60;
+    expect(ZONE_EVICTION_RADIUS).toBeGreaterThan(MAX_OUTDOOR_FOG_FAR + boomSlackYd);
+    const prepared = new Set(ZONES.map((zone) => zone.id));
+    for (const zone of ZONES) {
+      const px = zone.hub.x;
+      const pz = zone.hub.z;
+      const ring = warmZoneRingYd(320, 5000, true);
+      const evictable = new Set(zonesEligibleForEviction(ZONES, prepared, zone.id, px, pz));
+      for (const queued of zonesWithinStreamingHorizon(ZONES, px + boomSlackYd, pz, ring)) {
+        expect(evictable.has(queued.id)).toBe(false);
+      }
+    }
+  });
+
+  it('escalates every pending prepare under the cover on every tier, and keeps the live rule', () => {
+    expect(escalatesAllPendingZones(true, false, false)).toBe(true);
+    expect(escalatesAllPendingZones(true, true, false)).toBe(true);
+    // Live: the renderer's existing vista-starved rule, verbatim.
+    expect(escalatesAllPendingZones(false, true, true)).toBe(true);
+    expect(escalatesAllPendingZones(false, true, false)).toBe(false);
+    expect(escalatesAllPendingZones(false, false, true)).toBe(false);
+    expect(escalatesAllPendingZones(false, false, false)).toBe(false);
+  });
+
+  it('escalates the standing zone live, every pending prepare when told, nothing else', () => {
+    const pending = new Map<string, Promise<void>>([
+      ['a', Promise.resolve()],
+      ['b', Promise.resolve()],
+    ]);
+    const run = (standing: string | null, all: boolean): string[] => {
+      const seen: string[] = [];
+      escalatePendingZonePrepares(pending, standing, all, {
+        escalateZone: (zoneId) => seen.push(zoneId),
+      });
+      return seen;
+    };
+    expect(run('a', false)).toEqual(['a']);
+    expect(run('c', false)).toEqual([]);
+    expect(run(null, false)).toEqual([]);
+    expect(run(null, true)).toEqual(['a', 'b']);
+    expect(run('c', true)).toEqual(['a', 'b']);
   });
 });

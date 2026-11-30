@@ -208,6 +208,11 @@ describe('reveal gate wiring (source pins)', () => {
     expect(ambience).toContain(
       'this.renderBudgetState.externalFrameCap || chosenCadenceMissShare() >= 0,',
     );
+    // Behind a settle curtain the ring walk drops its frame-headroom rule (Phase 5): the
+    // curtain's frame time is the admission ceiling by design, not render load.
+    expect(ambience).toContain(
+      'chosenCadenceMissShare() >= 0,\n        arrivalSettleActive(),\n      );',
+    );
   });
 
   it('props threads the gate into the per-frame far-cell and band updates', () => {

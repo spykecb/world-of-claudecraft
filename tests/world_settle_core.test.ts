@@ -31,7 +31,10 @@ function quiet(): WorldSettleInputs {
     assetDemandPending: 0,
     characterStreamPending: 0,
     zonesPending: 0,
+    grassChunksPending: 0,
+    placedAssetsPending: 0,
     horizonActive: false,
+    horizonRingsLeft: 0,
     horizonHoldReason: 'inactive',
     farVistaReady: true,
     delveInteriorsPending: 0,
@@ -78,6 +81,8 @@ describe('world settle core: each blocker kind alone', () => {
     ['asset-demand', (i) => (i.assetDemandPending = 11), 11],
     ['character-stream', (i) => (i.characterStreamPending = 12), 12],
     ['zones', (i) => (i.zonesPending = 2), 2],
+    ['grass', (i) => (i.grassChunksPending = 4), 4],
+    ['placed-assets', (i) => (i.placedAssetsPending = 30), 30],
     [
       'horizon',
       (i) => {
@@ -214,6 +219,12 @@ describe('world settle core: horizon rule', () => {
       i.horizonActive = active;
       i.horizonHoldReason = reason;
     });
+  const horizonRings = (active: boolean, reason: string, rings: number) =>
+    judge((i) => {
+      i.horizonActive = active;
+      i.horizonHoldReason = reason;
+      i.horizonRingsLeft = rings;
+    });
 
   for (const reason of ['compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced']) {
     it(`active with '${reason}' blocks with remaining 1`, () => {
@@ -228,6 +239,32 @@ describe('world settle core: horizon rule', () => {
       expect(v.blockers).toEqual([]);
     });
   }
+
+  it('a blocking horizon counts the rings it still has to open', () => {
+    const v = judge((i) => {
+      i.horizonActive = true;
+      i.horizonHoldReason = 'terrain';
+      i.horizonRingsLeft = 3;
+    });
+    expect(summary(v)).toEqual([['horizon', 3]]);
+    expect(v.weightedRemaining).toBe(3 * WORLD_SETTLE_WEIGHTS.horizon);
+  });
+
+  it('a blocking horizon counts at least one ring whatever the readout says', () => {
+    for (const rings of [0, -2, Number.NaN, 0.4]) {
+      const v = judge((i) => {
+        i.horizonActive = true;
+        i.horizonHoldReason = 'compile-debt';
+        i.horizonRingsLeft = rings;
+      });
+      expect(summary(v)).toEqual([['horizon', 1]]);
+    }
+  });
+
+  it('rings left never make a done or inactive horizon block', () => {
+    expect(horizonRings(true, 'complete', 3).settled).toBe(true);
+    expect(horizonRings(false, 'terrain', 3).settled).toBe(true);
+  });
 
   it('an unknown reason while active blocks (fail toward waiting)', () => {
     expect(summary(horizon(true, 'something-new'))).toEqual([['horizon', 1]]);
@@ -414,6 +451,8 @@ describe('world settle core: bad readings', () => {
     ['assetDemandPending', (i, n) => (i.assetDemandPending = n)],
     ['characterStreamPending', (i, n) => (i.characterStreamPending = n)],
     ['zonesPending', (i, n) => (i.zonesPending = n)],
+    ['grassChunksPending', (i, n) => (i.grassChunksPending = n)],
+    ['placedAssetsPending', (i, n) => (i.placedAssetsPending = n)],
     ['delveInteriorsPending', (i, n) => (i.delveInteriorsPending = n)],
     ['staticInteriorsInFlight', (i, n) => (i.staticInteriorsInFlight = n)],
   ];
@@ -467,6 +506,8 @@ describe('world settle core: weights', () => {
       'asset-demand': 2,
       'character-stream': 2,
       zones: 8,
+      grass: 1,
+      'placed-assets': 0.1,
       horizon: 2,
       'far-vista': 2,
       'delve-interior': 4,

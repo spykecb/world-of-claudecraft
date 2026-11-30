@@ -180,3 +180,79 @@ export function zoneEntryPoint(zone: ZoneDef, x: number, z: number): { x: number
     z: Math.max(zone.zMin + 1, Math.min(zone.zMax - 1, z)),
   };
 }
+
+/**
+ * The radius the visible-zone lane queues against. Live, it is the caller's
+ * relaxed fog request, untouched. Under a settle curtain (`covered`) it widens
+ * to the warm ring, so the zones the entry horizon will open are prepared
+ * while nothing is drawn, never in live frames after the reveal. The widening
+ * is clamped to MAX_OUTDOOR_FOG_FAR, the widest radius any live recheck can
+ * already ask for: zone_eviction_core.ts sizes ZONE_EVICTION_RADIUS as that
+ * ceiling plus its gap-cell margin, so a zone this ring queues can never be
+ * eligible for eviction in the same recheck, and an evicted zone is never
+ * re-queued by it (no evict, re-stream, evict thrash). Reads the cover flag
+ * and static radii only, never the frame governor.
+ */
+export function warmZoneRingYd(
+  liveRequestFar: number,
+  warmRingYd: number,
+  covered: boolean,
+): number {
+  if (!covered || !Number.isFinite(warmRingYd)) return liveRequestFar;
+  return Math.max(liveRequestFar, Math.min(MAX_OUTDOOR_FOG_FAR, warmRingYd));
+}
+
+/**
+ * Whether every pending background zone prepare is escalated to fast terrain
+ * pacing this frame (terrain.ts `escalateZone`). Live, only on the vista arm
+ * while the detail horizon is starved by unbuilt ground (the renderer's
+ * existing rule, see detail_horizon_core.ts). Under a settle curtain always,
+ * on every tier: there is no live frame for idle-slot pacing to protect, and
+ * the entry horizon's terrain gate cannot open a ring until that ground is
+ * built. Escalation touches only the terrain build's yields; the prepare keeps
+ * its idle pace, so its water and feature programs still link hidden before
+ * they draw (see `prepareZoneAt`: a 'fast' prepare skips that compile).
+ */
+export function escalatesAllPendingZones(
+  covered: boolean,
+  vistaOutdoor: boolean,
+  detailHorizonStarved: boolean,
+): boolean {
+  return covered || (vistaOutdoor && detailHorizonStarved);
+}
+
+/**
+ * The renderer's per-frame zone escalation, allocation-free. The player
+ * standing in a zone whose background prepare is still running escalates that
+ * build to fast pacing: the ground under their feet must not keep crawling in
+ * at idle-slot speed (a border walk arrives before the neighbour's idle
+ * prepare finishes by design; this is its handoff). With `escalateAll`
+ * (`escalatesAllPendingZones`) every prepare in flight is escalated too: live,
+ * that is a NEIGHBOUR's unbuilt ground holding the detail horizon in on the
+ * vista arm (standing-zone-only escalation left that common case unserved: the
+ * mid-field collapsed to the coarse vista mesh, which carries no splat texture
+ * and takes no shadows; the clamp is directional, so this fires on ground
+ * actually in frame), and under a settle curtain it is always. Every pending
+ * prepare rather than the one owning the binding chunk: the queue is
+ * urgency-ordered nearest-first and runs one zone at a time, so that is the
+ * same zone in all but a race, at no spatial-query cost. See
+ * detail_horizon_core.ts for why this is safe to leave on. The fogged arm
+ * stays out of the live rule deliberately: it hides the same clamp behind its
+ * murk wall, so the artifact the trade buys back does not exist there, and its
+ * tiers are the ones least able to afford it. Escalation is sticky
+ * (terrain.ts never de-escalates a zone).
+ */
+export function escalatePendingZonePrepares(
+  pending: { has(zoneId: string): boolean; keys(): Iterable<string> },
+  standingZoneId: string | null,
+  escalateAll: boolean,
+  terrain: { escalateZone(zoneId: string): void },
+): void {
+  if (escalateAll) {
+    for (const zoneId of pending.keys()) terrain.escalateZone(zoneId);
+    return;
+  }
+  if (standingZoneId !== null && pending.has(standingZoneId)) {
+    terrain.escalateZone(standingZoneId);
+  }
+}

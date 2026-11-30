@@ -32,6 +32,7 @@ import {
 } from '../sim/data';
 import { grassClearedAt } from '../sim/grass_clear';
 import { roadDistance, terrainCutAtHeight, terrainHeight, zoneBiomeAt } from '../sim/world';
+import { arrivalSettleActive } from './arrival_cover';
 import { bladeSwayGlsl, clusterGeometry, clusterPlacementPad, mulberry32 } from './blade_grass';
 import {
   activateDenseSlot,
@@ -80,6 +81,7 @@ import {
   meadowCoverage,
 } from './meadow_tuning';
 import { bladeSectorAxis, renderLayerDisabled } from './render_dev_flags';
+import { bladePlaceBudget } from './streaming_cover_core';
 import { groundGrassColorAt, groundLushnessAt } from './terrain_chunk_build';
 
 export interface BladeGrassBandView {
@@ -369,9 +371,8 @@ export function buildBladeGrassBand(
       // re-placed slots this frame. Ranges are queued per sector, never
       // cleared here: the renderer clears them after it actually uploads, so
       // a skipped frame keeps its pending spans alive.
-      const budget = fastRefill
-        ? Math.max(MEADOW_BAND_PLACE_BUDGET, Math.ceil(POOL / 4))
-        : MEADOW_BAND_PLACE_BUDGET;
+      const covered = arrivalSettleActive(); // settle arm: fill at the fast-refill budget
+      const budget = bladePlaceBudget(covered, fastRefill, MEADOW_BAND_PLACE_BUDGET, POOL);
       pending = scanTargetBlock(baseI, baseJ, budget);
       if (!pending) fastRefill = false;
       sectorPool.queueUploads();

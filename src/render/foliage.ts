@@ -25,6 +25,7 @@ import {
   WATER_LEVEL,
   zoneBiomeAt,
 } from '../sim/world';
+import { arrivalSettleActive } from './arrival_cover';
 import { type LoadedGltf, loadGltf, releaseGltf } from './assets/loader';
 import { registerDeferredPreload } from './assets/preload';
 import { attachBiomeHaze } from './biome_haze_field';
@@ -156,6 +157,7 @@ import { collectBuildingImpostors } from './props';
 import { prepareSceneryDetailMesh } from './scenery_detail';
 import { makeShadowOnlyMaterial } from './shadow_only_material';
 import { freezeStaticMatrices } from './static_matrix';
+import { grassBuildBudgetMs, grassRadiusScale } from './streaming_cover_core';
 import { groundGrassColorAt, groundLushnessAt } from './terrain_chunk_build';
 import { type FlowerKind, flowerTuftTexture, grassTuftTexture } from './textures';
 import { hideableGhostSources, type TreeHideable, updateTreeHides } from './tree_hide_fade';
@@ -621,6 +623,8 @@ export interface FoliageView {
   rebuildGrass(): void;
   /** Region-scoped variant: drop only the grass chunks under a terrain edit. */
   rebuildGrassRegion(minX: number, minZ: number, maxX: number, maxZ: number): void;
+  /** O(1): grass chunks inside the current window still unbuilt (world settle probe). */
+  settlePending(): number;
   perfStats(out?: FoliagePerfStats): FoliagePerfStats;
   /** Arm the bucket first-reveal compile gate. Armed at WORLD ENTRY, never
    *  under the curtain: the initial frame links what it draws anyway
@@ -2273,6 +2277,7 @@ interface GrassRing {
    *  (a sculpt, a boolean cut) re-scans the grass under it without paying a
    *  whole-ring rebuild. */
   invalidateRegion(minX: number, minZ: number, maxX: number, maxZ: number): void;
+  settlePending(): number;
   perfStats(out?: FoliagePerfStats): FoliagePerfStats;
 }
 
@@ -2593,9 +2598,10 @@ function buildGrassRing(
 
   const tuftTex = grassTuftTexture(lush ? 30 : 28);
   let quality = 1;
-  const minRadiusScale = lush ? 0.58 : 0.48;
+  const minScale = lush ? 0.58 : 0.48;
+  // Under the settle arm: the static base radius (streaming_cover_core.ts).
   const activeRadius = (): number =>
-    Math.round(baseRadius * Math.max(minRadiusScale, quality) * 10) / 10;
+    Math.round(baseRadius * grassRadiusScale(arrivalSettleActive(), quality, minScale) * 10) / 10;
   const uniforms = {
     uPlayerPos: { value: new THREE.Vector2(1e6, 1e6) },
     uFadeFar: { value: activeRadius() },
@@ -2735,6 +2741,8 @@ function buildGrassRing(
   let disposedChunks = 0;
   let buildMs = 0;
   let lastBuildMs = 0;
+  // Chunks of the current window not yet built (1 until the first scan).
+  let settlePending = 1;
   const instanceCountStep = { count: 0, carry: 0 };
 
   const chunkKey = (cx: number, cz: number): string => `${cx}:${cz}`;
@@ -3173,7 +3181,7 @@ function buildGrassRing(
   // sub-unit, so the budget already meters it.)
   const buildQueuedChunks = (): void => {
     if (!activeBuild && buildQueue.length === 0) return;
-    const deadline = now() + buildBudgetMs;
+    const deadline = now() + grassBuildBudgetMs(arrivalSettleActive(), buildBudgetMs);
     let sorted = false;
     for (;;) {
       if (activeBuild) {
@@ -3363,6 +3371,7 @@ function buildGrassRing(
         // byte-identically on return, exactly like leaving the streamed
         // window).
         abandonActiveBuild();
+        settlePending = 0;
         if (parent.visible) {
           parent.visible = false;
           for (const chunk of chunks.values()) {
@@ -3398,8 +3407,10 @@ function buildGrassRing(
       }
 
       buildQueuedChunks();
+      settlePending = 0;
       for (const chunk of chunks.values()) {
         if (chunk.lastSeen === generation) {
+          if (!chunk.ready) settlePending++;
           const cameraDistance = chunkNearCameraDistance(chunk, camX, camY, camZ);
           applyChunkDensity(chunk, px, pz, cameraDistance, projectionPixels, dt);
           if (chunk.mesh) chunk.mesh.visible = true;
@@ -3411,6 +3422,7 @@ function buildGrassRing(
       }
       retireStaleChunks();
     },
+    settlePending: () => settlePending,
     perfStats(out?: FoliagePerfStats): FoliagePerfStats {
       const stats = emptyGrassStats(true, cacheLimit, out);
       stats.grassQuality = Math.round(quality * 100) / 100;
@@ -3622,6 +3634,7 @@ export function buildFoliage(seed: number, webgl?: THREE.WebGLRenderer): Foliage
         setQuality(): void {},
         invalidate(): void {},
         invalidateRegion(): void {},
+        settlePending: () => 0,
         perfStats(out?: FoliagePerfStats): FoliagePerfStats {
           return emptyGrassStats(false, 0, out);
         },
@@ -3649,6 +3662,7 @@ export function buildFoliage(seed: number, webgl?: THREE.WebGLRenderer): Foliage
     rebuildGrassRegion(minX: number, minZ: number, maxX: number, maxZ: number): void {
       grass.invalidateRegion(minX, minZ, maxX, maxZ);
     },
+    settlePending: () => grass.settlePending(),
     update(
       px: number,
       pz: number,

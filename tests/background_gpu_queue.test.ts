@@ -1436,7 +1436,7 @@ describe('createBackgroundGpuQueue', () => {
     );
     const initial = method('async prewarmInitialScene(', '\n  // Visual reactions to sim events');
     expect(source).toContain(
-      'readonly backgroundGpuWork = createBackgroundGpuQueue({\n    admission: createGpuPrepAdmission(this.gpuPrepBudget),\n  });',
+      'readonly backgroundGpuWork = createBackgroundGpuQueue({\n    admission: createGpuPrepAdmission(\n      this.gpuPrepBudget,\n      arrivalOutsideWorkOf(() => this.viewCandidates),\n    ),\n  });',
     );
     expect(sky).toContain('this.backgroundGpuWork.run(');
     expect(features).toContain('this.backgroundGpuWork.run(');

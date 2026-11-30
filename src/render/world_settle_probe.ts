@@ -56,7 +56,12 @@ export interface SettleView {
 export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
   gpuQueue: { pendingByLane(out: GpuLanePending): GpuLanePending };
   farBakeLane: { readonly pending: number };
-  horizon: { isActive(): boolean; currentHoldReason(): string };
+  horizon: {
+    isActive(): boolean;
+    currentHoldReason(): string;
+    /** Rings the horizon still has to open (weighs its blocker); absent reads 1. */
+    remainingSteps?(): number;
+  };
   delveInteriors: { pendingCount(): number };
   staticInteriors: { inFlightCount(): number };
   /** The last ranked missing-view list (at most a few frames stale; see view_candidate_scan_core). */
@@ -70,6 +75,28 @@ export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
   /** The point the ring and the view radius are measured from. */
   origin(): { x: number; z: number };
   farVistaReady(): boolean;
+  /** The Phase 5 streaming readouts (absent on a host with no warm ring: zones then count
+   *  inside the probe radius alone and grass and placed assets read 0). */
+  streaming?: StreamingSettleSources;
+}
+
+/**
+ * What the warm-radius drain reports to the verdict. The zone ring is the tier's warm ring from
+ * the STATIC preset (warm_radius_core.ts `zoneRingYd`), never the governor; the counts are each
+ * system's own O(1) readout of work still queued inside its ring.
+ */
+export interface StreamingSettleSources {
+  zoneRingYd(): number;
+  grassPending(): number;
+  placedAssetsPending(): number;
+}
+
+/** The ring pending zones are counted in: the probe radius, widened to the warm zone ring when
+ *  the host has one (a NaN or negative ring falls back to the probe radius). Pure. */
+export function zoneSettleRadius(probeRadius: number, zoneRingYd: number | undefined): number {
+  return zoneRingYd !== undefined && Number.isFinite(zoneRingYd) && zoneRingYd > probeRadius
+    ? zoneRingYd
+    : probeRadius;
 }
 
 export type { WorldSettleVerdict };
@@ -184,7 +211,10 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     assetDemandPending: 0,
     characterStreamPending: 0,
     zonesPending: 0,
+    grassChunksPending: 0,
+    placedAssetsPending: 0,
     horizonActive: false,
+    horizonRingsLeft: 0,
     horizonHoldReason: 'inactive',
     farVistaReady: true,
     delveInteriorsPending: 0,
@@ -216,9 +246,12 @@ export function createWorldSettleProbe<Z extends SettleZone>(
       sources.zoneSettled,
       origin.x,
       origin.z,
-      radius,
+      zoneSettleRadius(radius, sources.streaming?.zoneRingYd()),
     );
+    inputs.grassChunksPending = sources.streaming?.grassPending() ?? 0;
+    inputs.placedAssetsPending = sources.streaming?.placedAssetsPending() ?? 0;
     inputs.horizonActive = sources.horizon.isActive();
+    inputs.horizonRingsLeft = sources.horizon.remainingSteps?.() ?? 1;
     inputs.horizonHoldReason = sources.horizon.currentHoldReason();
     inputs.farVistaReady = sources.farVistaReady();
     inputs.delveInteriorsPending = sources.delveInteriors.pendingCount();

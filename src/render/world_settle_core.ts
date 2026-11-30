@@ -67,7 +67,15 @@
 // flight; an interior whose builds have not been scheduled yet reads 0 (Phase 7
 // owns that readiness bit, with the instance arrival curtain).
 //
-// HORIZON RULE. The entry horizon blocks (as one work unit) iff it is active
+// STREAMING INPUTS (Phase 5). Behind the settle curtain every streaming system builds out to
+// the tier's warm ring (warm_radius_core.ts), so the verdict waits for each one to reach it:
+// zones inside the warm zone ring (terrain, water and zone features build per zone), grass
+// chunks queued inside the grass radius, and placed-asset slots inside an authored map's stream
+// radius. Views keep the probe radius (the create range), and the horizon weighs by the rings it
+// still has to open. Systems that build everything they pick in the same frame (decals) or ride
+// the zone prepare (water) have no input of their own.
+//
+// HORIZON RULE. The entry horizon blocks (counted per ring left, at least 1) iff it is active
 // AND its hold reason is not 'inactive' or 'complete'. Every other reason
 // ('compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced', and any
 // reason string this core has not heard of) blocks while the horizon is
@@ -118,6 +126,8 @@ export const WORLD_SETTLE_KINDS = [
   'asset-demand',
   'character-stream',
   'zones',
+  'grass',
+  'placed-assets',
   'horizon',
   'far-vista',
   'delve-interior',
@@ -149,7 +159,11 @@ export const WORLD_SETTLE_WEIGHTS: Readonly<Record<WorldSettleBlockerKind, numbe
   'character-stream': 2,
   // a zone prepare is a build of a whole zone's features
   zones: 8,
-  // one horizon step is a ring advance plus its terrain handoff
+  // one grass chunk is one budgeted build slice
+  grass: 1,
+  // one placed-asset slot is a single instance add, a fraction of a queued piece
+  'placed-assets': 0.1,
+  // one horizon step is a ring advance plus its terrain handoff (counted per ring left)
   horizon: 2,
   // the far vista is a bake pass plus its first draw
   'far-vista': 2,
@@ -184,9 +198,17 @@ export interface WorldSettleInputs {
   assetDemandPending: number;
   /** Background character-stream loads outstanding. */
   characterStreamPending: number;
-  /** Zones inside the ring not yet prepared. */
+  /** Zones inside the warm zone ring not yet prepared (the ring comes from the static preset,
+   *  warm_radius_core.ts `zoneRingYd`, not the probe radius). */
   zonesPending: number;
+  /** Grass chunks queued or building inside the grass warm radius (foliage settle readout). */
+  grassChunksPending: number;
+  /** Placed-asset slots inside the stream radius not yet resident (authored maps only). */
+  placedAssetsPending: number;
   horizonActive: boolean;
+  /** Rings the entry horizon still has to open (EntryDetailHorizonAdmission.remainingSteps).
+   *  Weighs the horizon blocker only; a blocking horizon always counts at least 1. */
+  horizonRingsLeft: number;
   /** 'inactive' | 'compile-debt' | 'terrain' | 'frame' | 'stabilizing' | 'advanced' | 'complete' */
   horizonHoldReason: string;
   farVistaReady: boolean;
@@ -196,7 +218,7 @@ export interface WorldSettleInputs {
 
 export interface WorldSettleBlocker {
   kind: WorldSettleBlockerKind;
-  /** Work units left for this kind (the horizon and the far vista count 1). */
+  /** Work units left for this kind (the far vista counts 1, the horizon its rings left). */
   remaining: number;
 }
 
@@ -227,10 +249,12 @@ const IDX_FAR_BAKE = 7;
 const IDX_ASSET_DEMAND = 8;
 const IDX_CHARACTER_STREAM = 9;
 const IDX_ZONES = 10;
-const IDX_HORIZON = 11;
-const IDX_FAR_VISTA = 12;
-const IDX_DELVE_INTERIOR = 13;
-const IDX_STATIC_INTERIOR = 14;
+const IDX_GRASS = 11;
+const IDX_PLACED_ASSETS = 12;
+const IDX_HORIZON = 13;
+const IDX_FAR_VISTA = 14;
+const IDX_DELVE_INTERIOR = 15;
+const IDX_STATIC_INTERIOR = 16;
 
 /** A fresh, unjudged verdict: not settled, progress 0, no blockers. */
 export function createWorldSettleVerdict(): WorldSettleVerdict {
@@ -321,10 +345,16 @@ export function judgeWorldSettle(
   addBlocker(out, IDX_ASSET_DEMAND, clampCount(inputs.assetDemandPending));
   addBlocker(out, IDX_CHARACTER_STREAM, clampCount(inputs.characterStreamPending));
   addBlocker(out, IDX_ZONES, clampCount(inputs.zonesPending));
+  addBlocker(out, IDX_GRASS, clampCount(inputs.grassChunksPending));
+  addBlocker(out, IDX_PLACED_ASSETS, clampCount(inputs.placedAssetsPending));
   const reason = inputs.horizonHoldReason;
   const horizonBlocks =
     inputs.horizonActive === true && reason !== 'inactive' && reason !== 'complete';
-  addBlocker(out, IDX_HORIZON, horizonBlocks ? 1 : 0);
+  addBlocker(
+    out,
+    IDX_HORIZON,
+    horizonBlocks ? Math.max(1, Math.floor(clampCount(inputs.horizonRingsLeft))) : 0,
+  );
   addBlocker(out, IDX_FAR_VISTA, inputs.farVistaReady === true ? 0 : 1);
   addBlocker(out, IDX_DELVE_INTERIOR, clampCount(inputs.delveInteriorsPending));
   addBlocker(out, IDX_STATIC_INTERIOR, clampCount(inputs.staticInteriorsInFlight));

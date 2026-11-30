@@ -5,10 +5,12 @@
 import {
   advanceEntryDetailHorizon,
   createEntryDetailHorizonState,
+  ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS,
   ENTRY_DETAIL_HORIZON_SHED_MS,
   ENTRY_DETAIL_HORIZON_STEPS,
   type EntryDetailHorizonState,
   entryDetailHorizonHeadroomMs,
+  entryDetailHorizonRemainingSteps,
   entrySceneryCullFar,
 } from './entry_detail_horizon_core';
 import { type InitialFrameCompileRecord, initialFrameDeferral } from './initial_frame_core';
@@ -20,6 +22,8 @@ export interface EntryDetailHorizonSample {
   terrainReadyFar: number;
   frameMs: number;
   externallyPaced?: boolean;
+  covered?: boolean;
+  shedExempt?: boolean;
 }
 
 export type EntryDetailHorizonHoldReason =
@@ -54,6 +58,9 @@ export class EntryDetailHorizonAdmission {
   private demand: number;
   private armedAtMs: number | null = null;
   private holdReason: EntryDetailHorizonHoldReason = 'inactive';
+  private liveTargetFar: number;
+  // Fed frame time left in the post-cover reveal grace (0 outside it).
+  private revealGraceLeftMs = 0;
   private readonly transitions: { from: number; to: number; atMs: number }[] = [];
 
   constructor(
@@ -62,6 +69,7 @@ export class EntryDetailHorizonAdmission {
   ) {
     this.state = createEntryDetailHorizonState(targetFar);
     this.demand = targetFar;
+    this.liveTargetFar = targetFar;
   }
 
   arm(liveFar: number, enabled: boolean): number {
@@ -72,6 +80,8 @@ export class EntryDetailHorizonAdmission {
       this.armedAtMs = null;
       this.holdReason = 'inactive';
       this.transitions.length = 0;
+      this.revealGraceLeftMs = 0;
+      this.liveTargetFar = this.targetFar;
       return liveFar;
     }
     this.state = createEntryDetailHorizonState(this.targetFar);
@@ -81,6 +91,8 @@ export class EntryDetailHorizonAdmission {
     this.armedAtMs = this.now();
     this.holdReason = this.active ? 'stabilizing' : 'complete';
     this.transitions.length = 0;
+    this.revealGraceLeftMs = 0;
+    this.liveTargetFar = this.targetFar;
     return Math.min(liveFar, this.demand);
   }
 
@@ -91,17 +103,36 @@ export class EntryDetailHorizonAdmission {
     terrainReadyFar: number,
     frameMs: number,
     externallyPaced = false,
+    covered = false,
   ): number {
+    // The reveal grace: every covered frame re-arms it, and each uncovered frame
+    // after the drop spends its fed frame time, so the shed waits out the
+    // reveal's transient frames (no clock: the frames themselves are the meter).
+    let shedExempt = false;
+    if (covered) {
+      this.revealGraceLeftMs = ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS;
+    } else if (this.revealGraceLeftMs > 0) {
+      shedExempt = true;
+      this.revealGraceLeftMs = Math.max(
+        0,
+        this.revealGraceLeftMs - (Number.isFinite(frameMs) ? Math.max(0, frameMs) : 0),
+      );
+    }
     // Disarmed or healthy completed horizons avoid walking retained compile
     // diagnostics or allocating a sample on every outdoor frame.
     if (!enabled || this.armedAtMs === null) {
       this.demand = targetFar;
       return this.demand;
     }
+    this.liveTargetFar = targetFar;
     if (
       !this.active &&
       this.state.stableFrames === 0 &&
-      (externallyPaced || !Number.isFinite(frameMs) || frameMs <= ENTRY_DETAIL_HORIZON_SHED_MS)
+      (covered ||
+        shedExempt ||
+        externallyPaced ||
+        !Number.isFinite(frameMs) ||
+        frameMs <= ENTRY_DETAIL_HORIZON_SHED_MS)
     ) {
       this.demand = targetFar;
       return this.demand;
@@ -116,6 +147,8 @@ export class EntryDetailHorizonAdmission {
       terrainReadyFar,
       frameMs,
       externallyPaced,
+      covered,
+      shedExempt,
     });
   }
 
@@ -143,6 +176,9 @@ export class EntryDetailHorizonAdmission {
   private reasonFor(sample: EntryDetailHorizonSample): EntryDetailHorizonHoldReason {
     if (!sample.compileReady) return 'compile-debt';
     if (sample.terrainReadyFar < this.nextCap(sample.targetFar)) return 'terrain';
+    // A covered frame has no frame rule: its hold is compile, terrain, or the
+    // short confirming count, never 'frame'.
+    if (sample.covered) return 'stabilizing';
     if (
       !sample.externallyPaced &&
       (!Number.isFinite(sample.frameMs) ||
@@ -156,6 +192,12 @@ export class EntryDetailHorizonAdmission {
   private nextCap(targetFar: number): number {
     const step = Math.min(this.state.step + 1, ENTRY_DETAIL_HORIZON_STEPS.length - 1);
     return Math.min(targetFar, ENTRY_DETAIL_HORIZON_STEPS[step]);
+  }
+
+  /** Ring openings left before the horizon completes (O(1), no allocation): 0
+   *  while inactive. The settle verdict weighs the horizon blocker by it. */
+  remainingSteps(): number {
+    return this.active ? entryDetailHorizonRemainingSteps(this.state, this.liveTargetFar) : 0;
   }
 
   demandFar(): number {

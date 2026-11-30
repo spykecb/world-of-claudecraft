@@ -7,6 +7,21 @@
 // consecutive frame intervals show headroom. It is deliberately not a timer:
 // a slow machine may hold a ring as long as needed without dumping the rest of
 // the debt into one frame.
+//
+// COVERED frames (a settle curtain is up, `arrivalSettleActive()`) walk the
+// ladder on evidence alone: compile and terrain still gate every ring, but the
+// frame-headroom rule and the overload shed do not apply, because there is no
+// live frame to protect and a curtain frame's time is the GPU admission's cover
+// ceiling by design (about 70 ms), which the headroom rule would read as load
+// forever. The stable count drops to ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES:
+// the eight-frame rule exists to observe live headroom, which a covered frame
+// cannot show; the one confirming frame only guards a single-frame terrain
+// reading. After the cover drops the live rules apply unchanged, except that
+// the overload shed is waived for ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS of fed
+// frame time (`shedExempt`, the adapter's reveal grace), so the reveal's own
+// transient frames (the curtain fade, the HUD's first layout) cannot undo a
+// ring the curtain opened; a box that is genuinely slow past the grace still
+// sheds as before.
 
 export const ENTRY_DETAIL_HORIZON_STEPS = [240, 360, 520, 700] as const;
 export const ENTRY_DETAIL_HORIZON_STABLE_FRAMES = 8;
@@ -15,6 +30,11 @@ export const ENTRY_DETAIL_HORIZON_FAR_HEADROOM_MS = 12.5;
 export const ENTRY_DETAIL_HORIZON_SHED_MS = 18.5;
 export const ENTRY_DETAIL_HORIZON_SHED_FRAMES = 12;
 export const ENTRY_DETAIL_HORIZON_MIN_SHED_STEP = 1;
+/** Consecutive healthy COVERED frames that open the next ring. */
+export const ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES = 2;
+/** Fed frame time after a cover drops during which the overload shed is waived.
+ *  Mirrors render_budget.ts REVEAL_GRACE_S (pinned equal by the core test). */
+export const ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS = 2000;
 
 export interface EntryDetailHorizonState {
   cap: number;
@@ -30,6 +50,10 @@ export interface EntryDetailHorizonInput {
   frameMs: number;
   /** The renderer governor identified display pacing rather than render load. */
   externallyPaced?: boolean;
+  /** A settle curtain is up: no frame rule, no shed, the covered stable count. */
+  covered?: boolean;
+  /** The overload shed is waived this frame (the post-cover reveal grace). */
+  shedExempt?: boolean;
 }
 
 const targetAt = (step: number, targetFar: number): number =>
@@ -58,6 +82,8 @@ export function advanceEntryDetailHorizon(
     targetAt(ENTRY_DETAIL_HORIZON_MIN_SHED_STEP, input.targetFar) < state.cap;
   const overloaded =
     canShed &&
+    !input.covered &&
+    !input.shedExempt &&
     !input.externallyPaced &&
     Number.isFinite(input.frameMs) &&
     input.frameMs > ENTRY_DETAIL_HORIZON_SHED_MS;
@@ -89,14 +115,17 @@ export function advanceEntryDetailHorizon(
   const healthy =
     input.compileReady &&
     input.terrainReadyFar >= nextCap &&
-    Number.isFinite(input.frameMs) &&
-    (input.externallyPaced || input.frameMs <= headroomMs);
+    (input.covered === true ||
+      (Number.isFinite(input.frameMs) && (input.externallyPaced || input.frameMs <= headroomMs)));
   const stableFrames = healthy
     ? Math.max(0, state.stableFrames) + 1
     : state.stableFrames < 0
       ? state.stableFrames + 1
       : 0;
-  if (stableFrames < ENTRY_DETAIL_HORIZON_STABLE_FRAMES) {
+  const neededFrames = input.covered
+    ? ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES
+    : ENTRY_DETAIL_HORIZON_STABLE_FRAMES;
+  if (stableFrames < neededFrames) {
     return { ...state, stableFrames };
   }
   return {
@@ -105,6 +134,28 @@ export function advanceEntryDetailHorizon(
     stableFrames: 0,
     complete: nextCap >= input.targetFar,
   };
+}
+
+/**
+ * Ring openings left before the horizon completes at `targetFar` (0 once
+ * complete). Constant work: one pass over the fixed four-step ladder, counting
+ * each distinct clamped cap still beyond the open one.
+ */
+export function entryDetailHorizonRemainingSteps(
+  state: EntryDetailHorizonState,
+  targetFar: number,
+): number {
+  if (state.complete) return 0;
+  let remaining = 0;
+  let previous = state.cap;
+  for (let step = state.step + 1; step < ENTRY_DETAIL_HORIZON_STEPS.length; step++) {
+    const cap = targetAt(step, targetFar);
+    if (cap > previous) {
+      remaining++;
+      previous = cap;
+    }
+  }
+  return remaining;
 }
 
 /**

@@ -1422,6 +1422,8 @@ const RENDER_PURE_CORES = [
   'src/render/environment_transition_core.ts',
   'src/render/ground_tilt_core.ts',
   'src/render/grass_build_slicer_core.ts',
+  // settle-curtain arm of the streaming budgets + the residency ledger
+  'src/render/streaming_cover_core.ts',
   // resumable zone feature builds stepped across idle slices (zone_feature_builds.ts)
   'src/render/stepped_build_core.ts',
   'src/render/grass_cap_collapse_core.ts',

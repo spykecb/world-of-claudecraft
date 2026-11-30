@@ -4,14 +4,18 @@ import { EntryDetailHorizonAdmission } from '../src/render/entry_detail_horizon'
 import {
   advanceEntryDetailHorizon,
   createEntryDetailHorizonState,
+  ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES,
   ENTRY_DETAIL_HORIZON_FAR_HEADROOM_MS,
   ENTRY_DETAIL_HORIZON_HEADROOM_MS,
+  ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS,
   ENTRY_DETAIL_HORIZON_SHED_FRAMES,
   ENTRY_DETAIL_HORIZON_SHED_MS,
   ENTRY_DETAIL_HORIZON_STABLE_FRAMES,
   ENTRY_DETAIL_HORIZON_STEPS,
+  entryDetailHorizonRemainingSteps,
   entrySceneryCullFar,
 } from '../src/render/entry_detail_horizon_core';
+import { REVEAL_GRACE_S } from '../src/render/render_budget';
 import { sceneryFar } from '../src/render/scenery_detail';
 
 describe('entry detail horizon admission', () => {
@@ -368,6 +372,166 @@ describe('entry detail horizon admission', () => {
       expect(source).not.toContain(
         'this.terrainView.update(this.camera.position.x, this.camera.position.z, sceneryFar',
       );
+    });
+  });
+
+  describe('covered ring walk (settle curtain up)', () => {
+    // A curtain frame is paced to the GPU admission's cover ceiling.
+    const COVER_FRAME_MS = 70;
+    const covered = {
+      targetFar: 700,
+      compileReady: true,
+      terrainReadyFar: 700,
+      frameMs: COVER_FRAME_MS,
+      covered: true,
+    };
+
+    it('pins the covered constants against the live ones they relax', () => {
+      expect(ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES).toBe(2);
+      expect(ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES).toBeLessThan(
+        ENTRY_DETAIL_HORIZON_STABLE_FRAMES,
+      );
+      expect(ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS).toBe(REVEAL_GRACE_S * 1000);
+    });
+
+    it('steps every ring at 70 ms covered frames, one ring per confirming pair', () => {
+      let state = createEntryDetailHorizonState(700);
+      const caps = [state.cap];
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES * 3; i++) {
+        state = advanceEntryDetailHorizon(state, covered);
+        if (state.cap !== caps[caps.length - 1]) caps.push(state.cap);
+      }
+      expect(caps).toEqual([...ENTRY_DETAIL_HORIZON_STEPS]);
+      expect(state.complete).toBe(true);
+    });
+
+    it('holds the same 70 ms frames uncovered: the live rule is unchanged', () => {
+      let state = createEntryDetailHorizonState(700);
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_STABLE_FRAMES * 4; i++) {
+        state = advanceEntryDetailHorizon(state, { ...covered, covered: false });
+      }
+      expect(state.cap).toBe(ENTRY_DETAIL_HORIZON_STEPS[0]);
+    });
+
+    it('still gates every covered ring on compile and on terrain through the next ring', () => {
+      for (const blocked of [
+        { compileReady: false },
+        { terrainReadyFar: ENTRY_DETAIL_HORIZON_STEPS[1] - 1 },
+      ]) {
+        let state = createEntryDetailHorizonState(700);
+        for (let i = 0; i < ENTRY_DETAIL_HORIZON_STABLE_FRAMES * 4; i++) {
+          state = advanceEntryDetailHorizon(state, { ...covered, ...blocked });
+        }
+        expect(state.cap).toBe(ENTRY_DETAIL_HORIZON_STEPS[0]);
+      }
+      // Terrain built through 520 only: the walk stops at 520, not 700.
+      let state = createEntryDetailHorizonState(700);
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_STABLE_FRAMES * 4; i++) {
+        state = advanceEntryDetailHorizon(state, { ...covered, terrainReadyFar: 520 });
+      }
+      expect(state.cap).toBe(520);
+      expect(state.complete).toBe(false);
+    });
+
+    it('never sheds under the cover, even at frames far past the shed line', () => {
+      let state = { cap: 700, step: 3, stableFrames: 0, complete: true };
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_SHED_FRAMES * 4; i++) {
+        state = advanceEntryDetailHorizon(state, { ...covered, frameMs: 250 });
+      }
+      expect(state).toEqual({ cap: 700, step: 3, stableFrames: 0, complete: true });
+      let open = { cap: 520, step: 2, stableFrames: 0, complete: false };
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_SHED_FRAMES * 4; i++) {
+        open = advanceEntryDetailHorizon(open, { ...covered, frameMs: 250, terrainReadyFar: 520 });
+      }
+      expect(open.cap).toBe(520);
+      // The same frames uncovered do shed: the waiver is the cover's alone.
+      let live = { cap: 700, step: 3, stableFrames: 0, complete: true };
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_SHED_FRAMES; i++) {
+        live = advanceEntryDetailHorizon(live, { ...covered, covered: false, frameMs: 250 });
+      }
+      expect(live.cap).toBe(520);
+    });
+
+    it('counts the rings left, constant work, zero once complete', () => {
+      expect(entryDetailHorizonRemainingSteps(createEntryDetailHorizonState(700), 700)).toBe(3);
+      expect(entryDetailHorizonRemainingSteps(createEntryDetailHorizonState(310), 310)).toBe(1);
+      expect(
+        entryDetailHorizonRemainingSteps(
+          { cap: 520, step: 2, stableFrames: 0, complete: false },
+          700,
+        ),
+      ).toBe(1);
+      expect(
+        entryDetailHorizonRemainingSteps(
+          { cap: 700, step: 3, stableFrames: 0, complete: true },
+          700,
+        ),
+      ).toBe(0);
+    });
+
+    it('reads a covered hold as terrain or compile-debt, never frame, and walks to completion', () => {
+      const admission = new EntryDetailHorizonAdmission(700);
+      expect(admission.remainingSteps()).toBe(0);
+      admission.arm(700, true);
+      expect(admission.remainingSteps()).toBe(3);
+      const pending = [{ submittedAtMs: 1, settledAtMs: null, failedAtMs: null }];
+      admission.advanceFromFrame(true, 700, pending, 700, COVER_FRAME_MS, false, true);
+      expect(admission.currentHoldReason()).toBe('compile-debt');
+      admission.advanceFromFrame(true, 700, [], 300, COVER_FRAME_MS, false, true);
+      expect(admission.currentHoldReason()).toBe('terrain');
+      admission.advanceFromFrame(true, 700, [], 700, COVER_FRAME_MS, false, true);
+      expect(admission.currentHoldReason()).toBe('stabilizing');
+      let frames = 0;
+      while (admission.isActive()) {
+        admission.advanceFromFrame(true, 700, [], 700, COVER_FRAME_MS, false, true);
+        expect(admission.currentHoldReason()).not.toBe('frame');
+        expect(frames++).toBeLessThan(ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES * 3);
+      }
+      expect(admission.remainingSteps()).toBe(0);
+      expect(admission.snapshot()).toMatchObject({ active: false, cap: 700, sceneryCap: null });
+      expect(admission.snapshot().transitions.map((t) => t.to)).toEqual([360, 520, 700]);
+    });
+
+    it('hands a covered ring to the live rules at the reveal, after a grace of fed frame time', () => {
+      const admission = new EntryDetailHorizonAdmission(700);
+      admission.arm(700, true);
+      while (admission.isActive()) {
+        admission.advanceFromFrame(true, 700, null, 700, COVER_FRAME_MS, false, true);
+      }
+      // The reveal's transient frames do not shed the ring the curtain opened.
+      const slowMs = ENTRY_DETAIL_HORIZON_SHED_MS + 30;
+      const graceFrames = Math.floor(ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS / slowMs);
+      expect(graceFrames).toBeGreaterThan(ENTRY_DETAIL_HORIZON_SHED_FRAMES);
+      for (let i = 0; i < graceFrames; i++) {
+        expect(admission.advanceFromFrame(true, 700, null, 700, slowMs)).toBe(700);
+      }
+      expect(admission.isActive()).toBe(false);
+      // Past the grace a genuinely slow box sheds exactly as before.
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_SHED_FRAMES + 1; i++) {
+        admission.advanceFromFrame(true, 700, null, 700, slowMs);
+      }
+      expect(admission.snapshot()).toMatchObject({ active: true, cap: 520, holdReason: 'frame' });
+      // A fast box after the reveal stays complete.
+      const fast = new EntryDetailHorizonAdmission(700);
+      fast.arm(700, true);
+      while (fast.isActive()) {
+        fast.advanceFromFrame(true, 700, null, 700, COVER_FRAME_MS, false, true);
+      }
+      for (let i = 0; i < 200; i++) fast.advanceFromFrame(true, 700, null, 700, 8);
+      expect(fast.snapshot()).toMatchObject({ active: false, cap: 700 });
+    });
+
+    it('an uncovered admission never enters the grace (live behaviour unchanged)', () => {
+      const admission = new EntryDetailHorizonAdmission(700);
+      admission.arm(700, true);
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_STABLE_FRAMES * 4; i++) {
+        admission.advanceFromFrame(true, 700, null, 700, 10);
+      }
+      expect(admission.isActive()).toBe(false);
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_SHED_FRAMES; i++) {
+        admission.advanceFromFrame(true, 700, null, 700, ENTRY_DETAIL_HORIZON_SHED_MS + 2);
+      }
+      expect(admission.snapshot().cap).toBe(520);
     });
   });
 });

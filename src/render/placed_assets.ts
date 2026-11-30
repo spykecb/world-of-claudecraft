@@ -34,6 +34,7 @@ import { cloneMaterialFinishes } from '../sim/material_finishes';
 import type { AssetFireEmitter, PlacedAsset } from '../sim/types';
 import { cloneWallFinishes } from '../sim/wall_finishes';
 import { terrainHeight } from '../sim/world';
+import { arrivalSettleActive } from './arrival_cover';
 import { targetHeightFor } from './asset_scale';
 import { loadGltf } from './assets/loader';
 import { mediaAssetExists } from './assets/media';
@@ -70,6 +71,15 @@ import { placedTextureTierPath } from './placed_texture_tier_core';
 import { adoptDynamicBudgetLight } from './point_light_budget';
 import { buildRockChainModel, buildRockModel, rockSeed } from './rock_gen';
 import { refreshFrozenWorldMatrix } from './static_matrix';
+import {
+  createResidencyLedger,
+  type PlacedStreamPlan,
+  placedStreamPlanInto,
+  type ResidencyLedger,
+  residencyLedgerObserve,
+  residencyLedgerPending,
+  residencyLedgerRecenter,
+} from './streaming_cover_core';
 import { townStyledPlacedTemplate } from './town_styled_placed_assets';
 import { type TreeBuild, treeSeed } from './tree_gen';
 import {
@@ -812,6 +822,7 @@ export class PlacedAssetsView {
       // streamResidency() bring the rest in as the player travels: the same
       // discipline the editor's zone stream applies to its viewport.
       this.streamSource = placements;
+      this.streamLedger = createResidencyLedger(placements.length);
       this.streamResidency(this.streamCenter.x, this.streamCenter.z, STREAM_RADIUS, true);
       this.warmStreamTemplates();
     } else {
@@ -834,36 +845,67 @@ export class PlacedAssetsView {
   private streamSource: readonly (PlacedAsset | null)[] | null = null;
   private streamCenter: { x: number; z: number } | null = null;
   private streamCursor = 0;
+  /** Residency still owed around the stream center (settle probe readout). */
+  private streamLedger: ResidencyLedger | null = null;
+  private readonly streamPlan: PlacedStreamPlan = { slots: 0, opsCap: 0, budgetMs: 0 };
 
   /** Reconcile a slice of residency around (camX, camZ): constant, tiny
    *  per-frame work; a full pass completes every ~dozen frames. `force` runs
-   *  the whole map in one pass (boot only). */
+   *  the whole map in one pass (boot only). Behind a settle curtain
+   *  (`arrivalSettleActive`) the op cap lifts: every slot is examined and ops
+   *  run until PLACED_COVER_STREAM_MS (streaming_cover_core.ts). */
   streamResidency(camX: number, camZ: number, radius = STREAM_RADIUS, force = false): void {
     const src = this.streamSource;
-    if (!src || src.length === 0) return;
+    const ledger = this.streamLedger;
+    if (!src || src.length === 0 || !ledger) return;
     const keep2 = radius * radius;
     const drop2 = (radius + STREAM_HYSTERESIS) * (radius + STREAM_HYSTERESIS);
-    const slots = force ? src.length : Math.min(src.length, STREAM_SLICE);
+    const plan = placedStreamPlanInto(
+      this.streamPlan,
+      arrivalSettleActive(),
+      force,
+      src.length,
+      STREAM_SLICE,
+      STREAM_OPS_BUDGET,
+    );
+    const deadline = plan.budgetMs < Infinity ? performance.now() + plan.budgetMs : Infinity;
+    residencyLedgerRecenter(ledger, camX, camZ);
     let ops = 0;
-    for (let step = 0; step < slots; step++) {
+    for (let step = 0; step < plan.slots; step++) {
       this.streamCursor = (this.streamCursor + 1) % src.length;
       const p = src[this.streamCursor];
-      if (!p) continue;
+      if (!p) {
+        residencyLedgerObserve(ledger, this.streamCursor, false);
+        continue;
+      }
       const dx = p.x - camX;
       const dz = p.z - camZ;
       const d2 = dx * dx + dz * dz;
       const resident = this.entries.has(this.streamCursor);
       // preload only for the boot pass (force=true): a mid-travel add is an
       // ordinary async pop-in, never a boot-gate registration.
+      let op = false;
       if (!resident && d2 <= keep2) {
         this.addPlacement(this.streamCursor, p, force);
-        ops++;
+        op = true;
       } else if (resident && d2 > drop2) {
         this.removePlacement(this.streamCursor);
-        ops++;
+        op = true;
       }
-      if (!force && ops >= STREAM_OPS_BUDGET) break;
+      const missing = d2 <= keep2 && !this.entries.has(this.streamCursor);
+      residencyLedgerObserve(ledger, this.streamCursor, missing);
+      if (!op) continue;
+      ops++;
+      if (ops >= plan.opsCap) break;
+      if (deadline < Infinity && performance.now() >= deadline) break;
     }
+  }
+
+  /** O(1): placements inside the keep radius of the last stream center not
+   *  yet resident, plus slots not yet reconciled since that center moved.
+   *  Zero on a host that does not stream (world settle probe). */
+  streamSettlePending(): number {
+    return this.streamLedger ? residencyLedgerPending(this.streamLedger) : 0;
   }
 
   /** Boot warm-up: start every unique GLB fetch now (deduped by the template
@@ -1974,6 +2016,7 @@ export class PlacedAssetsView {
     // An explicit full rebuild is an editor host taking ownership of
     // residency (its zone stream passes null slots itself).
     this.streamSource = null;
+    this.streamLedger = null;
     for (const index of [...this.entries.keys()]) this.removePlacement(index);
     this.setSelected(null);
     for (let index = 0; index < placements.length; index++) {
