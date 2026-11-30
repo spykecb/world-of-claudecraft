@@ -188,7 +188,7 @@ describe('composed looks on the live candidate path build without their decals, 
 
   it('is wired on the runtime call alone (source pin)', () => {
     const runtime = source.indexOf(
-      'createdViews += this.createCandidateViews(\n      this.runtimeViewCreateBudget(dt),\n      createdViewTypes,\n      Infinity,\n      true,\n    ).created;',
+      'createdViews += this.createCandidateViews(\n      this.runtimeViewCreateBudget(dt),\n      createdViewTypes,\n      this.viewCreateBudget.deadlineMs(performance.now()),\n      true,\n    ).created;',
     );
     expect(runtime).toBeGreaterThan(-1);
     // the manifest call keeps its three arguments

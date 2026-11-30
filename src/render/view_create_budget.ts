@@ -10,11 +10,16 @@ import {
   runtimeViewCreateBudget,
   type ViewCreateBudgetInput,
   type ViewCreateBudgetState,
+  viewCreateDeadlineMs,
 } from './view_create_budget_core';
 
 export interface LiveViewCreateBudget {
   /** How many optional entity views this frame may create. Allocation-free. */
   next(lowGfx: boolean, entryElapsedMs: number, dt: number, frameMsEma: number): number;
+  /** The wall-clock deadline for the builds `next` just counted, judged by the
+   *  cover state `next` read: Infinity live, `nowMs` plus the covered slice
+   *  behind a settle curtain. Call it after `next` in the same frame. */
+  deadlineMs(nowMs: number): number;
 }
 
 export function createLiveViewCreateBudget(): LiveViewCreateBudget {
@@ -40,6 +45,9 @@ export function createLiveViewCreateBudget(): LiveViewCreateBudget {
       // Behind a settle curtain the hitch rule is off: no player to stutter for.
       input.covered = arrivalSettleActive();
       return runtimeViewCreateBudget(input, state);
+    },
+    deadlineMs(nowMs) {
+      return viewCreateDeadlineMs(input.covered === true, nowMs);
     },
   };
 }

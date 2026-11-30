@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { SETTLE_COVER_FRAME_CEILING_MS } from '../src/render/gpu_prep_budget_core';
 import {
   runtimeViewCreateBudget,
   VIEW_CREATE_BACKOFF_SECONDS,
+  VIEW_CREATE_BUDGET_COVERED,
   VIEW_CREATE_BUDGET_HIGH,
   VIEW_CREATE_BUDGET_LOW,
+  VIEW_CREATE_COVERED_SLICE_MS,
   type ViewCreateBudgetInput,
+  viewCreateDeadlineMs,
 } from '../src/render/view_create_budget_core';
 
 const input = (over: Partial<ViewCreateBudgetInput> = {}): ViewCreateBudgetInput => ({
@@ -88,18 +92,20 @@ describe('runtimeViewCreateBudget', () => {
     // would otherwise hold the views the curtain is waiting on to one a frame.
     const state = { backoffSeconds: 0 };
     expect(runtimeViewCreateBudget(input({ dt: 0.05, covered: true }), state)).toBe(
-      VIEW_CREATE_BUDGET_HIGH,
+      VIEW_CREATE_BUDGET_COVERED,
     );
     expect(state.backoffSeconds).toBe(0);
     // Slow frames and governor pressure do not halve it either.
     expect(runtimeViewCreateBudget(input({ dt: 0.1, frameMsEma: 90, covered: true }), state)).toBe(
-      VIEW_CREATE_BUDGET_HIGH,
+      VIEW_CREATE_BUDGET_COVERED,
     );
     // A backoff armed before the curtain went up is cleared, not carried into
     // the first live frames after the reveal.
     expect(runtimeViewCreateBudget(input({ dt: 0.05 }), state)).toBe(1);
     expect(state.backoffSeconds).toBeGreaterThan(0);
-    expect(runtimeViewCreateBudget(input({ covered: true }), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
+    expect(runtimeViewCreateBudget(input({ covered: true }), state)).toBe(
+      VIEW_CREATE_BUDGET_COVERED,
+    );
     expect(state.backoffSeconds).toBe(0);
     expect(runtimeViewCreateBudget(input(), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
     // The live rule is untouched once the curtain drops.
@@ -111,5 +117,54 @@ describe('runtimeViewCreateBudget', () => {
     const early = input({ constrainedMemory: true, entryElapsedMs: 0, covered: true });
     const live = input({ constrainedMemory: true, entryElapsedMs: 0 });
     expect(runtimeViewCreateBudget(early, state)).toBe(runtimeViewCreateBudget(live, state));
+  });
+
+  it('raises the covered count far above the live tiers, the same on every tier', () => {
+    // The warm set builds every candidate inside the create range behind the
+    // curtain; the count is not the bound there, the time slice is.
+    expect(VIEW_CREATE_BUDGET_COVERED).toBeGreaterThanOrEqual(16 * VIEW_CREATE_BUDGET_HIGH);
+    const state = { backoffSeconds: 0 };
+    expect(runtimeViewCreateBudget(input({ lowGfx: true, covered: true }), state)).toBe(
+      VIEW_CREATE_BUDGET_COVERED,
+    );
+    expect(runtimeViewCreateBudget(input({ lowGfx: false, covered: true }), state)).toBe(
+      VIEW_CREATE_BUDGET_COVERED,
+    );
+    // Past the constrained ramp a constrained-memory device gets it too.
+    expect(
+      runtimeViewCreateBudget(
+        input({ constrainedMemory: true, entryElapsedMs: 5000, covered: true }),
+        state,
+      ),
+    ).toBe(VIEW_CREATE_BUDGET_COVERED);
+    // Inside the ramp it still builds one a frame (the ramp is a memory guard).
+    expect(
+      runtimeViewCreateBudget(
+        input({ constrainedMemory: true, entryElapsedMs: 100, covered: true }),
+        state,
+      ),
+    ).toBe(1);
+  });
+
+  it('bounds a covered frame by a time slice inside the cover frame ceiling', () => {
+    expect(VIEW_CREATE_COVERED_SLICE_MS).toBeGreaterThan(0);
+    // The covered frame also carries the GPU admission's own pacing to the
+    // ceiling, so the view builds take at most half of it.
+    expect(VIEW_CREATE_COVERED_SLICE_MS).toBeLessThanOrEqual(SETTLE_COVER_FRAME_CEILING_MS / 2);
+    expect(viewCreateDeadlineMs(true, 1000)).toBe(1000 + VIEW_CREATE_COVERED_SLICE_MS);
+    expect(viewCreateDeadlineMs(true, 0)).toBe(VIEW_CREATE_COVERED_SLICE_MS);
+  });
+
+  it('leaves the live frame with no deadline and the live counts unchanged', () => {
+    // The live rule is the count alone, exactly as before the cover arm.
+    expect(viewCreateDeadlineMs(false, 0)).toBe(Number.POSITIVE_INFINITY);
+    expect(viewCreateDeadlineMs(false, 123456.7)).toBe(Number.POSITIVE_INFINITY);
+    const state = { backoffSeconds: 0 };
+    expect(runtimeViewCreateBudget(input({ covered: false }), state)).toBe(VIEW_CREATE_BUDGET_HIGH);
+    expect(runtimeViewCreateBudget(input({ lowGfx: true, covered: false }), state)).toBe(
+      VIEW_CREATE_BUDGET_LOW,
+    );
+    expect(runtimeViewCreateBudget(input({ dt: 0.034, covered: false }), state)).toBe(4);
+    expect(runtimeViewCreateBudget(input({ dt: 0.05, covered: false }), state)).toBe(1);
   });
 });

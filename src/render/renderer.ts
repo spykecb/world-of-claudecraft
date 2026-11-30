@@ -9645,7 +9645,7 @@ export class Renderer {
     createdViews += this.createCandidateViews(
       this.runtimeViewCreateBudget(dt),
       createdViewTypes,
-      Infinity,
+      this.viewCreateBudget.deadlineMs(performance.now()),
       true,
     ).created;
     collectDoomedViewsInto(this.doomedIds, this.views.keys(), {
