@@ -492,7 +492,9 @@ describe('arrival helpers', () => {
       orbitMs: 3000,
       walkYd: 60,
       walkMaxMs: 12000,
+      walkHeading: null,
     });
+    expect(arrivalProbeOptions(lookAroundPlan({ walkHeading: 1.05 })).walkHeading).toBe(1.05);
     const extras = arrivalMetadataExtras({
       path: 'login',
       lookAround: false,

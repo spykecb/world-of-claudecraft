@@ -62,6 +62,7 @@ export function arrivalProbeOptions(plan = lookAroundPlan()) {
     orbitMs: plan.orbitMs,
     walkYd: plan.walkYd,
     walkMaxMs: plan.walkMaxMs,
+    walkHeading: plan.walkHeading ?? null,
   };
 }
 
@@ -304,10 +305,11 @@ export async function runArrival({
   path = 'teleport',
   lookAround = false,
   runOnce = runArrivalOnce,
+  walkHeading = null,
   ...rest
 } = {}) {
   arrivalSpec(path); // an unknown path fails before anything launches
-  const plan = lookAroundPlan();
+  const plan = lookAroundPlan({ walkHeading });
   const { results } = await runPostLoad({
     ...rest,
     runOnce: (args) => runOnce({ ...args, path, lookAround, plan }),

@@ -93,6 +93,11 @@ export function installArrivalProbe(options, chooseAnchor) {
     throw new Error(`arrival probe: option walkTurns must be an integer >= 0, got ${walkTurns}`);
   }
   const exitNearYd = positive('exitNearYd');
+  // null (the page picks) or a pinned finite heading; anything else fails loudly
+  const walkHeading = o.walkHeading ?? null;
+  if (walkHeading !== null && (typeof walkHeading !== 'number' || !Number.isFinite(walkHeading))) {
+    throw new Error(`arrival probe: option walkHeading must be null or finite, got ${walkHeading}`);
+  }
   const now = () => g.performance.now();
 
   const world = () => g.__game?.world ?? g.__game?.sim ?? null;
@@ -274,6 +279,7 @@ export function installArrivalProbe(options, chooseAnchor) {
   // The first walk heading (sim convention: 0 = +z, direction (sin, cos)): straight away from a
   // door or exit entity within doorAvoidYd, else the player's facing, else the camera yaw.
   const chooseWalkHeading = (p) => {
+    if (walkHeading !== null) return { heading: walkHeading, source: 'pinned' };
     const door = nearestEntity(isDoorLike, p.pos);
     if (door && door.yd <= doorAvoidYd && door.yd > 0.01) {
       return {

@@ -209,6 +209,11 @@ export const LOOK_AROUND_DEFAULTS = Object.freeze({
   walkYd: 60,
   /** Walk cap: 60 yd at RUN_SPEED 7 yd/s is about 8.6 s; the cap covers a slower or blocked walk. */
   walkMaxMs: 12000,
+  /** A pinned first walk heading in radians (sim convention, 0 = +z), or null for the page's
+   *  own pick (away from a door, else the arrival facing). The login spawn's arrival facing
+   *  (-x) walks into geometry after about 24 yd, so a login look-around pins a clear route
+   *  (`--walk-heading`); the stall turns still apply after it. */
+  walkHeading: null,
 });
 
 /**
@@ -222,6 +227,7 @@ export function lookAroundPlan(opts = {}) {
     orbitMs: o.orbitMs,
     walkYd: o.walkYd,
     walkMaxMs: o.walkMaxMs,
+    walkHeading: Number.isFinite(o.walkHeading) ? o.walkHeading : null,
     // the nominal end; the real one is recorded (walkEndAtMs) when the walk finishes
     maxEndMs: o.orbitMs + o.walkMaxMs,
   };

@@ -532,6 +532,18 @@ describe('installArrivalProbe walk heading', () => {
     expect(look).toMatchObject({ heading: 0.5, headingSource: 'facing', faced: true });
   });
 
+  it('a pinned heading wins over the door and the facing, and a junk one fails loudly', () => {
+    const env = makeEnv({ controller: true });
+    env.install({ graceMs: 0, orbitMs: 100, walkMaxMs: 5000, walkHeading: 1.05 });
+    env.player.facing = 0.5;
+    env.world.entities.set(7, { templateId: 'dungeon_door', pos: { x: 101, z: 0 } });
+    arrive(env);
+    const look = walkToEnd(env);
+    expect(look).toMatchObject({ heading: 1.05, headingSource: 'pinned', faced: true });
+    const bad = makeEnv({ controller: true });
+    expect(() => bad.install({ graceMs: 0, walkHeading: 'east' })).toThrow(/walkHeading/);
+  });
+
   it('a stalled walk turns (+90 deg) and then covers the distance', () => {
     const env = makeEnv({ controller: true });
     env.install({ graceMs: 0, orbitMs: 100, walkMaxMs: 5000 });

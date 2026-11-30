@@ -33,6 +33,8 @@
 // Options:
 //   --path login|teleport|delve-enter|delve-leave|dungeon-enter|dungeon-leave   arrival only
 //   --look-around                  arrival only: orbit the camera 360 deg in 3 s, then walk 60 yd
+//   --walk-heading <rad>           arrival look-around only: pin the walk's first heading (sim
+//                                  convention, 0 = +z); the login spawn walks clear at 1.05
 //   --tier low|medium|high|ultra|insane   force a tier (default: auto-detect; post-load records
 //                                  it, and cross-machine comparisons need it explicit)
 //   --dpr 1|2                       device pixel ratio (default 1)
@@ -233,10 +235,16 @@ export const arrivalFlagsFrom = (a) => {
     );
   }
   const look = a.lookAround ?? a['look-around'];
+  const heading = a.walkHeading ?? a['walk-heading'];
+  const walkHeading = heading === undefined || heading === null ? null : Number(heading);
+  if (walkHeading !== null && !Number.isFinite(walkHeading)) {
+    throw new Error(`arrival --walk-heading must be a number of radians, got ${heading}`);
+  }
   return {
     ...postLoadFlagsFrom(a),
     path: a.path,
     lookAround: look === true || look === 'true' || look === '1',
+    walkHeading,
   };
 };
 
@@ -250,6 +258,7 @@ export async function scenarioArrival(
     mode,
     path: flags.path,
     lookAround: flags.lookAround,
+    walkHeading: flags.walkHeading,
     tier: flags.tier,
     dpr: DPR,
     repeat: flags.repeat,

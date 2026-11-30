@@ -261,7 +261,12 @@ describe('arrivalProof', () => {
 
 describe('look-around plan and segments', () => {
   it('pins the defaults: 3 s orbit, 60 yd walk, 12 s walk cap', () => {
-    expect(LOOK_AROUND_DEFAULTS).toEqual({ orbitMs: 3000, walkYd: 60, walkMaxMs: 12000 });
+    expect(LOOK_AROUND_DEFAULTS).toEqual({
+      orbitMs: 3000,
+      walkYd: 60,
+      walkMaxMs: 12000,
+      walkHeading: null,
+    });
     expect(lookAroundPlan()).toMatchObject({
       orbitMs: 3000,
       walkYd: 60,
@@ -269,6 +274,13 @@ describe('look-around plan and segments', () => {
       maxEndMs: 15000,
     });
     expect(lookAroundPlan({ orbitMs: 2000 }).maxEndMs).toBe(14000);
+  });
+
+  it('carries a pinned walk heading, and only a finite one', () => {
+    expect(lookAroundPlan().walkHeading).toBeNull();
+    expect(lookAroundPlan({ walkHeading: 1.05 }).walkHeading).toBe(1.05);
+    expect(lookAroundPlan({ walkHeading: Number.NaN }).walkHeading).toBeNull();
+    expect(lookAroundPlan({ walkHeading: undefined }).walkHeading).toBeNull();
   });
 
   it('sizes the wait: the larger of the horizon and the look-around end, plus the margin', () => {
