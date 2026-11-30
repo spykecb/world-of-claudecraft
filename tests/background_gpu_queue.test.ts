@@ -1463,7 +1463,7 @@ describe('createBackgroundGpuQueue', () => {
       'const priority = debt ? GPU_WORK_PRIORITY.BOOT_DEBT : GPU_WORK_PRIORITY.BOOT_RESUME;',
     );
     expect(runner).toContain(
-      'deps.queue.run(piece.run, priority, piece.id, { releaseTail: true }),',
+      'deps.queue.run(piece.run, priority, piece.id, { releaseTail: true });',
     );
     // A debt ROOT piece is one link and releases its tail under the cap; a
     // debt BATCH (no pieces) still holds it, cosmetic resume releases it.
@@ -1681,6 +1681,87 @@ describe('createBackgroundGpuQueue admission', () => {
       await settle();
     }
     await Promise.all(runs);
+  });
+
+  it('passes over a released-tail candidate whose lane share is full, and a settling tail wakes it', async () => {
+    // The settle curtain's debt share (gpu_prep_admission.ts tailShareAdmits):
+    // inside the widened cap the debt holds only its share, the rest stays free
+    // for an arrival link. A passed-over candidate is not refused (it never
+    // ages, never counts as deferred) and starts the moment a debt tail settles.
+    const asked: { priority: number; tails: number[] }[] = [];
+    const queue = createBackgroundGpuQueue({
+      tailLimit: 2,
+      admission: {
+        admit: () => true,
+        spend: () => undefined,
+        tailLimit: () => 6,
+        tailShareAdmits: (priority, tails) => {
+          asked.push({ priority, tails: [...tails] });
+          return (
+            priority !== GPU_WORK_PRIORITY.BOOT_DEBT ||
+            tails.filter((lane) => lane === GPU_WORK_PRIORITY.BOOT_DEBT).length < 2
+          );
+        },
+      },
+    });
+    const settles = new Map<string, () => void>();
+    const tailUnit = (priority: number, label: string) =>
+      queue.run(
+        () =>
+          new Promise<void>((resolve) => {
+            settles.set(label, resolve);
+          }),
+        priority,
+        label,
+        { releaseTail: true },
+      );
+    const runs = [
+      tailUnit(GPU_WORK_PRIORITY.BOOT_DEBT, 'scene:0:0'),
+      tailUnit(GPU_WORK_PRIORITY.BOOT_DEBT, 'scene:0:1'),
+      tailUnit(GPU_WORK_PRIORITY.BOOT_DEBT, 'scene:0:2'),
+      tailUnit(GPU_WORK_PRIORITY.BOOT_DEBT, 'scene:0:3'),
+    ];
+    await settle();
+    expect(queue.stats().waitingTails.map((tail) => tail.label)).toEqual([
+      'scene:0:0',
+      'scene:0:1',
+    ]);
+    expect(asked.at(-1)?.tails).toEqual([GPU_WORK_PRIORITY.BOOT_DEBT, GPU_WORK_PRIORITY.BOOT_DEBT]);
+    // An arrival link arriving late still finds a slot above the share.
+    runs.push(tailUnit(GPU_WORK_PRIORITY.LIVE_VIEW, 'live-gate:late'));
+    await settle();
+    expect(queue.stats().waitingTails).toHaveLength(3);
+    expect(queue.stats().admission.deferred).toBe(0);
+    // A debt tail settling wakes the parked loop with no frame fed: the next
+    // debt piece starts in its slot.
+    settles.get('scene:0:0')?.();
+    await settle();
+    expect(
+      queue
+        .stats()
+        .waitingTails.map((tail) => tail.label)
+        .sort(),
+    ).toEqual(['live-gate:late', 'scene:0:1', 'scene:0:2']);
+    for (const label of ['scene:0:1', 'scene:0:2', 'live-gate:late']) settles.get(label)?.();
+    await settle();
+    settles.get('scene:0:3')?.();
+    await Promise.all(runs);
+  });
+
+  it('never asks the share for a tail-free unit, nor without the seam', async () => {
+    let asks = 0;
+    const queue = createBackgroundGpuQueue({
+      admission: {
+        admit: () => true,
+        spend: () => undefined,
+        tailShareAdmits: () => {
+          asks++;
+          return false;
+        },
+      },
+    });
+    await queue.run(() => 'touched', GPU_WORK_PRIORITY.BOOT_DEBT, 'touch:program');
+    expect(asks).toBe(0);
   });
 
   it('hands noteFrame the lane counter and the count of arrival tails in flight', async () => {

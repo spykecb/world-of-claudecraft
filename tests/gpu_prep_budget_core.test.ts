@@ -8,9 +8,15 @@ import {
   gpuPrepArrivalDrained,
   gpuPrepClassForPriority,
   gpuPrepCoverAdmits,
+  gpuPrepDebtPieceWidth,
   gpuPrepKindOfLabel,
   gpuPrepSettleCoverAdmits,
+  gpuPrepSettleTailShareAdmits,
+  SETTLE_COVER_DEBT_FLOOR_FRAMES,
+  SETTLE_COVER_DEBT_PIECE_WIDTH,
+  SETTLE_COVER_DEBT_TAIL_LIMIT,
   SETTLE_COVER_FRAME_CEILING_MS,
+  SETTLE_COVER_TAIL_LIMIT,
 } from '../src/render/gpu_prep_budget_core';
 import { LINKED_PROGRAM_TOUCH_LABEL } from '../src/render/linked_program_touch_lane';
 import {
@@ -960,5 +966,159 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
     expect(gpuPrepArrivalDrained({ ...clear, liveView: Number.NaN }, 0)).toBe(false);
     expect(gpuPrepArrivalDrained({ ...clear, liveView: -1 }, 0)).toBe(false);
     expect(gpuPrepArrivalDrained(clear, Number.NaN)).toBe(false);
+  });
+
+  it('reads arrival work outside the queue as not drained (a missing view, a demand load)', () => {
+    // The queue sees only units it holds: a view not built yet and a model
+    // still loading have queued nothing, and the debt must not jump them.
+    const clear = { actionableView: 0, liveView: 0, visiblePrewarm: 0, tailPiece: 0 };
+    expect(gpuPrepArrivalDrained(clear, 0, 0, 0)).toBe(true);
+    expect(gpuPrepArrivalDrained(clear, 0, 0, 1)).toBe(false);
+    expect(gpuPrepArrivalDrained(clear, 0, 0, 3)).toBe(false);
+    expect(gpuPrepArrivalDrained(clear, 0, 0, Number.NaN)).toBe(false);
+    expect(gpuPrepArrivalDrained(clear, 0, 0, -1)).toBe(false);
+  });
+
+  it('gives the debt lanes a share of the widened tail cap and keeps the rest for the arrival', () => {
+    expect(SETTLE_COVER_TAIL_LIMIT).toBe(6);
+    expect(SETTLE_COVER_DEBT_TAIL_LIMIT).toBe(4);
+    // The share leaves at least the live cap (2) free for arrival links.
+    expect(SETTLE_COVER_TAIL_LIMIT - SETTLE_COVER_DEBT_TAIL_LIMIT).toBeGreaterThanOrEqual(2);
+    const tails = (n: number, lane: number = P.BOOT_DEBT): number[] =>
+      Array.from({ length: n }, () => lane);
+    for (const priority of DEBT_LANES) {
+      expect(gpuPrepSettleTailShareAdmits(priority, tails(3))).toBe(true);
+      expect(gpuPrepSettleTailShareAdmits(priority, tails(4))).toBe(false);
+      // BOOT_RESUME tails count against the same share as BOOT_DEBT tails.
+      expect(
+        gpuPrepSettleTailShareAdmits(priority, [...tails(2), ...tails(2, P.BOOT_RESUME)]),
+      ).toBe(false);
+      // Arrival tails in flight do not count against the debt's share.
+      expect(
+        gpuPrepSettleTailShareAdmits(priority, [...tails(3), P.LIVE_VIEW, P.VISIBLE_PREWARM]),
+      ).toBe(true);
+    }
+    // An arrival candidate is bounded by the overall cap alone, however many
+    // debt tails are in flight: the slots above the share are its own.
+    for (const priority of ARRIVAL_LANES) {
+      expect(gpuPrepSettleTailShareAdmits(priority, tails(4))).toBe(true);
+    }
+    // BACKGROUND is not a debt lane (the settle arm refuses it anyway).
+    expect(gpuPrepSettleTailShareAdmits(P.BACKGROUND, tails(4))).toBe(true);
+  });
+
+  it('runs a debt unit wide only behind a settle curtain, serial live', () => {
+    expect(gpuPrepDebtPieceWidth(false)).toBe(1);
+    expect(gpuPrepDebtPieceWidth(true)).toBe(SETTLE_COVER_DEBT_PIECE_WIDTH);
+    // A wider pool would only queue pieces the tail share parks.
+    expect(SETTLE_COVER_DEBT_PIECE_WIDTH).toBe(SETTLE_COVER_DEBT_TAIL_LIMIT);
+  });
+
+  const debtAsk = (budget: ReturnType<typeof createGpuPrepBudget>, drained = false) =>
+    budget.admit({
+      kind: 'scene:0:1',
+      cls: 'approaching',
+      deferredFrames: 0,
+      priority: P.BOOT_DEBT,
+      cover: true,
+      settle: true,
+      arrivalDrained: drained,
+    });
+  const arrivalAsk = (budget: ReturnType<typeof createGpuPrepBudget>) =>
+    budget.admit({
+      kind: 'reveal-gate:1',
+      cls: 'visible',
+      deferredFrames: 0,
+      priority: P.LIVE_VIEW,
+      cover: true,
+      settle: true,
+    });
+
+  it('debt floor: admits one debt unit per floor run while the arrival keeps refilling', () => {
+    const budget = budgetAt(16);
+    budget.record('scene', 2);
+    budget.record('reveal-gate', 2);
+    const admittedAt: number[] = [];
+    for (let frame = 0; frame < 3 * (SETTLE_COVER_DEBT_FLOOR_FRAMES + 1); frame++) {
+      // The arrival never drains: a new unit every frame.
+      expect(arrivalAsk(budget).admit).toBe(true);
+      budget.spend(2);
+      const first = debtAsk(budget);
+      if (first.admit) {
+        admittedAt.push(frame);
+        budget.spend(2);
+        // ONE unit per floor, never a burst in the same frame.
+        expect(debtAsk(budget)).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
+      } else {
+        expect(first.reason).toBe('cover-not-arrival');
+      }
+      budget.noteFrame(16);
+    }
+    // A trickle at a fixed cadence: one unit after every floor run of refusals.
+    expect(SETTLE_COVER_DEBT_FLOOR_FRAMES).toBe(4);
+    expect(admittedAt).toEqual([4, 9, 14]);
+    expect(budget.snapshot().settleFloorAdmits).toBe(3);
+  });
+
+  it('debt floor: never ages, restarts on a frame with no debt refusal, absent live', () => {
+    const budget = budgetAt(16);
+    budget.record('scene', 2);
+    for (let i = 0; i < SETTLE_COVER_DEBT_FLOOR_FRAMES; i++) {
+      expect(debtAsk(budget).admit).toBe(false);
+      budget.noteFrame(16);
+    }
+    // A frame that refused the debt nothing breaks the run.
+    budget.noteFrame(16);
+    expect(debtAsk(budget).admit).toBe(false);
+    expect(budget.snapshot().settleFloorAdmits).toBe(0);
+    // Live (no cover): the ordinary budget decides and the floor never runs;
+    // deferredFrames stays the only starvation clock there.
+    const live = budgetAt(16);
+    live.record('scene', 2);
+    for (let i = 0; i < 10; i++) {
+      live.admit({ kind: 'scene:0', cls: 'approaching', deferredFrames: 0, priority: P.BOOT_DEBT });
+      live.noteFrame(16);
+    }
+    expect(live.snapshot().settleFloorAdmits).toBe(0);
+  });
+
+  it('debt floor: stays under the cover ceiling and keeps its run across a full frame', () => {
+    const budget = budgetAt(16);
+    budget.record('scene', 2);
+    for (let i = 0; i < SETTLE_COVER_DEBT_FLOOR_FRAMES; i++) {
+      expect(debtAsk(budget).admit).toBe(false);
+      budget.noteFrame(16);
+    }
+    budget.spend(SETTLE_COVER_FRAME_CEILING_MS);
+    expect(debtAsk(budget)).toMatchObject({ admit: false, reason: 'cover-ceiling' });
+    budget.noteFrame(16);
+    expect(debtAsk(budget)).toMatchObject({ admit: true, reason: 'settle-cover' });
+    expect(budget.snapshot().settleFloorAdmits).toBe(1);
+  });
+
+  it('runs an over-ceiling unit only as the first of its frame, never beside another piece', () => {
+    // A unit's synchronous part (one root's compileAsync prologue) cannot be
+    // split, so the bound is the frame: it runs alone on a frame where nothing
+    // has run yet, and is refused on any frame that already spent something.
+    const budget = budgetAt(16);
+    budget.record('huge', SETTLE_COVER_FRAME_CEILING_MS * 3);
+    budget.record('reveal-gate', 1);
+    const huge = () =>
+      budget.admit({
+        kind: 'huge:1',
+        cls: 'approaching',
+        deferredFrames: 0,
+        priority: P.BOOT_DEBT,
+        cover: true,
+        settle: true,
+        arrivalDrained: true,
+      });
+    expect(arrivalAsk(budget).admit).toBe(true);
+    budget.spend(1);
+    expect(huge()).toMatchObject({ admit: false, reason: 'cover-ceiling' });
+    budget.noteFrame(16);
+    expect(huge()).toMatchObject({ admit: true, reason: 'settle-cover' });
+    budget.spend(SETTLE_COVER_FRAME_CEILING_MS * 3);
+    expect(arrivalAsk(budget)).toMatchObject({ admit: false, reason: 'cover-ceiling' });
   });
 });

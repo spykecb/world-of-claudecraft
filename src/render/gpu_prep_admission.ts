@@ -6,6 +6,7 @@
 // It is deliberately the only place the two vocabularies meet, so the queue
 // never learns what a class is and the core never learns what a queue unit is.
 import { arrivalCoverActive, arrivalHeldImminentKeys, arrivalSettleActive } from './arrival_cover';
+import { assetLoadCounts, createAssetLoadCounts } from './assets/loader';
 import {
   createGpuLanePending,
   type GpuLanePending,
@@ -19,6 +20,7 @@ import {
   gpuPrepCoverAdmits,
   gpuPrepIsDebtLane,
   gpuPrepKindOfLabel,
+  gpuPrepSettleTailShareAdmits,
   SETTLE_COVER_TAIL_LIMIT,
 } from './gpu_prep_budget_core';
 import {
@@ -28,6 +30,24 @@ import {
   noteLinkFrameEnded,
 } from './link_frame_ledger';
 
+/**
+ * The settle arm's outside-arrival reading (gpuPrepArrivalDrained
+ * `arrivalOutsidePending`) from the renderer's own readouts: the missing views
+ * of the last candidate scan (view_candidate_scan_core.ts; the list is bounded
+ * by the view create range, the same list the settle verdict counts as
+ * `viewsMissing`) plus the DEMAND asset loads waiting or on the wire (the
+ * verdict's `assetDemandPending`; a background load is nobody's arrival). Read
+ * at most once per frame, lazily, and only while a settle curtain weighs a debt
+ * candidate. Non-allocating: one count object for the provider's life.
+ */
+export function arrivalOutsideWorkOf(viewCandidates: () => ArrayLike<unknown>): () => number {
+  const loads = createAssetLoadCounts();
+  return () => {
+    assetLoadCounts(loads);
+    return viewCandidates().length + loads.demandWaiting + loads.demandActive;
+  };
+}
+
 /** Wrap a budget as the queue's admission: label to kind, priority to class,
  *  and a spend that both LEARNS the piece's real cost and charges the frame.
  *  The deferred link pacing (link_frame_ledger.ts) answers first: while issued
@@ -35,7 +55,13 @@ import {
  *  kind known to link waits for the gap after a frame that owes none, whatever
  *  the budget would say (so `?prep=legacy` keeps it), and that wait does not
  *  age it toward the budget's starvation bound. */
-export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission {
+export function createGpuPrepAdmission(
+  budget: GpuPrepBudget,
+  /** Arrival work the queue cannot see (a view not built yet, a model still
+   *  loading), for the settle arm's drained test; absent reads zero, the
+   *  historical queue-only answer. The renderer passes `arrivalOutsideWorkOf`. */
+  arrivalOutsideWork?: () => number,
+): GpuWorkAdmission {
   // The settle cover's arrival-first rule, read at most ONCE per frame, only
   // while a settle curtain is up, and only when a debt candidate asks (reading
   // the lanes walks the queue's pending set). Read lazily rather than at the
@@ -56,6 +82,7 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
           pendingByLaneOf(lanes),
           arrivalHeldImminentKeys(),
           arrivalTailsOf?.() ?? 0,
+          arrivalOutsideWork?.() ?? 0,
         );
     }
     return arrivalDrained;
@@ -74,6 +101,12 @@ export function createGpuPrepAdmission(budget: GpuPrepBudget): GpuWorkAdmission 
       // Behind a settle curtain the drain is bound by the released-tail cap, and
       // no live frame waits behind the driver's link queue: widen it, bounded.
       return arrivalSettleActive() ? SETTLE_COVER_TAIL_LIMIT : undefined;
+    },
+    tailShareAdmits(priority, tailPriorities): boolean {
+      // Inside the widened cap the debt lanes get a share of their own, so the
+      // slots above it stay free for an arrival link that comes late. Live
+      // (the arm down) there is no share: the queue's own cap of 2 rules alone.
+      return !arrivalSettleActive() || gpuPrepSettleTailShareAdmits(priority, tailPriorities);
     },
     admit(candidate): boolean {
       const cls = gpuPrepClassForPriority(candidate.priority);

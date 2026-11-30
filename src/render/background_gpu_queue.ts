@@ -20,7 +20,12 @@
 // pre-release policy's. A unit that holds NO tail (a per-program touch piece,
 // a synchronous upload) starts under a full cap: it adds nothing to the
 // driver's link queue and the bound (tailLimit tails plus the one running
-// unit) holds unchanged.
+// unit) holds unchanged. Inside the cap a policy may give a class of lanes a
+// SHARE of its own (`GpuWorkAdmission.tailShareAdmits`): behind a settle
+// curtain the debt lanes may hold only part of the widened cap, so the rest
+// stays free for an arrival link. A candidate whose share is full is passed
+// over (never refused, so it never ages) and waits for a tail to settle. Live
+// no share applies.
 //
 // The OTHER half of the policy (hitch-hunt P1): boot-debt resume batches keep
 // their tail HELD on purpose. Released tails let every debt batch's links
@@ -167,6 +172,15 @@ export interface GpuWorkAdmission {
    *  (gpu_prep_admission.ts). Absent, or a non-finite or sub-1 answer, means the
    *  queue's own cap. */
   tailLimit?(): number | undefined;
+  /** Whether a released-tail candidate at `priority` may add a tail now, asked
+   *  only when the overall cap (`tailLimit`) still has room, with the run
+   *  priorities of the released tails in flight (the queue's own array, read
+   *  only, valid for the call). A policy that splits the cap into lane shares
+   *  answers false when the candidate's share is full (the settle curtain's
+   *  debt share, gpu_prep_admission.ts); the candidate is then passed over,
+   *  never refused, so it neither ages nor counts as deferred, and a settling
+   *  tail wakes the loop for it. Absent, or true, means the overall cap alone. */
+  tailShareAdmits?(priority: number, tailPriorities: readonly number[]): boolean;
   /** The frame a `noteFrame` asked about has ended: its callbacks ran, so its
    *  draws are recorded and its present issued. Called from a task of its own
    *  (the queue's `afterFrame`), and the parked loop is woken right after, so a
@@ -630,6 +644,9 @@ export function createBackgroundGpuQueue(opts?: {
   const stalls: GpuWorkStallStat[] = [];
   const longestWaits: GpuWorkWaitStat[] = [];
   const waitingTails = new Set<RunningGpuWork>();
+  /** Run priorities of `waitingTails`, one entry per tail, for the admission's
+   *  share question (GpuWorkAdmission.tailShareAdmits) without a per-ask copy. */
+  const tailPriorities: number[] = [];
   const recent = createGpuQueueWindow({
     windowMs: opts?.recentWindowMs,
     sampleLimit: opts?.recentSampleLimit,
@@ -642,6 +659,8 @@ export function createBackgroundGpuQueue(opts?: {
   let admissionDeferred = 0;
   let admissionParks = 0;
   let selectionPass = 0;
+  /** The last selectNext passed a candidate over on a full lane share. */
+  let shareSkipped = false;
   let admissionNotify: (() => void) | null = null;
   /** A frameEnded hop is scheduled and has not run yet. */
   let frameEndPending = false;
@@ -804,11 +823,14 @@ export function createBackgroundGpuQueue(opts?: {
   // revealed no earlier than before); only the queue occupancy changes.
   const detachTail = (unit: RunningGpuWork, syncMs: number, tail: PromiseLike<unknown>): void => {
     waitingTails.add(unit);
+    tailPriorities.push(unit.entry.priority);
     let settled = false;
     const settle = (complete: () => void): void => {
       if (settled) return;
       settled = true;
       waitingTails.delete(unit);
+      const at = tailPriorities.indexOf(unit.entry.priority);
+      if (at >= 0) tailPriorities.splice(at, 1);
       // Clear the park flag HERE, synchronously with the slot freeing, not in
       // the drain loop's continuation. complete() below resolves the unit's
       // public promise, and a reaction to that promise runs as a microtask
@@ -878,12 +900,24 @@ export function createBackgroundGpuQueue(opts?: {
    * is the one thing a burst makes long): candidates are marked with the pass
    * that refused them instead of being copied into a sorted list.
    */
+  /** A released-tail candidate whose lane share is full (see
+   *  GpuWorkAdmission.tailShareAdmits). Records the pass-over, so a park that
+   *  follows also waits on a tail settling, which is what frees the share. */
+  const shareFull = (candidate: PendingGpuWork<unknown>): boolean => {
+    if (!candidate.releaseTail || !admission?.tailShareAdmits) return false;
+    if (admission.tailShareAdmits(candidate.priority, tailPriorities)) return false;
+    shareSkipped = true;
+    return true;
+  };
+
   const selectNext = (tailFreeOnly: boolean): number => {
+    shareSkipped = false;
     if (!admission || lastFrameAt === null) {
       let selectedIndex = -1;
       for (let index = 0; index < pending.length; index++) {
         const candidate = pending[index];
         if (tailFreeOnly && candidate.releaseTail) continue;
+        if (shareFull(candidate)) continue;
         if (selectedIndex < 0 || outranks(candidate, pending[selectedIndex])) selectedIndex = index;
       }
       return selectedIndex;
@@ -895,6 +929,7 @@ export function createBackgroundGpuQueue(opts?: {
         const candidate = pending[index];
         if (candidate.refusedPass === selectionPass) continue;
         if (tailFreeOnly && candidate.releaseTail) continue;
+        if (shareFull(candidate)) continue;
         if (selectedIndex < 0 || outranks(candidate, pending[selectedIndex])) selectedIndex = index;
       }
       if (selectedIndex < 0) return -1;
@@ -978,11 +1013,23 @@ export function createBackgroundGpuQueue(opts?: {
         }
         // Every candidate refused: nothing this loop can do until the frame
         // clock advances their deferral (noteFrame) or a new arrival brings a
-        // candidate the budget has room for (run). Both wake this park.
+        // candidate the budget has room for (run). Both wake this park. A
+        // candidate passed over on a full lane share is waiting on a TAIL, so
+        // then a settling tail wakes it too (only then: live, with no share,
+        // the park is exactly the admission park it always was).
         admissionParks++;
-        await new Promise<void>((resolve) => {
-          admissionNotify = resolve;
-        });
+        const onTail = shareSkipped;
+        try {
+          await new Promise<void>((resolve) => {
+            admissionNotify = resolve;
+            if (onTail) tailNotify = resolve;
+          });
+        } finally {
+          if (onTail) {
+            admissionNotify = null;
+            tailNotify = null;
+          }
+        }
         continue;
       }
       const [next] = pending.splice(selectedIndex, 1);

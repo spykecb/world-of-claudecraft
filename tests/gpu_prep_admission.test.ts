@@ -19,8 +19,12 @@ import {
   resetContextRestoreHoldForTest,
   setContextRestorePacing,
 } from '../src/render/context_restore_hold';
-import { createGpuPrepAdmission } from '../src/render/gpu_prep_admission';
-import { createGpuPrepBudget, SETTLE_COVER_TAIL_LIMIT } from '../src/render/gpu_prep_budget_core';
+import { arrivalOutsideWorkOf, createGpuPrepAdmission } from '../src/render/gpu_prep_admission';
+import {
+  createGpuPrepBudget,
+  SETTLE_COVER_DEBT_TAIL_LIMIT,
+  SETTLE_COVER_TAIL_LIMIT,
+} from '../src/render/gpu_prep_budget_core';
 import {
   armLinkPacing,
   noteLink,
@@ -527,5 +531,110 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     await Promise.all(done);
     expect(order.slice(0, 2).sort()).toEqual(['live:1', 'warm:1']);
     expect(order.slice(2).sort()).toEqual(['debt:1', 'resume:1']);
+  });
+
+  it('keeps the debt waiting while arrival work outside the queue is pending', () => {
+    // A view not built yet and a model still loading have queued nothing: the
+    // lanes read empty, but the arrival is not drained.
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    budget.record('programs.compile-post-paint', 1);
+    let outside = 2;
+    const admission = createGpuPrepAdmission(budget, () => outside);
+    settleUp();
+    admission.noteFrame?.(lanesWith().fill, () => 0);
+    expect(admission.admit(debt)).toBe(false);
+    outside = 0;
+    admission.noteFrame?.(lanesWith().fill, () => 0);
+    expect(admission.admit(debt)).toBe(true);
+  });
+
+  it('reads the outside work as missing views plus demand asset loads', () => {
+    // Node has no loads in flight, so the reading is the candidate list.
+    let candidates: unknown[] = [{ d2: 1 }, { d2: 4 }];
+    const outside = arrivalOutsideWorkOf(() => candidates);
+    expect(outside()).toBe(2);
+    candidates = [];
+    expect(outside()).toBe(0);
+  });
+
+  it('gives the debt a share of the widened cap only while a settle curtain is up', () => {
+    const admission = createGpuPrepAdmission(createGpuPrepBudget({ targetFrameMs: 16.7 }));
+    const full = Array.from({ length: SETTLE_COVER_DEBT_TAIL_LIMIT }, () => debt.priority);
+    // Live: no share, the queue's own cap rules alone.
+    expect(admission.tailShareAdmits?.(debt.priority, full)).toBe(true);
+    setArrivalCover(true);
+    expect(admission.tailShareAdmits?.(debt.priority, full)).toBe(true);
+    setArrivalSettle(true);
+    expect(admission.tailShareAdmits?.(debt.priority, full)).toBe(false);
+    expect(admission.tailShareAdmits?.(resume.priority, full)).toBe(false);
+    expect(admission.tailShareAdmits?.(debt.priority, full.slice(1))).toBe(true);
+    // An arrival link is never held by the debt's share.
+    expect(admission.tailShareAdmits?.(arrival.priority, full)).toBe(true);
+    setArrivalSettle(false);
+    expect(admission.tailShareAdmits?.(debt.priority, full)).toBe(true);
+  });
+
+  it('drains a real queue: debt tails stop at their share, arrival tails fill the rest', async () => {
+    const budget = createGpuPrepBudget({ targetFrameMs: 16.7 });
+    budget.record('scene', 1);
+    budget.record('reveal-gate', 1);
+    const queue = createBackgroundGpuQueue({ admission: createGpuPrepAdmission(budget) });
+    settleUp();
+    const settles: (() => void)[] = [];
+    const tailUnit = (priority: number, label: string) =>
+      queue.run(
+        () =>
+          new Promise<void>((resolve) => {
+            settles.push(resolve);
+          }),
+        priority,
+        label,
+        { releaseTail: true },
+      );
+    const flush = async () => {
+      for (let i = 0; i < 24; i++) await Promise.resolve();
+    };
+    const runs = Array.from({ length: 8 }, (_, i) =>
+      tailUnit(GPU_WORK_PRIORITY.BOOT_DEBT, `scene:0:${i}`),
+    );
+    queue.noteFrame(0);
+    // Frames under the ceiling until the debt reaches its share.
+    for (let frame = 1; frame < 10; frame++) {
+      await flush();
+      budget.noteFrame(100);
+      queue.noteFrame(frame * 100);
+    }
+    await flush();
+    const labels = () => queue.stats().waitingTails.map((tail) => tail.label);
+    expect(labels().filter((label) => label.startsWith('scene:'))).toHaveLength(
+      SETTLE_COVER_DEBT_TAIL_LIMIT,
+    );
+    // A late arrival link still gets the slots above the share.
+    runs.push(tailUnit(GPU_WORK_PRIORITY.LIVE_VIEW, 'reveal-gate:late:0'));
+    runs.push(tailUnit(GPU_WORK_PRIORITY.LIVE_VIEW, 'reveal-gate:late:1'));
+    await flush();
+    budget.noteFrame(100);
+    queue.noteFrame(1000);
+    await flush();
+    expect(labels().filter((label) => label.startsWith('reveal-gate:'))).toHaveLength(2);
+    expect(labels()).toHaveLength(SETTLE_COVER_TAIL_LIMIT);
+    // The curtain lifts: the live cap of 2 is back, the tails in flight drain
+    // and nothing new starts until fewer than two remain.
+    setArrivalSettle(false);
+    setArrivalCover(false);
+    for (const done of settles.splice(0, 3)) done();
+    await flush();
+    budget.noteFrame(16);
+    queue.noteFrame(1100);
+    await flush();
+    expect(queue.stats().waitingTails.length).toBe(3);
+    while (settles.length > 0 || queue.stats().waitingTails.length > 0) {
+      for (const done of settles.splice(0)) done();
+      await flush();
+      budget.noteFrame(16);
+      queue.noteFrame(1200);
+      await flush();
+    }
+    await Promise.all(runs);
   });
 });

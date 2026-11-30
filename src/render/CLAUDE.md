@@ -700,7 +700,25 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   frame budget, and no refusal ages. The released-tail cap widens from the
   queue's live 2 to `SETTLE_COVER_TAIL_LIMIT` for the same span
   (`GpuWorkAdmission.tailLimit`): the cap keeps the driver's link queue shallow
-  for live frames, and behind the curtain it was what bounded the drain. The view-create budget drops its
+  for live frames, and behind the curtain it was what bounded the drain. Inside
+  that cap the debt lanes (`BOOT_DEBT`, `BOOT_RESUME`) hold at most
+  `SETTLE_COVER_DEBT_TAIL_LIMIT` tails (`GpuWorkAdmission.tailShareAdmits`; a
+  candidate over its share is passed over, never refused, and a settling tail
+  wakes it), so the rest stays free for an arrival link that comes late. The
+  drained test also counts arrival work the queue cannot see
+  (`arrivalOutsidePending`: missing views plus demand asset loads, the renderer's
+  `arrivalOutsideWorkOf` provider), and a debt PROGRESS FLOOR admits one debt unit
+  after `SETTLE_COVER_DEBT_FLOOR_FRAMES` consecutive frames of debt refused on the
+  order (still under the ceiling, never by ageing; `settleFloorAdmits` in the
+  budget snapshot), so an arrival that keeps refilling cannot hold the debt at
+  zero until the cap. An over-ceiling unit runs only as the first of its frame: a
+  unit's synchronous part is one root's compileAsync prologue and cannot be cut
+  finer. The resume lane drains faster under the same arm
+  (`prewarm_resume.ts`, `prewarm_resume_runner.ts`): no idle slot between units,
+  and a debt unit's root pieces run up to `SETTLE_COVER_DEBT_PIECE_WIDTH` at once
+  (re-read per launch, so a lift mid-unit drops back to serial). Live, all of it
+  is the serial shape: one unit per idle slot, one piece at a time, the cap of 2,
+  no share. The view-create budget drops its
   hitch rule under the same arm (`view_create_budget.ts` `covered`). Without
   the arm the verdict's `compile-debt` blocker could never reach zero under a
   cover. The cover is DEPTH-counted

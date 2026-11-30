@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import {
+  resetArrivalCoverForTest,
+  setArrivalCover,
+  setArrivalSettle,
+} from '../src/render/arrival_cover';
 import { initialFrameDeferral } from '../src/render/initial_frame_core';
 import { createPrewarmCompileLifecycle } from '../src/render/prewarm_compile_lifecycle';
 import {
@@ -17,6 +22,7 @@ import {
   type PrewarmResumeEntry,
   resumeDroppedPrewarmEntries,
   runPrewarmCompileResumeUnit,
+  runPrewarmPiecesBounded,
   runPrewarmPiecesSerially,
   settlePrewarmBeforePublish,
   trackPrefetch,
@@ -108,6 +114,150 @@ describe('resumeDroppedPrewarmEntries', () => {
       'run:wolf',
       'after:programs.compile',
     ]);
+  });
+
+  it('skips the idle slot behind a settle curtain, and only there', async () => {
+    // Behind the curtain no live frame needs the idle time and the queue's cover
+    // ceiling paces the units; nine boot debt units paid up to 250 ms each.
+    const run = async (skip: boolean | undefined, settle: boolean): Promise<string[]> => {
+      const events: string[] = [];
+      resetArrivalCoverForTest();
+      if (settle) {
+        setArrivalCover(true);
+        setArrivalSettle(true);
+      }
+      await resumeDroppedPrewarmEntries(
+        [
+          {
+            id: 'programs.compile-submit',
+            units: ['scene:0', 'scene:1'].map((id) => ({
+              id,
+              run: async () => void events.push(`run:${id}`),
+            })),
+          },
+        ],
+        {
+          idleSlot: async () => void events.push('idle'),
+          ...(skip === undefined ? {} : { skipIdleSlot: () => skip === true }),
+        },
+      );
+      resetArrivalCoverForTest();
+      return events;
+    };
+    const live = ['idle', 'run:scene:0', 'idle', 'run:scene:1'];
+    const covered = ['run:scene:0', 'run:scene:1'];
+    // Default: reads the settle arm.
+    expect(await run(undefined, false)).toEqual(live);
+    expect(await run(undefined, true)).toEqual(covered);
+    // An explicit hook wins.
+    expect(await run(false, true)).toEqual(live);
+    expect(await run(true, false)).toEqual(covered);
+  });
+
+  it('runs bounded pieces up to the width at once, in order, every piece attempted', async () => {
+    const started: string[] = [];
+    const finishers = new Map<string, (fail?: boolean) => void>();
+    let inFlight = 0;
+    let peak = 0;
+    const pieces = Array.from({ length: 6 }, (_, i) => ({
+      id: `scene:0:${i}`,
+      run: async () => {},
+    }));
+    const done = runPrewarmPiecesBounded(
+      pieces,
+      (piece) => {
+        started.push(piece.id);
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        return new Promise<void>((resolve, reject) => {
+          finishers.set(piece.id, (fail) => {
+            inFlight--;
+            if (fail) reject(new Error(`failed ${piece.id}`));
+            else resolve();
+          });
+        });
+      },
+      () => 4,
+    );
+    const flush = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+    await flush();
+    expect(started).toEqual(['scene:0:0', 'scene:0:1', 'scene:0:2', 'scene:0:3']);
+    // A piece settling (a failure included) opens its slot for the next one.
+    finishers.get('scene:0:1')?.(true);
+    await flush();
+    expect(started).toHaveLength(5);
+    for (const id of ['scene:0:0', 'scene:0:2', 'scene:0:3', 'scene:0:4']) finishers.get(id)?.();
+    await flush();
+    expect(started).toHaveLength(6);
+    finishers.get('scene:0:5')?.();
+    // The first failure is rethrown, but only after every piece settled.
+    await expect(done).rejects.toThrow('failed scene:0:1');
+    expect(inFlight).toBe(0);
+    expect(peak).toBe(4);
+  });
+
+  it('re-reads the width before each launch: a width that drops mid-unit goes serial', async () => {
+    let width = 3;
+    const resolvers: (() => void)[] = [];
+    let inFlight = 0;
+    const peaks: number[] = [];
+    const pieces = Array.from({ length: 6 }, (_, i) => ({ id: `p:${i}`, run: async () => {} }));
+    const done = runPrewarmPiecesBounded(
+      pieces,
+      () => {
+        inFlight++;
+        peaks.push(inFlight);
+        return new Promise<void>((resolve) => {
+          resolvers.push(() => {
+            inFlight--;
+            resolve();
+          });
+        });
+      },
+      () => width,
+    );
+    const flush = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+    await flush();
+    expect(inFlight).toBe(3);
+    // The curtain lifts: what is in flight drains, nothing new starts past one.
+    width = 1;
+    resolvers.shift()?.();
+    await flush();
+    expect(inFlight).toBe(2);
+    resolvers.shift()?.();
+    await flush();
+    expect(inFlight).toBe(1);
+    resolvers.shift()?.();
+    await flush();
+    expect(inFlight).toBe(1);
+    while (resolvers.length > 0) {
+      resolvers.shift()?.();
+      await flush();
+    }
+    await done;
+    expect(peaks.slice(3)).toEqual([1, 1, 1]);
+  });
+
+  it('reads a junk width as serial', async () => {
+    for (const junk of [0, -2, Number.NaN, Number.POSITIVE_INFINITY]) {
+      let inFlight = 0;
+      let peak = 0;
+      await runPrewarmPiecesBounded(
+        [1, 2, 3].map((i) => ({ id: `p:${i}`, run: async () => {} })),
+        async () => {
+          inFlight++;
+          peak = Math.max(peak, inFlight);
+          await Promise.resolve();
+          inFlight--;
+        },
+        () => junk,
+      );
+      expect(peak).toBe(1);
+    }
   });
 
   it('continues with later units and entries after one unit fails', async () => {
@@ -597,9 +747,14 @@ describe('resumeDroppedPrewarmEntries', () => {
     expect(source).toContain('queue: this.backgroundGpuWork,');
     expect(source).toContain('arms: this.compileArms,');
     expect(runner).toContain('const pieces = debt ? unit.pieces : undefined;');
-    expect(runner).toContain('return runPrewarmPiecesSerially(pieces, (piece) =>');
+    // Live the pieces run through the serial helper itself; only a settle
+    // curtain (width above 1 at the unit's start) takes the bounded pool.
     expect(runner).toContain(
-      'deps.queue.run(piece.run, priority, piece.id, { releaseTail: true }),',
+      'if (width() <= 1) return runPrewarmPiecesSerially(pieces, runPiece);',
+    );
+    expect(runner).toContain('return runPrewarmPiecesBounded(pieces, runPiece, width);');
+    expect(runner).toContain(
+      'deps.queue.run(piece.run, priority, piece.id, { releaseTail: true })',
     );
     // A debt ROOT piece is one link: released under the tail cap, never a
     // held queue head (batch 18). The batch fallback and the cosmetic resume

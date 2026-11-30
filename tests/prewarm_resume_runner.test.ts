@@ -8,8 +8,14 @@
 
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  resetArrivalCoverForTest,
+  setArrivalCover,
+  setArrivalSettle,
+} from '../src/render/arrival_cover';
 import { GPU_WORK_PRIORITY } from '../src/render/background_gpu_queue';
 import { type CompileArmHost, setCompileArmObserver } from '../src/render/compile_arms';
+import { SETTLE_COVER_DEBT_PIECE_WIDTH } from '../src/render/gpu_prep_budget_core';
 import { createPrewarmCompileLifecycle } from '../src/render/prewarm_compile_lifecycle';
 import {
   buildPrewarmCompileUnits,
@@ -473,5 +479,126 @@ describe('runResumeUnit compile lifecycle', () => {
     await runResumeUnit(unit, entryOf(DEBT, [unit]), rig.deps);
 
     expect(rig.lifecycle.records).toEqual([]);
+  });
+});
+
+describe('runResumeUnit piece width under the settle curtain', () => {
+  afterEach(() => {
+    resetArrivalCoverForTest();
+  });
+
+  /** A debt compile unit whose pieces stay in flight until the case lets one
+   *  settle, so a case can read how many the runner had in flight at once. */
+  function heldPieces(count: number) {
+    const release: (() => void)[] = [];
+    let inFlight = 0;
+    let peak = 0;
+    const unit: PrewarmResumeUnit = {
+      id: 'scene:0',
+      run: async () => {},
+      pieces: Array.from({ length: count }, (_, i) => ({
+        id: `scene:0:${i}`,
+        run: () => {
+          inFlight++;
+          peak = Math.max(peak, inFlight);
+          return new Promise<void>((resolve) => {
+            release.push(() => {
+              inFlight--;
+              resolve();
+            });
+          });
+        },
+      })),
+    };
+    return {
+      unit,
+      release,
+      inFlight: () => inFlight,
+      peak: () => peak,
+    };
+  }
+  const flush = async () => {
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+  };
+  const drain = async (held: ReturnType<typeof heldPieces>, done: Promise<void>) => {
+    for (let i = 0; i < 64 && held.release.length + held.inFlight() > 0; i++) {
+      held.release.shift()?.();
+      await flush();
+    }
+    await done;
+  };
+
+  it('runs a debt unit pieces up to the settle width at once, and serially live', async () => {
+    for (const settle of [false, true]) {
+      if (settle) {
+        setArrivalCover(true);
+        setArrivalSettle(true);
+      }
+      const rig = runnerRig({ arms: null });
+      const held = heldPieces(10);
+      const done = runResumeUnit(held.unit, entryOf(DEBT, [held.unit]), rig.deps);
+      await flush();
+      expect(held.inFlight()).toBe(settle ? SETTLE_COVER_DEBT_PIECE_WIDTH : 1);
+      await drain(held, done);
+      expect(held.peak()).toBe(settle ? SETTLE_COVER_DEBT_PIECE_WIDTH : 1);
+      // Every piece ran, in order, as its own released-tail debt unit.
+      expect(rig.labels()).toEqual(Array.from({ length: 10 }, (_, i) => `scene:0:${i}`));
+      expect(rig.calls.every((call) => call.releaseTail === true)).toBe(true);
+      expect(rig.calls.every((call) => call.priority === GPU_WORK_PRIORITY.BOOT_DEBT)).toBe(true);
+      resetArrivalCoverForTest();
+    }
+  });
+
+  it('falls back to serial the moment the curtain lifts mid-unit', async () => {
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    const rig = runnerRig({ arms: null });
+    const held = heldPieces(10);
+    const done = runResumeUnit(held.unit, entryOf(DEBT, [held.unit]), rig.deps);
+    await flush();
+    expect(held.inFlight()).toBe(SETTLE_COVER_DEBT_PIECE_WIDTH);
+    resetArrivalCoverForTest();
+    held.release.shift()?.();
+    await flush();
+    // What was in flight drains; nothing new starts while any remains.
+    expect(held.inFlight()).toBe(SETTLE_COVER_DEBT_PIECE_WIDTH - 1);
+    await drain(held, done);
+    expect(rig.labels()).toHaveLength(10);
+  });
+
+  it('keeps the compile record unsettled until every concurrent piece settled', async () => {
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    const rig = runnerRig({ arms: null });
+    const held = heldPieces(6);
+    const record = rig.lifecycle.recordFor(held.unit, 'programs.compile-submit');
+    const done = runResumeUnit(
+      held.unit,
+      entryOf('programs.compile-submit', [held.unit]),
+      rig.deps,
+    );
+    await flush();
+    expect(record.submittedAtMs).not.toBeNull();
+    for (let i = 0; i < 5; i++) {
+      held.release.shift()?.();
+      await flush();
+    }
+    expect(record.settledAtMs).toBeNull();
+    await drain(held, done);
+    expect(record.settledAtMs).not.toBeNull();
+    expect(record.failedAtMs).toBeNull();
+  });
+
+  it('takes an injected width over the settle arm', async () => {
+    const rig = runnerRig({ arms: null });
+    const held = heldPieces(5);
+    const done = runResumeUnit(held.unit, entryOf(DEBT, [held.unit]), {
+      ...rig.deps,
+      pieceWidth: () => 2,
+    });
+    await flush();
+    expect(held.inFlight()).toBe(2);
+    await drain(held, done);
+    expect(held.peak()).toBe(2);
   });
 });

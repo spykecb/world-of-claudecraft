@@ -16,14 +16,28 @@
 // cosmetic resume keeps the released tail (held, a 16-root unit blocked live
 // compile gates for seconds: travel hitches).
 //
+// Piece width: live, a debt unit's pieces run ONE AT A TIME, each awaited to
+// its full settle (colour link, shadow compile, variant settle, touch), which
+// keeps the driver's link queue at one debt link for the live frames. Behind a
+// SETTLE curtain that shape is what kept the login curtain on its cap: one
+// root linking at a time, about 2 s per 16-root unit, about 20 s for the nine
+// units of the boot's compile debt. Under the arm the pieces run up to
+// `SETTLE_COVER_DEBT_PIECE_WIDTH` at once (gpu_prep_budget_core.ts, sized to
+// the debt lanes' tail share the queue enforces), the width re-read before
+// every launch, so a curtain lifting mid-unit drops back to serial: what is in
+// flight drains, nothing new starts past one. The unit's lifecycle record
+// still reads settled only after every piece settled.
+//
 // The warm comes BEFORE the unit's links, every root asked at once so the
 // worker paces the set, and BEFORE the compile lifecycle window, so a
 // record's submitted-to-settled span stays link time: the hold is worker
 // time, attributed by the warm readout, never by the compile record.
 
 import type * as THREE from 'three';
+import { arrivalSettleActive } from './arrival_cover';
 import { GPU_WORK_PRIORITY } from './background_gpu_queue';
 import type { CompileArmHost } from './compile_arms';
+import { gpuPrepDebtPieceWidth } from './gpu_prep_budget_core';
 import type { PrewarmCompileLifecycle } from './prewarm_compile_lifecycle';
 import { prewarmResumeIsDebt } from './prewarm_policy';
 import {
@@ -31,6 +45,7 @@ import {
   type PrewarmResumeUnit,
   type PrewarmResumeUnitPiece,
   runPrewarmCompileResumeUnit,
+  runPrewarmPiecesBounded,
   runPrewarmPiecesSerially,
 } from './prewarm_resume';
 import { warmRootsBeforeLink } from './shader_warm_lane';
@@ -51,7 +66,13 @@ export interface ResumeUnitRunnerDeps {
   /** The compile arms, for the warm ahead of each root's link; null skips
    *  the warm (a renderer without the arms bound). */
   arms: CompileArmHost | null;
+  /** How many of a debt unit's pieces may be in flight at once, re-read before
+   *  each launch. Default: `gpuPrepDebtPieceWidth(arrivalSettleActive())`, the
+   *  settle width behind a settle curtain and 1 (serial) live. */
+  pieceWidth?: () => number;
 }
+
+const settlePieceWidth = (): number => gpuPrepDebtPieceWidth(arrivalSettleActive());
 
 /** The label of a unit's warm-assembly units: a kind of its own, so the
  *  budget prices the dry assembly apart from the link it precedes. */
@@ -92,9 +113,13 @@ export async function runResumeUnit(
   }
   const link = async (): Promise<unknown> => {
     if (pieces) {
-      return runPrewarmPiecesSerially(pieces, (piece) =>
-        deps.queue.run(piece.run, priority, piece.id, { releaseTail: true }),
-      );
+      const runPiece = (piece: PrewarmResumeUnitPiece): Promise<unknown> =>
+        deps.queue.run(piece.run, priority, piece.id, { releaseTail: true });
+      const width = deps.pieceWidth ?? settlePieceWidth;
+      // Serial when the unit starts serial: the live path is the historical
+      // helper itself, not a width-1 pool that merely behaves like it.
+      if (width() <= 1) return runPrewarmPiecesSerially(pieces, runPiece);
+      return runPrewarmPiecesBounded(pieces, runPiece, width);
     }
     return deps.queue.run(unit.run, priority, unit.id, { releaseTail: !debt });
   };

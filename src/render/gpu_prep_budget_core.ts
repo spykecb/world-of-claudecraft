@@ -115,18 +115,25 @@ export interface GpuPrepArrivalLanes {
  *  warmed, the actionable, live, visible-prewarm and tail-piece lanes are
  *  empty, and no arrival link is still in flight (`arrivalTailsInFlight`: a
  *  released tail has left its lane, and debt links admitted in that gap would
- *  take the tail-cap slots the arrival's next piece needs). A bad reading
- *  (NaN, negative) counts as work still pending, so a broken probe keeps the
- *  debt waiting (the curtain cap is the backstop) rather than letting it in
+ *  take the tail-cap slots the arrival's next piece needs). The queue sees only
+ *  units it holds, so `arrivalOutsidePending` counts the arrival work that is
+ *  not queue-resident yet: a view still missing (not built, so its gate has not
+ *  queued a unit) and a demand asset load in flight (a model whose view, and
+ *  then whose gate, is still to come). Without it the debt read those as
+ *  drained and jumped ahead of them. A bad reading (NaN, negative) counts as
+ *  work still pending, so a broken probe keeps the debt waiting (the progress
+ *  floor and the curtain cap are the backstops) rather than letting it in
  *  ahead of the arrival. */
 export function gpuPrepArrivalDrained(
   lanes: GpuPrepArrivalLanes,
   heldImminentKeys: number,
   arrivalTailsInFlight = 0,
+  arrivalOutsidePending = 0,
 ): boolean {
   return (
     heldImminentKeys === 0 &&
     arrivalTailsInFlight === 0 &&
+    arrivalOutsidePending === 0 &&
     lanes.actionableView === 0 &&
     lanes.liveView === 0 &&
     lanes.visiblePrewarm === 0 &&
@@ -150,6 +157,61 @@ export const SETTLE_COVER_FRAME_CEILING_MS = 70;
  *  Bounded, not lifted: what is still in flight when the curtain lifts is at
  *  most this many links for the first live frames to wait behind. */
 export const SETTLE_COVER_TAIL_LIMIT = 6;
+
+/** The debt lanes' share of `SETTLE_COVER_TAIL_LIMIT`: released tails of
+ *  BOOT_DEBT and BOOT_RESUME units in flight at once behind a settle curtain.
+ *  The widened cap is shared by every lane, so once the arrival drained, debt
+ *  could take all of it and a late arrival link (a view built after the drain)
+ *  parked behind six debt links; the remainder (two, the queue's own live cap)
+ *  stays reserved for the arrival class. It also bounds what a `cap` lift can
+ *  leave in the driver from the debt: at most this many links. Live the queue
+ *  applies no share (the arm is down and the live cap of 2 rules). */
+export const SETTLE_COVER_DEBT_TAIL_LIMIT = 4;
+
+/** Root pieces of one debt resume unit in flight at once behind a settle
+ *  curtain (prewarm_resume_runner.ts): sized to the debt tail share, since a
+ *  piece is one released link and a wider pool would only queue pieces the
+ *  share parks. Live the pieces stay strictly serial (width 1). */
+export const SETTLE_COVER_DEBT_PIECE_WIDTH = SETTLE_COVER_DEBT_TAIL_LIMIT;
+
+/** The piece width a debt resume unit runs at: the settle width while a settle
+ *  curtain waits, else 1 (the live, serial shape). Re-read before each piece
+ *  launch, so a cover dropping mid-unit falls back to serial at once. */
+export function gpuPrepDebtPieceWidth(settleActive: boolean): number {
+  return settleActive ? SETTLE_COVER_DEBT_PIECE_WIDTH : 1;
+}
+
+/**
+ * Whether a released-tail candidate at `priority` may add a tail now behind a
+ * settle curtain, given the run priorities of the released tails in flight.
+ * Asked only when the overall cap (`SETTLE_COVER_TAIL_LIMIT`) has room: a debt
+ * candidate (BOOT_DEBT, BOOT_RESUME) also needs its lanes' share to have room
+ * (`SETTLE_COVER_DEBT_TAIL_LIMIT`); every other lane is bounded by the overall
+ * cap alone, so the slots above the share are the arrival's.
+ */
+export function gpuPrepSettleTailShareAdmits(
+  priority: number,
+  tailPriorities: readonly number[],
+): boolean {
+  if (!gpuPrepIsDebtLane(priority)) return true;
+  let debt = 0;
+  for (let i = 0; i < tailPriorities.length; i++) {
+    if (gpuPrepIsDebtLane(tailPriorities[i])) debt++;
+  }
+  return debt < SETTLE_COVER_DEBT_TAIL_LIMIT;
+}
+
+/** The settle arm's debt progress floor: after this many CONSECUTIVE frames in
+ *  which a debt candidate was refused because the arrival had not drained (and
+ *  no debt unit ran), the next such candidate is admitted (counted as
+ *  `settleFloorAdmits` in the snapshot),
+ *  still under the cover's frame ceiling, and the count restarts. So a world
+ *  that keeps streaming arrival work in (or an outside reading that never
+ *  reaches zero) leaves the debt a trickle of one unit per this many frames
+ *  plus one, never nothing until the cap. Nothing AGES under the arm: the
+ *  floor is a fixed cadence, so the drop can never meet a backlog of units
+ *  past the starvation bound. */
+export const SETTLE_COVER_DEBT_FLOOR_FRAMES = 4;
 
 /** Longest kind key retained. A label is caller-supplied, so the ledger's key
  *  space is bounded here rather than trusted. */
@@ -305,6 +367,12 @@ export interface GpuPrepBudgetSnapshot {
    *  about. */
   kinds: GpuPrepKindStat[];
   decisions: Record<GpuPrepAdmitReason, number>;
+  /** Debt units the settle arm's progress floor let through ahead of the
+   *  arrival's drain (SETTLE_COVER_DEBT_FLOOR_FRAMES); each is also counted
+   *  under its admission reason (`settle-cover`, or `first-sample` for an
+   *  unmeasured kind). Optional for readers built before it existed; the
+   *  budget always fills it. */
+  settleFloorAdmits?: number;
 }
 
 export interface GpuPrepBudget {
@@ -391,6 +459,15 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
   let progressUsedThisFrame = false;
   let degrading = false;
   let legacy = false;
+  // The settle arm's debt progress floor (SETTLE_COVER_DEBT_FLOOR_FRAMES): a
+  // debt candidate refused this frame because the arrival had not drained, a
+  // debt unit admitted this frame, and the run of frames with the first and
+  // not the second. Rolled in noteFrame; only the settle arm sets the flags, so
+  // live the run is always zero.
+  let debtRefusedThisFrame = false;
+  let debtAdmittedThisFrame = false;
+  let debtStarvedFrames = 0;
+  let settleFloorAdmits = 0;
 
   const headroom = (): number => {
     const floor = Math.max(cfg.minSliceMs, frameEmaMs * cfg.overrunSliceShare);
@@ -420,6 +497,10 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
       spentThisFrameMs = 0;
       firstSampleUsedThisFrame = false;
       progressUsedThisFrame = false;
+      if (debtAdmittedThisFrame || !debtRefusedThisFrame) debtStarvedFrames = 0;
+      else debtStarvedFrames++;
+      debtRefusedThisFrame = false;
+      debtAdmittedThisFrame = false;
       if (!Number.isFinite(frameMs) || frameMs < 0) return;
       // The first measurement SETS the average. Blending it against the
       // target-derived seed would make the first several frames report a frame
@@ -462,7 +543,19 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
         // not apply here; the first-sample cap does. A context restore during
         // a settle curtain is paced by this ceiling too (the curtain covers the
         // HUD the restore hold keeps live).
-        if (!gpuPrepSettleCoverAdmits(input.priority, input.arrivalDrained === true)) {
+        const debt = gpuPrepIsDebtLane(input.priority);
+        // The debt progress floor: a debt candidate the order would refuse is
+        // let through once the debt has been refused for the floor's run of
+        // frames, so an arrival that keeps refilling cannot hold the debt at
+        // zero until the cap. It still passes the first-sample and ceiling
+        // rules below; a refusal there keeps the run going.
+        const floor =
+          debt &&
+          input.arrivalDrained !== true &&
+          debtStarvedFrames >= SETTLE_COVER_DEBT_FLOOR_FRAMES &&
+          !debtAdmittedThisFrame;
+        if (!floor && !gpuPrepSettleCoverAdmits(input.priority, input.arrivalDrained === true)) {
+          if (debt) debtRefusedThisFrame = true;
           return deferred('cover-not-arrival', predictedMs);
         }
         if (input.cls === 'actionable') return admitted('actionable-floor', predictedMs);
@@ -472,15 +565,42 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
         // main-thread slice under a 70 ms ceiling (the iOS responsiveness
         // watchdog's trigger, prewarm_policy.ts header).
         if (ledgerOf(input.kind) === undefined) {
-          if (firstSampleUsedThisFrame) return deferred('unknown-cap', predictedMs);
+          if (firstSampleUsedThisFrame) {
+            if (floor) debtRefusedThisFrame = true;
+            return deferred('unknown-cap', predictedMs);
+          }
           firstSampleUsedThisFrame = true;
+          if (debt) debtAdmittedThisFrame = true;
+          if (floor) {
+            debtStarvedFrames = 0;
+            settleFloorAdmits++;
+          }
           return admitted('first-sample', predictedMs);
         }
+        // The ceiling. The FIRST unit of a frame (nothing spent yet) always
+        // runs, whatever its price: that is the drain's progress guarantee,
+        // and it is also the bound on an over-ceiling unit, which therefore
+        // runs only on a frame where nothing else has run yet and never takes
+        // a second slice beside it. That bound is the finest there is: a
+        // unit's synchronous part is one compileAsync prologue (three r165
+        // walks the root and creates and submits its programs before the first
+        // await) and cannot be cut below one root, which is what a debt resume
+        // piece already is. In practice the learned `scene` price IS that
+        // prologue (1 to 3 ms); the seconds a debt piece takes are its released
+        // TAIL (colour link, shadow compile, variant settle, touch), which the
+        // queue books as wall time and never as syncMs, so the ledger cannot
+        // learn them as a main-thread slice.
         if (
           spentThisFrameMs > 0 &&
           spentThisFrameMs + predictedMs > SETTLE_COVER_FRAME_CEILING_MS
         ) {
+          if (floor) debtRefusedThisFrame = true;
           return deferred('cover-ceiling', predictedMs);
+        }
+        if (debt) debtAdmittedThisFrame = true;
+        if (floor) {
+          debtStarvedFrames = 0;
+          settleFloorAdmits++;
         }
         return admitted('settle-cover', predictedMs);
       }
@@ -552,6 +672,7 @@ export function createGpuPrepBudget(config?: Partial<GpuPrepBudgetConfig>): GpuP
           }))
           .sort((a, b) => b.emaMs - a.emaMs || a.kind.localeCompare(b.kind)),
         decisions: { ...decisions },
+        settleFloorAdmits,
       };
     },
   };

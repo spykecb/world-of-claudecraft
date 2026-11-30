@@ -2,7 +2,16 @@
 // deadline. A resume entry contains explicit small units. There is deliberately
 // no whole-entry callback: requestIdleCallback cannot preempt synchronous work
 // once it starts, including Three r165's compileAsync traversal prologue.
+//
+// Behind a SETTLE curtain (arrival_cover.ts `arrivalSettleActive`) the lane
+// drains faster, because there is no live frame for its links to stall and
+// the curtain waits on exactly this debt: the idle slot between units is
+// skipped (the queue's cover ceiling paces instead) and a debt unit's root
+// pieces run several at once (`runPrewarmPiecesBounded`, width from
+// gpu_prep_budget_core.ts `gpuPrepDebtPieceWidth`). Live, both are exactly
+// the serial shape: one unit per idle slot, one piece at a time.
 
+import { arrivalSettleActive } from './arrival_cover';
 import type { PrewarmCompileLifecycle } from './prewarm_compile_lifecycle';
 
 /** One root's share of a batch unit, runnable as its own queue unit. */
@@ -113,6 +122,12 @@ export async function waitForPrefetch(
 
 export interface PrewarmResumeHooks<T extends PrewarmResumeEntry> {
   idleSlot: () => Promise<unknown>;
+  /** Asked before each unit: true skips that unit's idle slot. Default: while
+   *  a settle curtain waits (`arrivalSettleActive`), when no live frame needs
+   *  the idle time and the queue's cover ceiling paces the units instead (nine
+   *  boot debt units paid up to 250 ms each of idle wait behind the curtain).
+   *  Live it is false and every unit waits for its slot, as before. */
+  skipIdleSlot?: () => boolean;
   /** The owning entry rides along so the runner can schedule by entry class
    *  (link/upload debt vs cosmetic warm-up; see prewarmResumeIsDebt). */
   runUnit?: (unit: PrewarmResumeUnit, entry: T) => void | Promise<void>;
@@ -346,6 +361,55 @@ export async function runPrewarmPiecesSerially(
 }
 
 /**
+ * Run a unit's pieces with up to `width()` of them in flight at once, launched
+ * in order, under the same contract as `runPrewarmPiecesSerially`: every piece
+ * attempted, the first failure (in settle order) rethrown once all have
+ * settled, and the call resolves only when every piece has. The width is
+ * re-read before each launch, so a width that drops mid-unit (a settle curtain
+ * lifting) stops new launches until the pieces in flight fall under it; a
+ * non-finite or sub-1 width reads as 1. At width 1 the launch order and the
+ * one-at-a-time shape are the serial helper's.
+ */
+export async function runPrewarmPiecesBounded(
+  pieces: readonly PrewarmResumeUnitPiece[],
+  runPiece: (piece: PrewarmResumeUnitPiece) => Promise<unknown>,
+  width: () => number,
+): Promise<void> {
+  let failure: { reason: unknown } | null = null;
+  let next = 0;
+  let inFlight = 0;
+  const widthNow = (): number => {
+    const asked = width();
+    return Number.isFinite(asked) && asked >= 1 ? Math.floor(asked) : 1;
+  };
+  await new Promise<void>((resolve) => {
+    const launch = (): void => {
+      while (next < pieces.length && inFlight < widthNow()) {
+        const piece = pieces[next++];
+        inFlight++;
+        let run: Promise<unknown>;
+        try {
+          run = Promise.resolve(runPiece(piece));
+        } catch (reason) {
+          run = Promise.reject(reason);
+        }
+        run
+          .then(undefined, (reason: unknown) => {
+            failure ??= { reason };
+          })
+          .then(() => {
+            inFlight--;
+            launch();
+          });
+      }
+      if (next >= pieces.length && inFlight === 0) resolve();
+    };
+    launch();
+  });
+  if (failure) throw (failure as { reason: unknown }).reason;
+}
+
+/**
  * Keep a compile unit's original lifecycle record live when the post-entry
  * lane resumes it. Without these transitions the unit remains permanently
  * `submittedAtMs=null`, so admission sees compile debt even after every piece
@@ -369,16 +433,22 @@ export async function runPrewarmCompileResumeUnit(
 }
 
 /**
- * Runs one explicitly bounded unit per idle slot. A failed unit is reported and
- * skipped so independent shader families later in the manifest still warm.
+ * Runs one explicitly bounded unit per idle slot (no slot behind a settle
+ * curtain, `skipIdleSlot`). A failed unit is reported and skipped so
+ * independent shader families later in the manifest still warm. Units stay
+ * one at a time even behind the curtain: the per-unit order is what the
+ * ledger, the lifecycle records and `afterEntry` read, and the width the
+ * curtain buys is inside a unit (its pieces), where only the last few pieces
+ * of a unit underfill it.
  */
 export async function resumeDroppedPrewarmEntries<T extends PrewarmResumeEntry>(
   dropped: readonly T[],
   hooks: PrewarmResumeHooks<T>,
 ): Promise<void> {
+  const skipIdleSlot = hooks.skipIdleSlot ?? arrivalSettleActive;
   for (const entry of dropped) {
     for (const unit of entry.units) {
-      await hooks.idleSlot();
+      if (!skipIdleSlot()) await hooks.idleSlot();
       try {
         await (hooks.runUnit ? hooks.runUnit(unit, entry) : unit.run());
       } catch (error) {
