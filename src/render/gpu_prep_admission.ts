@@ -39,12 +39,28 @@ import {
  * verdict's `assetDemandPending`; a background load is nobody's arrival). Read
  * at most once per frame, lazily, and only while a settle curtain weighs a debt
  * candidate. Non-allocating: one count object for the provider's life.
+ *
+ * Only candidates the next create pass would ATTEMPT count (`retryGate`, the
+ * renderer's view-create retry gate, the same `canAttempt(id, 'view', now)` its
+ * create loop asks): a view whose build failed sits out its cooldown in the list,
+ * and counting it held the drain open for the whole curtain, so the debt crawled
+ * at the progress floor (the Phase 5 render review). The verdict still sees such a
+ * view as `view-missing`; only the debt's order stops waiting on it.
  */
-export function arrivalOutsideWorkOf(viewCandidates: () => ArrayLike<unknown>): () => number {
+export function arrivalOutsideWorkOf(
+  viewCandidates: () => ArrayLike<{ id: number }>,
+  retryGate?: { canAttempt(entityId: number, slot: string, now: number): boolean },
+): () => number {
   const loads = createAssetLoadCounts();
   return () => {
     assetLoadCounts(loads);
-    return viewCandidates().length + loads.demandWaiting + loads.demandActive;
+    const list = viewCandidates();
+    const now = performance.now();
+    let views = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (!retryGate || retryGate.canAttempt(list[i].id, 'view', now)) views++;
+    }
+    return views + loads.demandWaiting + loads.demandActive;
   };
 }
 

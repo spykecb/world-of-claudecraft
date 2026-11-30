@@ -550,11 +550,31 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
 
   it('reads the outside work as missing views plus demand asset loads', () => {
     // Node has no loads in flight, so the reading is the candidate list.
-    let candidates: unknown[] = [{ d2: 1 }, { d2: 4 }];
+    let candidates: { id: number }[] = [{ id: 1 }, { id: 2 }];
     const outside = arrivalOutsideWorkOf(() => candidates);
     expect(outside()).toBe(2);
     candidates = [];
     expect(outside()).toBe(0);
+  });
+
+  it('a view sitting out its retry cooldown never holds the drain open', () => {
+    // A failed build stays in the candidate list for its cooldown; counted, it held
+    // the debt at the progress floor for the whole curtain (Phase 5 render review).
+    const candidates = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    const cooling = new Set([2, 3]);
+    const asked: string[] = [];
+    const gate = {
+      canAttempt: (id: number, slot: string) => {
+        asked.push(slot);
+        return !cooling.has(id);
+      },
+    };
+    const outside = arrivalOutsideWorkOf(() => candidates, gate);
+    expect(outside()).toBe(1);
+    cooling.add(1);
+    expect(outside()).toBe(0);
+    // The create loop's own slot, so the reading and the loop agree on who is cooling.
+    expect(new Set(asked)).toEqual(new Set(['view']));
   });
 
   it('gives the debt a share of the widened cap only while a settle curtain is up', () => {

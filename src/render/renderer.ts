@@ -1925,7 +1925,7 @@ export class Renderer {
   readonly backgroundGpuWork = createBackgroundGpuQueue({
     admission: createGpuPrepAdmission(
       this.gpuPrepBudget,
-      arrivalOutsideWorkOf(() => this.viewCandidates),
+      arrivalOutsideWorkOf(() => this.viewCandidates, this.viewCreateRetry),
     ),
   });
   // Serial tail for spirit-puppet construction: several models resolve at once
