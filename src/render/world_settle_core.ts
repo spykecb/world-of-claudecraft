@@ -69,11 +69,14 @@
 //
 // STREAMING INPUTS (Phase 5). Behind the settle curtain every streaming system builds out to
 // the tier's warm ring (warm_radius_core.ts), so the verdict waits for each one to reach it:
-// zones inside the warm zone ring (terrain, water and zone features build per zone), grass
-// chunks queued inside the grass radius, and placed-asset slots inside an authored map's stream
-// radius. Views keep the probe radius (the create range), and the horizon weighs by the rings it
-// still has to open. Systems that build everything they pick in the same frame (decals) or ride
-// the zone prepare (water) have no input of their own.
+// the zones the visible-zone lane still has queued or preparing (terrain, water and zone
+// features build per zone), grass chunks inside the grass window, and placed-asset slots inside
+// an authored map's stream radius. Views keep the probe radius (the create range), and the
+// horizon weighs by the rings it still has to open. No input of their own, on purpose: decals
+// (every pick builds in the frame it lands), water (it rides the zone prepare), city clutter
+// (one synchronous rebuild per 5 yd of camera travel) and the blade carpets (a fixed pool whose
+// matrices fill at the fast-refill budget in a few covered frames; cosmetic, and a carpet that
+// is still filling draws the blades it has).
 //
 // HORIZON RULE. The entry horizon blocks (counted per ring left, at least 1) iff it is active
 // AND its hold reason is not 'inactive' or 'complete'. Every other reason
@@ -198,8 +201,9 @@ export interface WorldSettleInputs {
   assetDemandPending: number;
   /** Background character-stream loads outstanding. */
   characterStreamPending: number;
-  /** Zones inside the warm zone ring not yet prepared (the ring comes from the static preset,
-   *  warm_radius_core.ts `zoneRingYd`, not the probe radius). */
+  /** Zones not yet prepared: inside the probe radius, or still queued or preparing in the
+   *  visible-zone lane (whose ring is the live request, capped at the tier's warm ring under
+   *  the curtain; world_settle_probe.ts `zonesQueued`). */
   zonesPending: number;
   /** Grass chunks queued or building inside the grass warm radius (foliage settle readout). */
   grassChunksPending: number;

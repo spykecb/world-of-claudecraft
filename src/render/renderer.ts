@@ -3688,7 +3688,7 @@ export class Renderer {
       origin: () => this.sim.player.pos,
       farVistaReady: () => !this.farVista.enabled || this.vistaLive(),
       streaming: {
-        zoneRingYd: () => warmRadiiOf(GFX).zoneRingYd,
+        zonesQueued: () => this.visibleZonePrepareQueue.length + this.pendingZonePrepares.size,
         grassPending: () => this.foliage.settlePending(),
         placedAssetsPending: () => this.placedAssetsView?.streamSettlePending() ?? 0,
       },

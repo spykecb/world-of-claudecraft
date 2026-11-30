@@ -75,28 +75,26 @@ export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
   /** The point the ring and the view radius are measured from. */
   origin(): { x: number; z: number };
   farVistaReady(): boolean;
-  /** The Phase 5 streaming readouts (absent on a host with no warm ring: zones then count
-   *  inside the probe radius alone and grass and placed assets read 0). */
+  /** The Phase 5 streaming readouts (absent on a host with no streaming lane: zones then
+   *  count inside the probe radius alone and grass and placed assets read 0). */
   streaming?: StreamingSettleSources;
 }
 
 /**
- * What the warm-radius drain reports to the verdict. The zone ring is the tier's warm ring from
- * the STATIC preset (warm_radius_core.ts `zoneRingYd`), never the governor; the counts are each
- * system's own O(1) readout of work still queued inside its ring.
+ * What the warm-radius drain reports to the verdict, each an O(1) readout of work the system
+ * itself still has to do inside its own ring:
+ * - `zonesQueued`: the visible-zone lane's queue plus the prepares in flight. The lane decides
+ *   which zones the ring holds (its eligibility: outdoors and inside a zone; its origin: the
+ *   camera; its exclusions: kit-held and residency-filtered zones; its ring: the live request,
+ *   capped at the tier's warm ring under the curtain), so the verdict waits on exactly what the
+ *   lane will prepare and never on a zone it will not queue (the Phase 5 render review).
+ * - `grassPending`: grass chunks inside the grass window not yet built.
+ * - `placedAssetsPending`: placed-asset slots inside the stream radius not yet resident.
  */
 export interface StreamingSettleSources {
-  zoneRingYd(): number;
+  zonesQueued(): number;
   grassPending(): number;
   placedAssetsPending(): number;
-}
-
-/** The ring pending zones are counted in: the probe radius, widened to the warm zone ring when
- *  the host has one (a NaN or negative ring falls back to the probe radius). Pure. */
-export function zoneSettleRadius(probeRadius: number, zoneRingYd: number | undefined): number {
-  return zoneRingYd !== undefined && Number.isFinite(zoneRingYd) && zoneRingYd > probeRadius
-    ? zoneRingYd
-    : probeRadius;
 }
 
 export type { WorldSettleVerdict };
@@ -241,12 +239,11 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     inputs.assetDemandPending = loads.demandWaiting + loads.demandActive;
     inputs.characterStreamPending = characterStreamPending();
     const origin = sources.origin();
-    inputs.zonesPending = countZonesPending(
-      sources.zones(),
-      sources.zoneSettled,
-      origin.x,
-      origin.z,
-      zoneSettleRadius(radius, sources.streaming?.zoneRingYd()),
+    // The near ring (the probe radius, from the player) or the streaming lane's own
+    // outstanding work, whichever is larger: either one open keeps the zones blocker up.
+    inputs.zonesPending = Math.max(
+      countZonesPending(sources.zones(), sources.zoneSettled, origin.x, origin.z, radius),
+      sources.streaming?.zonesQueued() ?? 0,
     );
     inputs.grassChunksPending = sources.streaming?.grassPending() ?? 0;
     inputs.placedAssetsPending = sources.streaming?.placedAssetsPending() ?? 0;

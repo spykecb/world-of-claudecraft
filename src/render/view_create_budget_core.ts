@@ -11,11 +11,12 @@ export const VIEW_CREATE_BACKOFF_SECONDS = 0.75;
 export const VIEW_CREATE_BUDGET_COVERED = 256;
 /** Wall-clock ms a covered frame may spend building entity views. Behind the
  *  curtain a frame carries this slice AND the GPU admission's own pacing
- *  (gpu_prep_budget_core.ts SETTLE_COVER_FRAME_CEILING_MS, 70 ms), so the view
- *  builds take half that ceiling and the curtain keeps painting. The check
- *  runs before each build, so a covered frame overruns by at most one build
- *  (a composed look builds whole under a cover, decals included). */
-export const VIEW_CREATE_COVERED_SLICE_MS = 35;
+ *  (gpu_prep_budget_core.ts SETTLE_COVER_FRAME_CEILING_MS, 70 ms) AND the grass
+ *  and placed-asset slices (streaming_cover_core.ts), which together share half
+ *  that ceiling, so the curtain keeps painting. The check runs before each
+ *  build, so a covered frame overruns by at most one build (a composed look
+ *  builds whole under a cover, decals included). */
+export const VIEW_CREATE_COVERED_SLICE_MS = 20;
 
 export interface ViewCreateBudgetInput {
   lowGfx: boolean;

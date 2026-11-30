@@ -242,28 +242,15 @@ describe('settle-curtain zone arms', () => {
     }
   });
 
-  it('widens to the warm ring under the cover, never narrows, never past the fog ceiling', () => {
-    expect(warmZoneRingYd(320, 700, true)).toBe(700);
-    expect(warmZoneRingYd(760, 700, true)).toBe(760);
-    expect(warmZoneRingYd(320, 5000, true)).toBe(MAX_OUTDOOR_FOG_FAR);
+  it('caps at the warm ring under the cover and never widens past the live request', () => {
+    // Desktop: the warm ring is at least the live request, so nothing changes.
+    expect(warmZoneRingYd(700, 700, true)).toBe(700);
+    expect(warmZoneRingYd(265, 700, true)).toBe(265);
+    expect(warmZoneRingYd(340, 340, true)).toBe(340);
+    // Constrained: the curtain warms the arrival radius only.
+    expect(warmZoneRingYd(340, 160, true)).toBe(160);
     expect(warmZoneRingYd(320, Number.NaN, true)).toBe(320);
-  });
-
-  it('never queues a zone the constrained eviction would release from the same spot', () => {
-    // The camera rides the boom within a few dozen yards of the player; the
-    // eviction margin over the ring ceiling must swallow that and more.
-    const boomSlackYd = 60;
-    expect(ZONE_EVICTION_RADIUS).toBeGreaterThan(MAX_OUTDOOR_FOG_FAR + boomSlackYd);
-    const prepared = new Set(ZONES.map((zone) => zone.id));
-    for (const zone of ZONES) {
-      const px = zone.hub.x;
-      const pz = zone.hub.z;
-      const ring = warmZoneRingYd(320, 5000, true);
-      const evictable = new Set(zonesEligibleForEviction(ZONES, prepared, zone.id, px, pz));
-      for (const queued of zonesWithinStreamingHorizon(ZONES, px + boomSlackYd, pz, ring)) {
-        expect(evictable.has(queued.id)).toBe(false);
-      }
-    }
+    expect(warmZoneRingYd(320, 0, true)).toBe(320);
   });
 
   it('escalates every pending prepare under the cover on every tier, and keeps the live rule', () => {

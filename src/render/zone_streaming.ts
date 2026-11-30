@@ -183,23 +183,26 @@ export function zoneEntryPoint(zone: ZoneDef, x: number, z: number): { x: number
 
 /**
  * The radius the visible-zone lane queues against. Live, it is the caller's
- * relaxed fog request, untouched. Under a settle curtain (`covered`) it widens
- * to the warm ring, so the zones the entry horizon will open are prepared
- * while nothing is drawn, never in live frames after the reveal. The widening
- * is clamped to MAX_OUTDOOR_FOG_FAR, the widest radius any live recheck can
- * already ask for: zone_eviction_core.ts sizes ZONE_EVICTION_RADIUS as that
- * ceiling plus its gap-cell margin, so a zone this ring queues can never be
- * eligible for eviction in the same recheck, and an evicted zone is never
- * re-queued by it (no evict, re-stream, evict thrash). Reads the cover flag
- * and static radii only, never the frame governor.
+ * relaxed fog request, untouched. Under a settle curtain (`covered`) it is that
+ * request capped at the tier's warm zone ring (warm_radius_core.ts `zoneRingYd`),
+ * never widened: the live request IS the ring this tier keeps resident at this
+ * spot (the biome's fog far, or the detail far on a vista tier), so warming past
+ * it would hold zones live play there never streams, and the verdict would wait
+ * on them (the Phase 5 reviews' live-parity finding). The cap is what a
+ * constrained profile's memory guard needs: the curtain warms only the arrival
+ * radius there, and the outer zones stream at the live idle pace after the
+ * reveal, as before. On every desktop tier the warm ring is at least the live
+ * request, so the curtain queues exactly what live play would. Reads the cover
+ * flag and static radii only, never the frame governor. A non-finite or
+ * non-positive ring reads as no cap.
  */
 export function warmZoneRingYd(
   liveRequestFar: number,
   warmRingYd: number,
   covered: boolean,
 ): number {
-  if (!covered || !Number.isFinite(warmRingYd)) return liveRequestFar;
-  return Math.max(liveRequestFar, Math.min(MAX_OUTDOOR_FOG_FAR, warmRingYd));
+  if (!covered || !Number.isFinite(warmRingYd) || warmRingYd <= 0) return liveRequestFar;
+  return Math.min(liveRequestFar, warmRingYd);
 }
 
 /**

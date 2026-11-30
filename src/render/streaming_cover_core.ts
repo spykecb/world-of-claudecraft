@@ -22,13 +22,16 @@
 
 /** Grass chunk-build slice per covered frame. The live slice is 2.2 ms
  *  (foliage.ts GRASS_CHUNK_BUILD_BUDGET_MS), sized for a watched 60 fps
- *  frame. Behind the curtain 16 ms (one 60 Hz frame, about 7x the live
- *  slice) on top of the 70 ms GPU admission ceiling keeps the worst covered
- *  frame near 90 ms, so the curtain still paints at roughly 10 fps; with
- *  admission idle, a 16 ms slice still paints the curtain at 30 fps or
- *  better. The slicer checks the deadline before each sub-unit, so the
- *  honest bound is this plus one sub-unit (grass_build_slicer_core.ts). */
-export const GRASS_COVER_BUILD_BUDGET_MS = 16;
+ *  frame. Behind the curtain 10 ms, about 4.5x the live slice. A covered frame
+ *  carries every streaming slice at once ON TOP of the GPU admission's own
+ *  70 ms ceiling (gpu_prep_budget_core.ts SETTLE_COVER_FRAME_CEILING_MS), so
+ *  the three slices (grass, placed assets, views:
+ *  view_create_budget_core.ts VIEW_CREATE_COVERED_SLICE_MS) SHARE half that
+ *  ceiling between them (pinned as a sum in tests/streaming_cover_core.test.ts):
+ *  the worst covered frame stays near 105 ms, the curtain keeps painting near
+ *  10 fps. The slicer checks the deadline before each sub-unit, so the honest
+ *  bound is this plus one sub-unit (grass_build_slicer_core.ts). */
+export const GRASS_COVER_BUILD_BUDGET_MS = 10;
 
 /** The grass build slice for this frame: the cover slice under the arm,
  *  never below the live one; the live slice unchanged otherwise. */
@@ -63,9 +66,9 @@ export function bladePlaceBudget(
  *  the add/remove ops may spend. The live cap is a fixed op count per slot
  *  slice; under the arm the whole source is examined and ops run until this
  *  ceiling, so a covered settle reconciles in one or a few frames while one
- *  frame is never seconds. 8 ms beside the grass slice keeps the worst
- *  covered frame (70 + 16 + 8 plus the curtain) near 10 fps. */
-export const PLACED_COVER_STREAM_MS = 8;
+ *  frame is never seconds. Its 5 ms is its share of the covered streaming
+ *  slices (see GRASS_COVER_BUILD_BUDGET_MS). */
+export const PLACED_COVER_STREAM_MS = 5;
 
 /** One residency reconcile call's limits. `opsCap` and `budgetMs` are
  *  Infinity when that limit is off. */

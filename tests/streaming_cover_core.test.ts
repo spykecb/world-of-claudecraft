@@ -18,11 +18,12 @@ import {
   residencyLedgerPending,
   residencyLedgerRecenter,
 } from '../src/render/streaming_cover_core';
+import { VIEW_CREATE_COVERED_SLICE_MS } from '../src/render/view_create_budget_core';
 
 describe('grass build budget', () => {
   it('lifts to the cover slice only under the arm', () => {
-    expect(GRASS_COVER_BUILD_BUDGET_MS).toBe(16);
-    expect(grassBuildBudgetMs(true, 2.2)).toBe(16);
+    expect(GRASS_COVER_BUILD_BUDGET_MS).toBe(10);
+    expect(grassBuildBudgetMs(true, 2.2)).toBe(10);
     expect(grassBuildBudgetMs(false, 2.2)).toBe(2.2);
   });
 
@@ -31,13 +32,14 @@ describe('grass build budget', () => {
     expect(grassBuildBudgetMs(false, 40)).toBe(40);
   });
 
-  it('adds a bounded slice to the GPU admission ceiling, never another one', () => {
-    // The curtain keeps painting near 10 fps: admission + grass + placed
-    // stays under 100 ms, and each cover slice is well below the ceiling.
-    expect(GRASS_COVER_BUILD_BUDGET_MS).toBeLessThan(SETTLE_COVER_FRAME_CEILING_MS / 2);
+  it('every covered streaming slice together shares half the GPU admission ceiling', () => {
+    // A covered frame can carry the admission's 70 ms AND every streaming slice at once
+    // (grass, placed assets, views), so the slices are budgeted as ONE sum, never each
+    // against the ceiling alone (Phase 5 frontend and render reviews): the curtain keeps
+    // painting near 10 fps in the worst frame.
     expect(
-      SETTLE_COVER_FRAME_CEILING_MS + GRASS_COVER_BUILD_BUDGET_MS + PLACED_COVER_STREAM_MS,
-    ).toBeLessThan(100);
+      GRASS_COVER_BUILD_BUDGET_MS + PLACED_COVER_STREAM_MS + VIEW_CREATE_COVERED_SLICE_MS,
+    ).toBeLessThanOrEqual(SETTLE_COVER_FRAME_CEILING_MS / 2);
   });
 });
 

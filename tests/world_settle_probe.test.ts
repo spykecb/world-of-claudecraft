@@ -22,7 +22,6 @@ import {
   WORLD_SETTLE_STATS_CACHE_MS,
   type WorldSettleSources,
   worldSettlePerfStats,
-  zoneSettleRadius,
 } from '../src/render/world_settle_probe';
 
 // The two module readers that need a DOM, a loader or a store to be real: the probe only
@@ -509,7 +508,7 @@ describe('the renderer hands the probe the right sources', () => {
     'zoneSettled: (zone) => this.preparedZones.has(zone.id) || !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone),',
     'origin: () => this.sim.player.pos,',
     'farVistaReady: () => !this.farVista.enabled || this.vistaLive(),',
-    'zoneRingYd: () => warmRadiiOf(GFX).zoneRingYd,',
+    'zonesQueued: () => this.visibleZonePrepareQueue.length + this.pendingZonePrepares.size,',
     'grassPending: () => this.foliage.settlePending(),',
     'placedAssetsPending: () => this.placedAssetsView?.streamSettlePending() ?? 0,',
   ])('wires %s', (wiring) => {
@@ -538,34 +537,36 @@ describe('worldSettlePerfStats', () => {
 
 describe('world settle probe: the warm-radius streaming inputs (Phase 5)', () => {
   const streaming = (over: Partial<Record<keyof StreamingSettleSources, number>> = {}) => {
-    const values = { zoneRingYd: 0, grassPending: 0, placedAssetsPending: 0, ...over };
+    const values = { zonesQueued: 0, grassPending: 0, placedAssetsPending: 0, ...over };
     const src: StreamingSettleSources = {
-      zoneRingYd: () => values.zoneRingYd,
+      zonesQueued: () => values.zonesQueued,
       grassPending: () => values.grassPending,
       placedAssetsPending: () => values.placedAssetsPending,
     };
     return { values, src };
   };
 
-  it('counts pending zones out to the warm zone ring, wider than the probe radius', () => {
+  it('waits on the zones the streaming lane still has queued or preparing', () => {
     const f = fake();
-    f.zones = [FAR_ZONE];
-    f.settledZones.delete('far');
-    const { values, src } = streaming({ zoneRingYd: 700 });
+    const { values, src } = streaming({ zonesQueued: 3 });
     f.sources.streaming = src;
     const probe = createWorldSettleProbe(f.sources);
-    // FAR_ZONE starts 500 yd out: outside the 80 yd probe radius, inside the 700 yd ring.
-    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
-    values.zoneRingYd = 160;
+    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:3']);
+    values.zonesQueued = 0;
     expect(probe.snapshot(80).settled).toBe(true);
   });
 
-  it('never narrows the zone count below the probe radius', () => {
-    expect(zoneSettleRadius(80, 40)).toBe(80);
-    expect(zoneSettleRadius(80, 700)).toBe(700);
-    expect(zoneSettleRadius(80, undefined)).toBe(80);
-    expect(zoneSettleRadius(80, Number.NaN)).toBe(80);
-    expect(zoneSettleRadius(80, Number.POSITIVE_INFINITY)).toBe(80);
+  it('takes the larger of the near ring and the lane, never their sum', () => {
+    const f = fake();
+    f.settledZones.delete('near');
+    const { values, src } = streaming({ zonesQueued: 1 });
+    f.sources.streaming = src;
+    const probe = createWorldSettleProbe(f.sources);
+    // The near zone is both inside the probe radius and the one the lane is preparing.
+    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
+    values.zonesQueued = 0;
+    // A lane that holds a zone (kit-held, indoors) never hides the near ring's own count.
+    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
   });
 
   it('reads the grass and placed-asset counts into their own blockers', () => {
@@ -582,5 +583,8 @@ describe('world settle probe: the warm-radius streaming inputs (Phase 5)', () =>
     f.zones = [FAR_ZONE];
     f.settledZones.delete('far');
     expect(createWorldSettleProbe(f.sources).snapshot(80).settled).toBe(true);
+    f.settledZones.delete('near');
+    f.zones = [NEAR_ZONE];
+    expect(kindsOf(createWorldSettleProbe(f.sources).snapshot(80))).toEqual(['zones:1']);
   });
 });
