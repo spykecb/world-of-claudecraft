@@ -2346,7 +2346,10 @@ const MONOLITHS: MonolithRow[] = [
     // v0.45 integration sync at 78c350c8d55 into cel-shading-rnd:
     // parent pins 3996 and 3864; combined existing wiring,
     // exact merged count with no new coordinator behavior or slack.
-    ceiling: 3867,
+    // Lowered by the load-screen settle Phase 5: the perf readout's shape and
+    // in-place reset moved to foliage_perf_stats_core.ts, paying for the grass
+    // settle arm and its settlePending readout. Exact count.
+    ceiling: 3766,
     seam: 'a new src/render/<thing>.ts module (src/render/CLAUDE.md)',
   },
   {
