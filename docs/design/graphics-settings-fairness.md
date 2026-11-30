@@ -758,6 +758,24 @@ locked decision. Pinned by `tests/load_settle.test.ts`
 (the same policy online and offline, the cap per profile) and `tests/ui_effects_profile.test.ts`
 (the cap reads no online input and no governor reading).
 
+Behind that screen (load-screen settle Phase 5, 2026-12-01) every streaming system builds out
+to the tier's warm set around the spawn: the boot compile debt, the zones the visible-zone lane
+queues, the entry detail horizon's rings, grass, the blade carpet, placed assets and entity
+views. How far is a pure function of the STATIC preset (`src/render/warm_radius_core.ts`): it
+reads no governor reading, no live quality level, no frame time and no chosen cadence, and its
+two laws keep it honest: no warm ring exceeds what the same tier keeps resident in live play at
+that spot, and a constrained or tight-memory profile warms only the 160 yd arrival radius (the
+smaller ring by preset, never by measurement). Entity views are the actionable band, so their
+ring is the renderer's create range on every preset, never tier-scaled or memory-capped. The
+grass arm builds to the static base radius even where the governor has shrunk the live grass
+ring, so the governor never shrinks the warm set. After the screen lifts, every live rule is
+back unchanged except one cosmetic waiver: the horizon's overload shed is held off for
+`ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS` of frame time, which keeps more distant detail, never
+less, and hides nothing. Pinned by `tests/warm_radius_core.test.ts` (the radii per preset, the
+preset input carries no governor field, the view ring on every preset) and
+`tests/streaming_cover_core.test.ts` (the grass radius is the static base under the arm whatever
+the governor's quality, and every arm returns the shipped live rule with the arm down).
+
 ## Enforcing guards
 
 - `tests/auras_painter.test.ts`: a debuff past the buff cap still renders; an all-debuff bar
@@ -966,6 +984,14 @@ locked decision. Pinned by `tests/load_settle.test.ts`
   halved on it and on its tight rung), the fit loop equal to the pre-profile loop at full
   size, and, through the painter's recorded 2D calls, the destination name painted on every
   tier on both sizes.
+- `tests/warm_radius_core.test.ts`: the settle curtain's warm radii per preset (low through
+  insane, a constrained medium, iOS and iOS tight), read from the real profile resolver; the
+  preset input's keys are an exact list with no governor, quality, frame, budget or scale field;
+  the view ring is the create range on every preset; no warm ring exceeds the same tier's live
+  residency, and a constrained profile stops at the arrival radius.
+- `tests/streaming_cover_core.test.ts`: under the settle arm the grass ring builds to its static
+  base radius whatever the governor's quality, every streaming arm returns the shipped live rule
+  with the arm down, and the covered slices together stay within half the admission ceiling.
 
 ## Resolved: negative-value stat-sap auras now classify as debuffs in both worlds
 

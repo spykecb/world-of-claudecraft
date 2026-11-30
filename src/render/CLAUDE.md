@@ -156,7 +156,9 @@ Everything else is a sibling module in one of these families:
   zones to materialize and in what order, feeding the renderer's background
   prepare queue), `chunk_residency_core.ts` (chunk-level "how far can the
   camera see before unbuilt ground" answer the outdoor fog clamp keys off),
-  `resident_scenery_core.ts` (whole-scene traversal/shadow skip policy), and
+  `resident_scenery_core.ts` (whole-scene traversal/shadow skip policy),
+  `warm_radius_core.ts` (how far each system warms behind the loading curtain,
+  from the static preset; see the settle arm in "World-entry prewarm"), and
   `assets/residency_budget.ts` (dev-channel accounting of where decoded bytes
   sit; English console output by design).
 - **WebGL context lifecycle:** `context_recycle.ts` (`recycleWebGL2Context`
@@ -719,7 +721,26 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   (re-read per launch, so a lift mid-unit drops back to serial). Live, all of it
   is the serial shape: one unit per idle slot, one piece at a time, the cap of 2,
   no share. The view-create budget drops its
-  hitch rule under the same arm (`view_create_budget.ts` `covered`). Without
+  hitch rule under the same arm (`view_create_budget.ts` `covered`), lifts its count to
+  `VIEW_CREATE_BUDGET_COVERED` and bounds the covered frame by a build-time slice instead
+  (`viewCreateDeadlineMs`). THE STREAMING ARMS (Phase 5): under the same arm every streaming
+  system builds out to the tier's warm set around the spawn, and the verdict waits for it. How
+  far is `warm_radius_core.ts` (a pure function of the STATIC preset; its header says which
+  field each system enforces and the two laws: never past the same tier's live residency at
+  that spot, and constrained profiles stop at the arrival radius); how fast is
+  `streaming_cover_core.ts` (the grass build slice and its static base radius, the blade
+  carpet's fast-refill budget, the placed-asset cover plan and its residency ledger) plus the
+  view slice above, and the three covered slices SHARE half `SETTLE_COVER_FRAME_CEILING_MS` so
+  the curtain keeps painting. The visible-zone lane queues the live request capped at the warm
+  zone ring and escalates every pending terrain build (`zone_streaming.ts` `warmZoneRingYd`,
+  `escalatesAllPendingZones`; escalation is sticky, as in the live vista-starved branch); the
+  entry horizon walks its rings without the frame-headroom and shed rules
+  (`entry_detail_horizon_core.ts` `covered`, then a reveal grace that waives the shed for
+  `ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS` of frame time). The verdict reads the lane's own queue
+  (`zonesQueued`), `foliage.settlePending()`, the placed ledger and the horizon's rings left
+  (`world_settle_core.ts` `grass`, `placed-assets`, `horizon`). Water rides the zone prepare,
+  decals build every pick in its frame, city clutter is one synchronous rebuild and the blade
+  carpet is a fixed pool, so none of them has an input of its own. Without
   the arm the verdict's `compile-debt` blocker could never reach zero under a
   cover. The cover is DEPTH-counted
   (`setArrivalCover(true|false)` increments and decrements, floored at zero): the

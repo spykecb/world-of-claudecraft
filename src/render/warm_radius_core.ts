@@ -29,6 +29,30 @@
 //    the curtain warms nothing it did not already warm; the static preset
 //    decides that, never the governor.
 //
+// WHERE EACH RADIUS IS ENFORCED. The arms change WHEN a system builds, and the
+// radius a system builds to is its own static one, so most fields record a
+// bound the system already keeps rather than steer it:
+//   - zoneRingYd is CONSUMED: under the curtain the visible-zone lane queues the
+//     live request capped at it (zone_streaming.ts `warmZoneRingYd`), which is
+//     what holds a constrained host to the arrival radius (law 2). On desktop it
+//     is at least the live request, so the curtain queues what live play would.
+//     The world settle verdict waits on that lane's own queue.
+//   - grassRadiusYd equals GFX.grassRadius on every preset (pinned), and the
+//     grass arm builds to exactly that static base (streaming_cover_core.ts
+//     `grassRadiusScale`), so law 1 holds by construction and law 2 never binds
+//     (every base is under 160 yd).
+//   - horizonOuterYd is 0 wherever the far vista is off, which includes every
+//     constrained profile today, so the horizon arm never runs there; on vista
+//     tiers it equals the horizon's own target (FOGLESS_DETAIL_FAR).
+//   - placedAssetRadiusYd, decalRadiusYd, bladeCarpetRadiusYd and
+//     cityClutterRadiusYd are NOT consumed: placed-asset streaming is dormant in
+//     the shipped game (the whole map builds at boot), decals build every pick in
+//     the frame they land, the blade carpet is a fixed pool, and city clutter is
+//     one synchronous rebuild. A system that starts streaming by distance under
+//     the curtain reads its field here first.
+//   - viewInterestYd equals the view create range (80), which the view arm
+//     already builds out to (view_create_budget_core.ts).
+//
 // Fairness: entity views (viewInterestYd) are actionable information, so the
 // view ring is the renderer's create range on EVERY preset (it sits inside the
 // player interest drop radius and is never tier-scaled or memory-capped). Every
