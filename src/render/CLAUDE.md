@@ -709,16 +709,17 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   wakes it), so the rest stays free for an arrival link that comes late. The
   drained test also counts arrival work the queue cannot see
   (`arrivalOutsidePending`: missing views plus demand asset loads, the renderer's
-  `arrivalOutsideWorkOf` provider), and a debt PROGRESS FLOOR admits one debt unit
-  after `SETTLE_COVER_DEBT_FLOOR_FRAMES` consecutive frames of debt refused on the
-  order (still under the ceiling, never by ageing; `settleFloorAdmits` in the
-  budget snapshot), so an arrival that keeps refilling cannot hold the debt at
-  zero until the cap. An over-ceiling unit runs only as the first of its frame: a
+  `arrivalOutsideWorkOf` provider, which skips a view sitting out its retry
+  cooldown), and a debt PROGRESS FLOOR admits one debt piece every covered frame
+  beside the arrival (`SETTLE_COVER_DEBT_FLOOR_FRAMES` is zero; still under the
+  ceiling, never by ageing; `settleFloorAdmits` in the budget snapshot), so an
+  arrival that keeps refilling cannot hold the debt at zero until the cap. An over-ceiling unit runs only as the first of its frame: a
   unit's synchronous part is one root's compileAsync prologue and cannot be cut
   finer. The resume lane drains faster under the same arm
   (`prewarm_resume.ts`, `prewarm_resume_runner.ts`): no idle slot between units,
   and a debt unit's root pieces run up to `SETTLE_COVER_DEBT_PIECE_WIDTH` at once
-  (re-read per launch, so a lift mid-unit drops back to serial). Live, all of it
+  (re-read before every launch, so a unit widens when a curtain rises mid-unit
+  and drops back to serial when it lifts). Live, all of it
   is the serial shape: one unit per idle slot, one piece at a time, the cap of 2,
   no share. The view-create budget drops its
   hitch rule under the same arm (`view_create_budget.ts` `covered`), lifts its count to

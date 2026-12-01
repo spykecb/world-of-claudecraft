@@ -747,12 +747,13 @@ describe('resumeDroppedPrewarmEntries', () => {
     expect(source).toContain('queue: this.backgroundGpuWork,');
     expect(source).toContain('arms: this.compileArms,');
     expect(runner).toContain('const pieces = debt ? unit.pieces : undefined;');
-    // Live the pieces run through the serial helper itself; only a settle
-    // curtain (width above 1 at the unit's start) takes the bounded pool.
+    // Every debt unit runs through the bounded pool, whose width is re-read
+    // before each launch: 1 live (the serial shape), wider under a settle curtain,
+    // so a unit that starts a second before the curtain still widens with it.
     expect(runner).toContain(
-      'if (width() <= 1) return runPrewarmPiecesSerially(pieces, runPiece);',
+      'return runPrewarmPiecesBounded(pieces, runPiece, deps.pieceWidth ?? settlePieceWidth);',
     );
-    expect(runner).toContain('return runPrewarmPiecesBounded(pieces, runPiece, width);');
+    expect(runner).not.toContain('runPrewarmPiecesSerially(pieces');
     expect(runner).toContain(
       'deps.queue.run(piece.run, priority, piece.id, { releaseTail: true })',
     );

@@ -401,8 +401,13 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     }
     const admission = createGpuPrepAdmission(budget);
     settleUp();
+    // The progress floor lets ONE debt piece through every covered frame
+    // (SETTLE_COVER_DEBT_FLOOR_FRAMES = 0); the drain rule decides the rest.
+    const spendFloor = () => expect(admission.admit(debt)).toBe(true);
     for (const lane of ['actionableView', 'liveView', 'visiblePrewarm', 'tailPiece'] as const) {
+      budget.noteFrame(16);
       admission.noteFrame?.(lanesWith({ [lane]: 1 }).fill);
+      spendFloor();
       expect(admission.admit(debt)).toBe(false);
       expect(admission.admit(resume)).toBe(false);
       // The arrival itself is never held behind its own drain.
@@ -410,9 +415,14 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     }
     // An arrival link in flight (a released tail) has left its lane but is
     // still the arrival's: the debt waits for it too.
+    budget.noteFrame(16);
     admission.noteFrame?.(lanesWith().fill, () => 1);
+    spendFloor();
     expect(admission.admit(debt)).toBe(false);
+    budget.noteFrame(16);
     admission.noteFrame?.(lanesWith().fill, () => 0);
+    expect(admission.admit(debt)).toBe(true);
+    // Drained: past the floor's one piece, the order admits more.
     expect(admission.admit(debt)).toBe(true);
     expect(admission.admit(resume)).toBe(true);
     // BACKGROUND is cosmetic and endless: still refused.
@@ -426,11 +436,15 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     const gate = { heldImminentKeys: () => imminent, heldKeys: () => imminent };
     registerRevealGateForArrival(gate);
     settleUp();
+    budget.noteFrame(16);
     admission.noteFrame?.(lanesWith().fill);
+    // The floor's one piece this frame (an unmeasured kind: its first sample).
+    expect(admission.admit(debt)).toBe(true);
     expect(admission.admit(debt)).toBe(false);
     imminent = 0;
     // Judged on the frame's reading: the drain is seen on the next frame.
     expect(admission.admit(debt)).toBe(false);
+    budget.noteFrame(16);
     admission.noteFrame?.(lanesWith().fill);
     expect(admission.admit(debt)).toBe(true);
   });
@@ -541,10 +555,15 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     let outside = 2;
     const admission = createGpuPrepAdmission(budget, () => outside);
     settleUp();
+    budget.noteFrame(16);
     admission.noteFrame?.(lanesWith().fill, () => 0);
+    // The floor's one piece, then the outside work holds the rest.
+    expect(admission.admit(debt)).toBe(true);
     expect(admission.admit(debt)).toBe(false);
     outside = 0;
+    budget.noteFrame(16);
     admission.noteFrame?.(lanesWith().fill, () => 0);
+    expect(admission.admit(debt)).toBe(true);
     expect(admission.admit(debt)).toBe(true);
   });
 

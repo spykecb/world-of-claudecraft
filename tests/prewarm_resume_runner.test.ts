@@ -566,6 +566,24 @@ describe('runResumeUnit piece width under the settle curtain', () => {
     expect(rig.labels()).toHaveLength(10);
   });
 
+  it('widens the moment a curtain rises mid-unit', async () => {
+    // The first boot scene unit starts a second before the login curtain's arm;
+    // reading the width once at the start ran its 16 roots one at a time (Phase 5
+    // bench, 4.4 s of the 10 s wait).
+    const rig = runnerRig({ arms: null });
+    const held = heldPieces(10);
+    const done = runResumeUnit(held.unit, entryOf(DEBT, [held.unit]), rig.deps);
+    await flush();
+    expect(held.inFlight()).toBe(1);
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    held.release.shift()?.();
+    await flush();
+    expect(held.inFlight()).toBe(SETTLE_COVER_DEBT_PIECE_WIDTH);
+    await drain(held, done);
+    expect(rig.labels()).toHaveLength(10);
+  });
+
   it('keeps the compile record unsettled until every concurrent piece settled', async () => {
     setArrivalCover(true);
     setArrivalSettle(true);

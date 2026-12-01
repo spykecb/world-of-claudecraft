@@ -46,7 +46,6 @@ import {
   type PrewarmResumeUnitPiece,
   runPrewarmCompileResumeUnit,
   runPrewarmPiecesBounded,
-  runPrewarmPiecesSerially,
 } from './prewarm_resume';
 import { warmRootsBeforeLink } from './shader_warm_lane';
 
@@ -115,11 +114,13 @@ export async function runResumeUnit(
     if (pieces) {
       const runPiece = (piece: PrewarmResumeUnitPiece): Promise<unknown> =>
         deps.queue.run(piece.run, priority, piece.id, { releaseTail: true });
-      const width = deps.pieceWidth ?? settlePieceWidth;
-      // Serial when the unit starts serial: the live path is the historical
-      // helper itself, not a width-1 pool that merely behaves like it.
-      if (width() <= 1) return runPrewarmPiecesSerially(pieces, runPiece);
-      return runPrewarmPiecesBounded(pieces, runPiece, width);
+      // Always the bounded pool: it re-reads the width before EVERY launch, so a
+      // unit that started live widens the moment a settle curtain rises (the
+      // Phase 5 bench caught the first boot scene unit starting a second before
+      // the curtain's arm and running its 16 roots one at a time, 4.4 s of the
+      // 10 s wait), and one that started under the curtain narrows when it lifts.
+      // At width 1 it launches, awaits and launches the next: the serial shape.
+      return runPrewarmPiecesBounded(pieces, runPiece, deps.pieceWidth ?? settlePieceWidth);
     }
     return deps.queue.run(unit.run, priority, unit.id, { releaseTail: !debt });
   };

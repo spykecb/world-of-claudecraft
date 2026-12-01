@@ -776,14 +776,17 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
   const DEBT_LANES = [P.BOOT_DEBT, P.BOOT_RESUME];
   const ARRIVAL_LANES = [P.TAIL_PIECE, P.VISIBLE_PREWARM, P.LIVE_VIEW, P.ACTIONABLE_VIEW];
 
-  it('refuses the debt lanes while the arrival keys are still pending', () => {
+  it('holds the debt lanes to the floor while the arrival keys are still pending', () => {
     // The reason the plain cover refuses debt at all: admitted freely, the
     // boot-debt resume lane drained ahead of every imminent reveal key and
     // not one of them ran (0 of 1 ready per band key, 0 of 12 on the town).
+    // The order rule still refuses; only the progress floor's one piece per
+    // frame gets through, never a second.
     for (const priority of DEBT_LANES) {
       expect(gpuPrepSettleCoverAdmits(priority, false)).toBe(false);
       const budget = budgetAt(16);
-      expect(
+      budget.record('debt', 2);
+      const ask = () =>
         budget.admit({
           kind: 'debt:1',
           cls: 'approaching',
@@ -792,8 +795,11 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
           cover: true,
           settle: true,
           arrivalDrained: false,
-        }),
-      ).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
+        });
+      expect(ask()).toMatchObject({ admit: true, reason: 'settle-cover' });
+      budget.spend(2);
+      expect(ask()).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
+      expect(budget.snapshot().settleFloorAdmits).toBe(1);
     }
   });
 
@@ -1034,12 +1040,12 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
       settle: true,
     });
 
-  it('debt floor: admits one debt unit per floor run while the arrival keeps refilling', () => {
+  it('debt floor: admits one debt unit every covered frame while the arrival keeps refilling', () => {
     const budget = budgetAt(16);
     budget.record('scene', 2);
     budget.record('reveal-gate', 2);
     const admittedAt: number[] = [];
-    for (let frame = 0; frame < 3 * (SETTLE_COVER_DEBT_FLOOR_FRAMES + 1); frame++) {
+    for (let frame = 0; frame < 6; frame++) {
       // The arrival never drains: a new unit every frame.
       expect(arrivalAsk(budget).admit).toBe(true);
       budget.spend(2);
@@ -1047,30 +1053,31 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
       if (first.admit) {
         admittedAt.push(frame);
         budget.spend(2);
-        // ONE unit per floor, never a burst in the same frame.
+        // ONE unit per frame, never a burst in the same frame.
         expect(debtAsk(budget)).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
       } else {
         expect(first.reason).toBe('cover-not-arrival');
       }
       budget.noteFrame(16);
     }
-    // A trickle at a fixed cadence: one unit after every floor run of refusals.
-    expect(SETTLE_COVER_DEBT_FLOOR_FRAMES).toBe(4);
-    expect(admittedAt).toEqual([4, 9, 14]);
-    expect(budget.snapshot().settleFloorAdmits).toBe(3);
+    // One unit every covered frame beside the arrival (the floor run is zero frames),
+    // never a burst: the Phase 5 bench measured the old five-frame trickle leaving
+    // seven of thirteen boot scene units to run live after the cap.
+    expect(SETTLE_COVER_DEBT_FLOOR_FRAMES).toBe(0);
+    expect(admittedAt).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(budget.snapshot().settleFloorAdmits).toBe(6);
   });
 
-  it('debt floor: never ages, restarts on a frame with no debt refusal, absent live', () => {
+  it('debt floor: one piece per frame, never a second, and absent live', () => {
     const budget = budgetAt(16);
     budget.record('scene', 2);
-    for (let i = 0; i < SETTLE_COVER_DEBT_FLOOR_FRAMES; i++) {
-      expect(debtAsk(budget).admit).toBe(false);
+    for (let frame = 0; frame < 5; frame++) {
+      expect(debtAsk(budget)).toMatchObject({ admit: true, reason: 'settle-cover' });
+      budget.spend(2);
+      expect(debtAsk(budget)).toMatchObject({ admit: false, reason: 'cover-not-arrival' });
       budget.noteFrame(16);
     }
-    // A frame that refused the debt nothing breaks the run.
-    budget.noteFrame(16);
-    expect(debtAsk(budget).admit).toBe(false);
-    expect(budget.snapshot().settleFloorAdmits).toBe(0);
+    expect(budget.snapshot().settleFloorAdmits).toBe(5);
     // Live (no cover): the ordinary budget decides and the floor never runs;
     // deferredFrames stays the only starvation clock there.
     const live = budgetAt(16);
@@ -1085,10 +1092,6 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
   it('debt floor: stays under the cover ceiling and keeps its run across a full frame', () => {
     const budget = budgetAt(16);
     budget.record('scene', 2);
-    for (let i = 0; i < SETTLE_COVER_DEBT_FLOOR_FRAMES; i++) {
-      expect(debtAsk(budget).admit).toBe(false);
-      budget.noteFrame(16);
-    }
     budget.spend(SETTLE_COVER_FRAME_CEILING_MS);
     expect(debtAsk(budget)).toMatchObject({ admit: false, reason: 'cover-ceiling' });
     budget.noteFrame(16);
