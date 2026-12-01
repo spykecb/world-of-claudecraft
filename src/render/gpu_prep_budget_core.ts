@@ -174,6 +174,14 @@ export const SETTLE_COVER_DEBT_TAIL_LIMIT = 4;
  *  share parks. Live the pieces stay strictly serial (width 1). */
 export const SETTLE_COVER_DEBT_PIECE_WIDTH = SETTLE_COVER_DEBT_TAIL_LIMIT;
 
+/** Resume UNITS of one entry in flight at once behind a settle curtain (one,
+ *  live). Units ran strictly one after another, so one slow unit (the first boot
+ *  scene unit, about 4 s of slow roots in the Phase 5 bench) held every unit
+ *  behind it while the debt's tail slots sat idle. The driver load stays bounded
+ *  by the debt's tail share (SETTLE_COVER_DEBT_TAIL_LIMIT), whatever this width:
+ *  overlapping units only fill slots a slow unit leaves free. */
+export const SETTLE_COVER_RESUME_UNIT_WIDTH = 3;
+
 /** The piece width a debt resume unit runs at: the settle width while a settle
  *  curtain waits, else 1 (the live, serial shape). Re-read before each piece
  *  launch, so a cover dropping mid-unit falls back to serial at once. */

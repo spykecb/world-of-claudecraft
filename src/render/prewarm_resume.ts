@@ -12,6 +12,7 @@
 // the serial shape: one unit per idle slot, one piece at a time.
 
 import { arrivalSettleActive } from './arrival_cover';
+import { SETTLE_COVER_RESUME_UNIT_WIDTH } from './gpu_prep_budget_core';
 import type { PrewarmCompileLifecycle } from './prewarm_compile_lifecycle';
 
 /** One root's share of a batch unit, runnable as its own queue unit. */
@@ -128,6 +129,10 @@ export interface PrewarmResumeHooks<T extends PrewarmResumeEntry> {
    *  boot debt units paid up to 250 ms each of idle wait behind the curtain).
    *  Live it is false and every unit waits for its slot, as before. */
   skipIdleSlot?: () => boolean;
+  /** Units of one entry in flight at once, re-read before each launch.
+   *  Defaults to SETTLE_COVER_RESUME_UNIT_WIDTH while `skipIdleSlot` reads true
+   *  (behind a settle curtain) and 1 otherwise; a junk value reads 1. */
+  unitWidth?: () => number;
   /** The owning entry rides along so the runner can schedule by entry class
    *  (link/upload debt vs cosmetic warm-up; see prewarmResumeIsDebt). */
   runUnit?: (unit: PrewarmResumeUnit, entry: T) => void | Promise<void>;
@@ -435,26 +440,41 @@ export async function runPrewarmCompileResumeUnit(
 /**
  * Runs one explicitly bounded unit per idle slot (no slot behind a settle
  * curtain, `skipIdleSlot`). A failed unit is reported and skipped so
- * independent shader families later in the manifest still warm. Units stay
- * one at a time even behind the curtain: the per-unit order is what the
- * ledger, the lifecycle records and `afterEntry` read, and the width the
- * curtain buys is inside a unit (its pieces), where only the last few pieces
- * of a unit underfill it.
+ * independent shader families later in the manifest still warm. Live, units
+ * run one at a time (wait for the previous, take an idle slot, run). Behind a
+ * settle curtain up to `unitWidth` units of the SAME entry overlap, launched in
+ * order: each keeps its own lifecycle record and ledger start, `afterEntry`
+ * still runs once every unit of the entry has finished, and entries stay one
+ * after another. The width is re-read before each launch, so a curtain that
+ * lifts mid-entry drains what is in flight and then runs serially again.
  */
 export async function resumeDroppedPrewarmEntries<T extends PrewarmResumeEntry>(
   dropped: readonly T[],
   hooks: PrewarmResumeHooks<T>,
 ): Promise<void> {
   const skipIdleSlot = hooks.skipIdleSlot ?? arrivalSettleActive;
+  const unitWidth =
+    hooks.unitWidth ?? ((): number => (skipIdleSlot() ? SETTLE_COVER_RESUME_UNIT_WIDTH : 1));
+  const widthNow = (): number => {
+    const w = unitWidth();
+    return Number.isFinite(w) && w >= 1 ? Math.floor(w) : 1;
+  };
   for (const entry of dropped) {
+    const inFlight = new Set<Promise<void>>();
     for (const unit of entry.units) {
+      while (inFlight.size >= widthNow()) await Promise.race(inFlight);
       if (!skipIdleSlot()) await hooks.idleSlot();
-      try {
-        await (hooks.runUnit ? hooks.runUnit(unit, entry) : unit.run());
-      } catch (error) {
-        hooks.onUnitError?.(entry, unit, error);
-      }
+      const run = (async (): Promise<void> => {
+        try {
+          await (hooks.runUnit ? hooks.runUnit(unit, entry) : unit.run());
+        } catch (error) {
+          hooks.onUnitError?.(entry, unit, error);
+        }
+      })();
+      inFlight.add(run);
+      void run.then(() => inFlight.delete(run));
     }
+    while (inFlight.size > 0) await Promise.race(inFlight);
     hooks.afterEntry?.(entry);
   }
 }
