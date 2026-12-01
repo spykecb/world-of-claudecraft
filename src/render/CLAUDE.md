@@ -717,9 +717,7 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   unit's synchronous part is one root's compileAsync prologue and cannot be cut
   finer. The resume lane drains faster under the same arm
   (`prewarm_resume.ts`, `prewarm_resume_runner.ts`): no idle slot between units,
-  up to `SETTLE_COVER_RESUME_UNIT_WIDTH` units of one entry overlap, and a debt
-  unit's root pieces run up to `SETTLE_COVER_DEBT_PIECE_WIDTH` at once (the debt's
-  tail share still caps the links in the driver)
+  and a debt unit's root pieces run up to `SETTLE_COVER_DEBT_PIECE_WIDTH` at once
   (re-read before every launch, so a unit widens when a curtain rises mid-unit
   and drops back to serial when it lifts). Live, all of it
   is the serial shape: one unit per idle slot, one piece at a time, the cap of 2,

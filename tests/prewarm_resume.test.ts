@@ -6,7 +6,6 @@ import {
   setArrivalCover,
   setArrivalSettle,
 } from '../src/render/arrival_cover';
-import { SETTLE_COVER_RESUME_UNIT_WIDTH } from '../src/render/gpu_prep_budget_core';
 import { initialFrameDeferral } from '../src/render/initial_frame_core';
 import { createPrewarmCompileLifecycle } from '../src/render/prewarm_compile_lifecycle';
 import {
@@ -153,94 +152,6 @@ describe('resumeDroppedPrewarmEntries', () => {
     // An explicit hook wins.
     expect(await run(false, true)).toEqual(live);
     expect(await run(true, false)).toEqual(covered);
-  });
-
-  it('overlaps the units of one entry behind a settle curtain, serial live', async () => {
-    // One slow unit (the first boot scene unit, about 4 s) held every unit behind
-    // it while the debt's tail slots sat idle (Phase 5 bench).
-    const run = async (settle: boolean) => {
-      resetArrivalCoverForTest();
-      if (settle) {
-        setArrivalCover(true);
-        setArrivalSettle(true);
-      }
-      const events: string[] = [];
-      const finish = new Map<string, () => void>();
-      let inFlight = 0;
-      let peak = 0;
-      const units = Array.from({ length: 7 }, (_, i) => ({
-        id: `scene:${i}`,
-        run: () =>
-          new Promise<void>((resolve) => {
-            inFlight++;
-            peak = Math.max(peak, inFlight);
-            events.push(`start:scene:${i}`);
-            finish.set(`scene:${i}`, () => {
-              inFlight--;
-              resolve();
-            });
-          }),
-      }));
-      const done = resumeDroppedPrewarmEntries([{ id: 'programs.compile-submit', units }], {
-        idleSlot: async () => {},
-        afterEntry: () => void events.push('afterEntry'),
-      });
-      const flush = async () => {
-        for (let i = 0; i < 16; i++) await Promise.resolve();
-      };
-      await flush();
-      const startedFirst = inFlight;
-      // Release in REVERSE launch order where possible: a later unit finishing
-      // first frees its slot for the next launch.
-      for (let i = 0; i < 64 && finish.size > 0; i++) {
-        const last = [...finish.keys()].at(-1) as string;
-        finish.get(last)?.();
-        finish.delete(last);
-        await flush();
-      }
-      await done;
-      resetArrivalCoverForTest();
-      return { events, startedFirst, peak };
-    };
-    const live = await run(false);
-    expect(live.startedFirst).toBe(1);
-    expect(live.peak).toBe(1);
-    expect(live.events.at(-1)).toBe('afterEntry');
-    const covered = await run(true);
-    expect(covered.startedFirst).toBe(SETTLE_COVER_RESUME_UNIT_WIDTH);
-    expect(covered.peak).toBe(SETTLE_COVER_RESUME_UNIT_WIDTH);
-    // Launched in order, every unit ran, and the entry closes after the last one.
-    expect(covered.events.filter((e) => e.startsWith('start:'))).toEqual(
-      Array.from({ length: 7 }, (_, i) => `start:scene:${i}`),
-    );
-    expect(covered.events.at(-1)).toBe('afterEntry');
-  });
-
-  it('reads a junk unit width as one, and a failed unit never stops the entry', async () => {
-    const ran: string[] = [];
-    const failed: string[] = [];
-    await resumeDroppedPrewarmEntries(
-      [
-        {
-          id: 'programs.compile-submit',
-          units: ['a', 'b', 'c'].map((id) => ({
-            id,
-            run: async () => {
-              ran.push(id);
-              if (id === 'b') throw new Error('boom');
-            },
-          })),
-        },
-      ],
-      {
-        idleSlot: async () => {},
-        skipIdleSlot: () => true,
-        unitWidth: () => Number.NaN,
-        onUnitError: (_entry, unit) => void failed.push(unit.id),
-      },
-    );
-    expect(ran).toEqual(['a', 'b', 'c']);
-    expect(failed).toEqual(['b']);
   });
 
   it('runs bounded pieces up to the width at once, in order, every piece attempted', async () => {
