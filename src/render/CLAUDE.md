@@ -479,6 +479,10 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   because `requestIdleCallback` cannot preempt synchronous work once it
   starts; `CONSTRAINED_PREWARM_RESUME` in `prewarm_policy.ts` names what
   constrained devices push to the background instead of the entry).
+  **A dropped entry with no route back is lost for the session** (its programs
+  then link at the first live look), so every new entry declares one:
+  `resumeUnits`, `resumeProgramUnits`, or `stageOnDrop` for a group the
+  compile collection links (`material_prewarm_slots.ts`).
 - The initial page entry has one shared first-paint boundary. Before it,
   `programs.compile-submit` admits only the settled visible `scene` group;
   hidden archetype/material catalogs become bounded
