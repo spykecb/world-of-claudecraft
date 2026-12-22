@@ -737,7 +737,9 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   `streaming_cover_core.ts` (the grass build slice and its static base radius, the blade
   carpet's fast-refill budget, the placed-asset cover plan and its residency ledger) plus the
   view slice above, and the three covered slices SHARE half `SETTLE_COVER_FRAME_CEILING_MS` so
-  the curtain keeps painting. The visible-zone lane queues the live request capped at the warm
+  the curtain keeps painting. A DELVE is an arrival of its own (`delve_arrival.ts` over
+  `delve_stack_core.ts`): readiness, prepare, prewarm and the verdict's owed count all ask it,
+  never the zone tests, which read "ready" in the delve band. The visible-zone lane queues the live request capped at the warm
   zone ring and, while the entry horizon is still opening, escalates every pending terrain
   build (`zone_streaming.ts` `warmZoneRingYd`, `escalatesAllPendingZones`; that escalation
   is scoped to the curtain, so a cap lift returns the build in flight to the idle pace); the

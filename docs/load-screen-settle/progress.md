@@ -15,7 +15,7 @@
 | 5 QA | | PASS-WITH-FOLLOWUPS | `b6954b7664` `29b4fd9940` `f45f7a1cc3` `16e1a350d3` `fcba72ca83` `d2efb0d123` `cf7c56e751` + docs | the prop fix had kept the login horizon shut, now fixed; High login beats the phase-start build; Low waits about 2 s longer; login still caps; two teleport freezes unattributed |
 | 6 | Warm radius: all headings + archetypes | NOT STARTED | | |
 | 6 QA | | NOT STARTED | | |
-| 7 | Instance arrival curtain (client) | NOT STARTED | | |
+| 7 | Instance arrival curtain (client) | DONE (High, online only) | `0b450091b5` `9185a6da24` `b0840e6c18` `21c7c247fb` `854b4da6df` | every dungeon and delve door raises a settle curtain; Litany enter 3.5 to 0 visible frames over 50 ms behind about 3 s of curtain, leaves 4 to 5 down to 0 behind about 1 s; dungeon enter curtain 16 to 5 s |
 | 7 QA | | NOT STARTED | | |
 | 8 | Sim transfer-pending | NOT STARTED | | |
 | 8 QA | | NOT STARTED | | |
@@ -66,9 +66,9 @@
 - [ ] spawn-zone mob/NPC archetype + common VFX prewarm
 
 ### Phase 7
-- [ ] delve arm in arrival readiness; delve enter raises the settle curtain (offline + online after `delveRun`)
-- [ ] delve kit/marsh GLB preload when the board opens; delve archetype prewarm
-- [ ] delve leave and static dungeon enter/leave use the settle curtain; bench shows the Litany improvement
+- [x] delve arm in arrival readiness; delve enter raises the settle curtain (offline + online after `delveRun`; benched online only)
+- [x] delve kit/marsh GLB preload when the board opens; delve archetype prewarm (the board preload itself is not benched: the bench enters without the board)
+- [x] delve leave and static dungeon enter/leave use the settle curtain; bench shows the Litany improvement
 
 ### Phase 8
 - [ ] `transfer_pending` SimContext module: start/end rules, inert (no own actions) but visible, targetable and attackable (WoW login logic)
@@ -852,3 +852,56 @@ adding any. No constrained or phone profile was measured.
 
 **Handoff to Phase 7.** The delve and dungeon arrivals are untouched and are the original report.
 Bench them against `bbeda9f747` or later, never against the frozen baseline.
+
+### Phase 7 (instance arrival curtain, 2026-12-22)
+**What changed.**
+- *A delve is an arrival* (`src/render/delve_arrival.ts`, `delve_stack_core.ts`). The delve band is in
+  no zone and no static dungeon, so readiness read true there and no curtain rose. The arrival now
+  waits for the run (at most `DELVE_RUN_WAIT_MS`), every module, the delve's files and its mobs'
+  bodies. The wait for the run is a safety net: `delveRun` rides the same self record as the position,
+  so no server change was needed.
+- *Every dungeon or delve door is a blocking arrival*, in and out, however ready the destination reads
+  (`zone_warm_tracker.ts` `instanceEdge`, latched while a warmup is in flight). Arenas, battlegrounds
+  and rifts are not in it.
+- *The delve board starts the files when it opens*. The old hook fired on the Enter click and found no
+  run, so online it loaded nothing.
+
+**Found by the bench, both fixed.**
+- *An instance visit lost the outdoor zone queue* (older than this program). Entering emptied the
+  visible-zone queue but kept its recheck marker, so leaving by the same door read "not moved" and the
+  zones stayed unbuilt until the player walked off (Willowfen, 317 yd from the crypt door).
+- *The curtain sat at its 10 s cap on `horizon:1`*. Inside an instance the horizon is frozen, so a ring
+  left open outside could never close; it no longer counts there. On the way out it waited for far
+  ground; an instance door now skips that wait (`nearGroundOnly`).
+- *Tried and reverted:* skipping the far-ground wait for teleports too. Two of three teleports then had
+  5 visible frames over 50 ms (longest 208 ms) against 0 in all three of the old build's.
+
+**Same-session A/B** (High, online, look-around, warm profile; G = Phase 5 bundle, J = `854b4da6df`;
+median and range):
+
+| Path | n | Frames over 50 ms, G | J | Longest ms, G | J | Curtain s, G | J |
+|---|---|---|---|---|---|---|---|
+| Litany enter | 2 + 2 | 3.5 (3 to 4) | 0 | 436 (400 to 473) | 34 (26 to 41) | none | 2.9 |
+| Litany leave | 2 + 2 | 5 (4 to 6) | 0 | 203 (201 to 204) | 49 | none | 1.1 |
+| Dungeon enter | 2 + 2 | 0 | 0 | 23 | 25 | 15.8 | 5.2 |
+| Dungeon leave | 2 + 2 | 4 | 0 | 220 (215 to 225) | 48 | none | 1.0 |
+| Teleport | 6 + 3 | 0 (0 to 1) | 1 (1 to 1) | 49 (47 to 67) | 63 (56 to 69) | 14.9 | 15.2 |
+
+Reading it:
+- The intermediate bundle (`21c7c247fb`, same instance code path) gave the same picture on all four
+  doors, 2 more runs each: 0 to 2 frames over 50 ms, longest 79 ms.
+- Two runs per door per bundle is too few for the rank test. The ranges do not overlap on either leave
+  or on the Litany enter, and the G warm-ups agree.
+- Teleport J against its own interleaved G block (0, 1, 1) is a tie.
+- NOT measured: offline, Low, a constrained or phone profile, and the board preload.
+
+**Still open.** A teleport to the crypt door waits its full 10 s on far ground, before and after this
+phase. A ferry landing seen while a warmup is in flight is dropped unless it also moved a teleport
+distance.
+
+**Checks (at `854b4da6df`):**
+- `vitest related` over every changed source: 3836 passed, 4 failed in 3 `woc_*` files (3 timeouts and
+  one order assertion) with five workers. The same 3 files pass alone (80 of 80).
+- Browser suite: 766 passed, 3 failed (`context_restore`, `foliage_impostor`,
+  `weekly_vault_scale_layout`), the same 3 that fail at `890457de60`.
+- `tsc` and the client bundle: green. The full gate was NOT run.
