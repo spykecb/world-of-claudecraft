@@ -11,8 +11,8 @@
 | 3 QA | | PASS-WITH-FOLLOWUPS | see git log (`fix(render)` x2 + `test(render)`) | one false-unsettle source fixed (cosmetic tail pieces); test gaps closed; Phase 4 and 5 contracts recorded |
 | 4 | World-entry settle curtain | DONE (acceptance item 4 NOT met at login) | `7e2dce29ce` `5e31e14a49` `28f0a1e1f1` `1882a5bc42` `61f70d0824` `cfc199b7ba` `3d6070a616` `1d6ca99fa8` | login hitches 28 to 1 median, but every login wait reaches its cap on the horizon's scene-compile debt (Phase 5); teleports settle in about 2 s |
 | 4 QA | | PASS-WITH-FOLLOWUPS | `08db0bd6ee` `843d0b437d` `a16a6e37ec` `0b8eed6dcc` `bcccf14297` `eb6e424799` `09108d3fa7` + docs | the tail-piece blocker identified (debt tails, now compile-debt); end reason on the entry-wait event; a teleport inside the login curtain replayed; pad Cancel gated; the wait always lifts once; look-around cells captured (login hitches 35 to 2); login still caps on the horizon (Phase 5) |
-| 5 | Warm radius: streaming drain | DONE (login still caps) | `1fe38364b7` to `41b58763ee`, `33af037cb4` `9cdc1d47b9` `a086d33289` | teleports settle in about 2 s, paint the curtain in under 0.1 s and show no frame over 68 ms; login still reaches its cap on `compile-debt` |
-| 5 QA | | NOT STARTED | | |
+| 5 | Warm radius: streaming drain | DONE (login still caps) | `1fe38364b7` to `41b58763ee`, `33af037cb4` `9cdc1d47b9` `a086d33289` | the teleport settle wait is about 2 s (the whole curtain about 15 s) and the curtain paints in under 0.1 s; High login hitches 3 to 0 median after the QA fixes; login still reaches its cap |
+| 5 QA | | PASS-WITH-FOLLOWUPS | `b6954b7664` `29b4fd9940` `f45f7a1cc3` `16e1a350d3` `fcba72ca83` `d2efb0d123` `cf7c56e751` + docs | the prop fix had kept the login horizon shut, now fixed; High login beats the phase-start build; Low waits about 2 s longer; login still caps; two teleport freezes unattributed |
 | 6 | Warm radius: all headings + archetypes | NOT STARTED | | |
 | 6 QA | | NOT STARTED | | |
 | 7 | Instance arrival curtain (client) | NOT STARTED | | |
@@ -59,6 +59,7 @@
 - [ ] zones prepared to the tier draw ring under the cover: DROPPED (user, 2026-12-22). Waiting on them held every teleport to its cap; only zones inside 80 yd hold the curtain
 - [x] detail horizon fast arm under the cover (reaches its outer ring in most runs; a capped login can still lift on `horizon`)
 - [x] views, grass and placed assets (water and decals have no input on purpose, state.md) drained around spawn under the cover; memory guard by static preset
+- [ ] the bench beats the phase-start build by the comparison rule: High login PASSES (QA); Low login does not (hitches tie, curtain about 2 s longer); teleport was only benched against it on 3 runs, before the QA fixes
 
 ### Phase 6
 - [ ] all-heading compile/upload pass under the cover; zero new `live-program` events during the look-around scenario
@@ -744,7 +745,7 @@ on zones inside the 80 yd probe radius only.
   frame ends within about 0.1 s of the observed cover-up, usually just after it. Read
   `coverUpAtMs - transferAtMs` as well.
 
-**Bench** (2026-12-22, one session, interleaved, online, warm, High, look-around; A = `890457de60`,
+**Bench** (2026-12-22, online, warm, High, look-around, `--walk-heading 1.05` at login; A = `890457de60`,
 B = `41b58763ee`, D = `33af037cb4`, E = D + the props fix, F = E + the paint fix):
 
 | Cell | A | B | D | E | F |
@@ -758,13 +759,96 @@ B = `41b58763ee`, D = `33af037cb4`, E = D + the props fix, F = E + the paint fix
 | Login: longest visible frame | 52 to 114 ms | 43 to 173 ms | 40 to 256 ms | 40 to 136 ms | 109 to 168 ms |
 | Login: settled before the cap | 0/3 | 1/3 | 1/12 | 0/6 | 0/3 |
 
+This was not one interleaved session of all five: A and B ran only in its first hour, and E and F
+were interleaved with D only, so compare neighbours, not A with F. Medians the table leaves out:
+
+| Cell | A | B | D | E | F |
+|---|---|---|---|---|---|
+| Login: frames over 50 ms, median (range) | 1 (1 to 4) | 0 (0 to 7) | 0 (0 to 7) | 0.5 (0 to 1) | 2 (1 to 2) |
+| Teleport: curtain up | 15.8 s | 22.1 s | 15.0 s | 14.8 s | 15.5 s |
+| Teleport: transfer to settled | 19.4 s | 26.4 s | 19.7 s | 18.5 s | 19.9 s |
+
 One of the 15 D teleport runs was invalid (a navigation destroyed the page context, not
-investigated); Low and phone tiers were not benched. The teleport result is the
-removal of the long freezes, not of every 50 to 68 ms frame.
+investigated). Low was benched for A and B only (2026-12-01, 6 logins each: settled 2/6 and 0/6,
+longest frames 39 to 2716 ms and 41 to 2297 ms); phone tiers were not benched. The teleport result
+is the removal of the 170 to 260 ms freeze, not of every 50 to 68 ms frame.
 
 **Open:**
-- Login still reaches its cap, mostly on `compile-debt:1`. The boot debt is bound by the driver's
+- Login still reaches its cap. Of 20 capped E and F waits, 4 held `compile-debt:1` alone, 6 held
+  `horizon:3` (the QA fixed that one) and 10 held reveal keys or visible prewarm. The boot debt is bound by the driver's
   link rate on this box, not by scheduling (unit overlap was tried and reverted).
 - Login hitches after the lift (109 to 168 ms in the three F runs) are not attributed.
 - Small live links left after a teleport: `bossImpostors`, `gloam_smoke`, `gale-features`.
-- Phase 5 QA has not run.
+
+### Phase 5 QA (2026-12-22): PASS-WITH-FOLLOWUPS
+Four reviewers (render performance, frontend seam, test coverage, qa-checklist) plus a second
+render pass over the fixes. No blocking code defect; three blocking test gaps, all closed.
+
+**Fixed:**
+- *The prop fix kept the login horizon shut* (`29b4fd9940`). The twins it stages are compile debt,
+  and the horizon waited on ALL compile debt, so 6 of 21 E and F logins lifted with no ring open
+  (0 of 32 B and D). The gate now reads the visible scene's units only (`visibleSceneLinkPending`).
+- The curtain's fast terrain pace outlived the curtain (`f45f7a1cc3`).
+- Constrained-memory devices built the full covered view burst at their memory peak (`16e1a350d3`).
+- Dead arms removed (`fcba72ca83`), two stale pins and the test gaps (`d2efb0d123`), a bare
+  `--walk-heading` refused (`cf7c56e751`).
+
+**Bench** (2026-12-22, online, production bundles, vsync off, look-around; A = `890457de60`,
+F = `a086d33289`, G = `bbeda9f747`; blocks interleaved within each cell: login High A F G G F A,
+login Low A G G A, teleport F G G F F G; medians with ranges, warm runs):
+
+| Cell | A | F | G |
+|---|---|---|---|
+| Login High: runs | 6 | 6 | 6 |
+| Login High: frames over 50 ms | 3 (1 to 4) | 2.5 (0 to 6) | **0 (0 to 1)** |
+| Login High: longest frame | 56 to 135 ms | 41 to 419 ms | 41 to 62 ms |
+| Login High: curtain up | 36.2 s | 36.7 s | 36.4 s |
+| Login High: settled before the cap | 0/6 | 1/6 | 0/6 |
+| Login Low: runs | 6 | not run | 6 |
+| Login Low: frames over 50 ms | 0 (0 to 1) | | 0 (0 to 1) |
+| Login Low: longest frame | 22 to 678 ms | | 21 to 70 ms |
+| Login Low: curtain up | 20.8 s | | 22.9 s |
+| Login Low: settled before the cap | 6/6 | | 5/6 |
+| Teleport High: runs | not run | 9 | 9 |
+| Teleport High: frames over 50 ms | | 2 (0 to 5) | 2 (0 to 3) |
+| Teleport High: longest frame | | 42 to 88 ms | 48 to 275 ms |
+| Teleport High: curtain up | | 15.7 s | 15.4 s |
+| Teleport High: transfer to settled | | 20.8 s (8 of 9) | 19.3 s |
+
+Reading it (exact two-sided rank tests):
+- **High login beats the phase-start build** (p = 0.006 on frames over 50 ms), with the curtain
+  unchanged and inside its cap. G against F alone is not proven (p = 0.10).
+- **Login still caps** in 6 of 6 G runs, on `compile-debt` and one or two visible prewarms, never on
+  `horizon:3`. The user's bar (loading has stopped once the player is controllable) is not met.
+- **Low login trades time for nothing proven**: hitches tie, the curtain is about 2 s longer
+  (p = 0.026). A had frames of 287 and 678 ms where G's longest was 70 ms, too few to test.
+- **First run on a fresh browser profile is not fixed**: all 5 High G warm-ups lifted at login on
+  `horizon:3`, as did all 5 of F. The visible scene itself is still linking there.
+- **Two G teleports froze** (112 ms at 0.2 s, 275 ms at 5.8 s) against none over 88 ms in F. Seven
+  further profiled G teleports did not reproduce it; 2 of 9 against 0 of 9 proves nothing either way.
+  NOT attributed.
+
+**Memory** (textures allocated at the GL calls, about 13 s after the reveal, one run per cell): High
+A 525 MB, D 867 MB, G 870 MB; Low A 322 MB, G 330 MB. Heap and geometry are level. Held for another
+60 s, High A reads 886 MB and G 889 MB, so the warm set moves the same textures earlier rather than
+adding any. No constrained or phone profile was measured.
+
+**Checks:**
+- The full gate at `b6954b7664` FAILED at its test step. Of its 80 failure lines, 65 also fail at
+  `890457de60`; 2 were stale pins of ours (fixed); 12 passed when re-run at `bbeda9f747`; 1 is a
+  Windows file-lock error in `static_sfx_serving`, whose file fails at `890457de60` too.
+- Browser suite: 766 passed, 3 failed (`context_restore`, `foliage_impostor`,
+  `weekly_vault_scale_layout`); the same 3 fail identically at `890457de60`.
+- `tsc`, the env, server, bot and client builds: green. The full gate was NOT re-run after the fixes.
+
+**Deferred:**
+- A cap lift can leave up to 6 links in the driver (state.md). Login caps on nearly every High run,
+  so this is the normal login case, not a corner.
+- Name the owner of any frame over 100 ms in the bench: store `perfStats().buildLedger`,
+  `zoneStreaming.last` and long-animation-frame attribution per run.
+- `post_load_baseline.mjs` cannot pin the walk heading; the bench writers emit unformatted JSON;
+  `foliage.settlePending` has no forwarding pin; no test runs the curtain raise and
+  `takeCurtainPaintFrame` together.
+
+**Handoff to Phase 7.** The delve and dungeon arrivals are untouched and are the original report.
+Bench them against `bbeda9f747` or later, never against the frozen baseline.

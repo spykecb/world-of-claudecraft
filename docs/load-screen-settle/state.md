@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 5 code done (2026-12-22), see progress.md "Phase 5"; its QA has not run. Next: Phase 5 QA, then Phase 7 (the instance arrivals, the original Drowned Litany report) ahead of Phase 6.
+Phase 5 and its QA are done (2026-12-22, PASS-WITH-FOLLOWUPS), see progress.md "Phase 5 QA". Next: Phase 7 (the instance arrivals, the original Drowned Litany report) ahead of Phase 6.
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -168,6 +168,8 @@ Phase 5 code done (2026-12-22), see progress.md "Phase 5"; its QA has not run. N
 - OPEN (Phase 7): interiors not yet scheduled read 0 in the verdict; add the player's-interior-built bit.
 - RESOLVED (Phase 5, decision recorded): the warm set is `warm_radius_core.ts`, a pure function of the static preset, under two laws. (1) Live parity: no warm ring exceeds what the same tier keeps resident in live play at that spot (the zone queue under the cover is the live request capped at the warm ring, never widened). (2) The memory guard: a constrained, iOS or tight-memory profile warms only the 160 yd arrival radius (`ARRIVAL_NEIGHBOR_STREAM_RADIUS`), and its horizon at most its first ring (0 today: those profiles stand no far vista). Grass warms to its static base on every tier (all bases fit the 96/128 chunk caches and sit under 160 yd); views warm the 80 yd create range on every preset. Per-preset table pinned in `tests/warm_radius_core.test.ts`.
 - OPEN (Phase 5 QA): on a constrained profile `props.material-variants` and the great tree are skipped by POLICY, not dropped, so `stageOnDrop` never runs and their first look can still link live.
+- OPEN (Phase 5 QA): login still lifts at its cap on High, and on a fresh browser profile it lifts on `horizon:3` (the visible scene is still linking). Login Low waits about 2 s longer than before Phase 5.
+- OPEN (Phase 5 QA): two of nine teleports showed one unattributed 112 ms and one 275 ms frame; seven profiled teleports did not reproduce it.
 
 - OPEN (before the PR, found by the Phase 5 QA gate run): `tests/eastbrook_polish_capture_contract.test.ts` seals the bytes of `renderer.ts` and `viewPriorityPolicy`, and this branch has moved both since before Phase 5. Re-mint ONCE, after the last `renderer.ts` change: `node scripts/assets/eastbrook_grand_armoury/remint_polish_provenance.mjs` (its literals land in the same commit).
 
