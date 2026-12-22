@@ -205,7 +205,7 @@ describe('the ledger producers and the arrival mark are wired in the renderer (s
 
   it('marks a teleport arrival from the player position and the candidate count each frame', () => {
     expect(source).toContain(
-      "import { arrivalCoverActive, noteArrivalIfTeleported } from './arrival_cover';",
+      "import { arrivalCoverActive, arrivalSettleActive, noteArrivalIfTeleported } from './arrival_cover';",
     );
     expect(source).toContain(
       'noteArrivalIfTeleported(p.pos.x, p.pos.z, this.viewCandidates.length);',
