@@ -4153,6 +4153,7 @@ async function startGame(
       return;
     }
     maybeWarmCurrentZone();
+    if (gateInput.takeCurtainPaintFrame()) return;
     maybeWarmFerryDestination();
     pollRiftCharacterStream(world);
     const elapsedFrameDt = (now - last) / 1000;
@@ -4351,10 +4352,10 @@ async function startGame(
         pendingReleaseFacing = null;
         acc -= DT;
       }
-      // A tick can teleport after the top-of-frame warm check. Re-check before
-      // renderer.sync reads the new position; this call is idempotent while a
-      // warmup is already active or the destination is ready.
+      // A tick can teleport after the top-of-frame check: re-check before renderer.sync
+      // reads the new position (idempotent while a warmup runs or the zone is ready).
       maybeWarmCurrentZone();
+      if (gateInput.takeCurtainPaintFrame()) return;
       const pp = offlineSim.player;
       traceStart = perf.startTrace();
       try {
@@ -4378,8 +4379,7 @@ async function startGame(
         ) ?? movementFacing;
       const offlineAlpha = acc / DT;
       const offlineViews = renderer.views.size;
-      // A hidden frame's draw is not timed (it never ran); the world draw is
-      // re-read here: maybeWarmCurrentZone above may have held it this frame.
+      // A hidden frame's draw is not timed (it never ran); the hold is re-read here.
       const rendererStart = gate.render ? perf.startTime() : 0;
       const drawWorld = presentationGate(gateInput).drawWorld;
       traceStart = perf.startTrace();

@@ -134,6 +134,16 @@ describe('the presentation gate threading in main.ts frame()', () => {
     );
   });
 
+  it('ends the landing frame right after BOTH warm checks, before the destination is synced', () => {
+    const yields = flat(stripLineComments(body)).match(
+      /maybeWarmCurrentZone\(\); if \(gateInput\.takeCurtainPaintFrame\(\)\) return;/g,
+    );
+    expect(yields).toHaveLength(2);
+    expect(body.lastIndexOf('takeCurtainPaintFrame()')).toBeLessThan(
+      body.search(/renderer\.sync\((?!\))/),
+    );
+  });
+
   it('drives the HUD non-paint head on hidden frames at BOTH call sites', () => {
     expect(body.match(/} else hud\.update\(false\);/g)).toHaveLength(2);
   });
@@ -222,7 +232,9 @@ describe('the hidden-shell zone-warm pause (phase 8 GPU lane audit, lane 1)', ()
   });
 
   it('builds the tracker once, on the real rift predicate', () => {
-    expect(sourceText).toContain('const warmTracker = createZoneWarmTracker(isRiftPos);');
+    expect(sourceText).toContain(
+      'const warmTracker = createZoneWarmTracker(isRiftPos, () => zoneWarmup !== null);',
+    );
     expect([...sourceText.matchAll(/createZoneWarmTracker\(/g)]).toHaveLength(1);
   });
 });

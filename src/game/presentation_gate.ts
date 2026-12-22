@@ -75,12 +75,21 @@ const ALL_ON: PresentationGateDecision = Object.freeze({
  *  the blocking arrival (that setter) and a WebGL context restore
  *  (`contextRestoreHeld`: main.ts hands src/render/context_restore_hold.ts
  *  contextRestoreDrawHeld, read live and bounded by its own deadline), so
- *  neither can release the other's hold. */
+ *  neither can release the other's hold.
+ *
+ *  `takeCurtainPaintFrame` answers true ONCE per arrival hold: the frame that raised
+ *  the curtain must end there, or its renderer work (views, compiles and bakes for a
+ *  cold destination, about 0.8 s measured) runs before the browser can paint the
+ *  loading screen and the player looks at a frozen picture. */
 export function newPresentationGateInput(
   desktopApp: boolean,
   contextRestoreHeld: () => boolean = () => false,
-): PresentationGateInput & { holdWorldDraw: (held: boolean) => void } {
+): PresentationGateInput & {
+  holdWorldDraw: (held: boolean) => void;
+  takeCurtainPaintFrame: () => boolean;
+} {
   let arrivalHeld = false;
+  let curtainUnpainted = false;
   return {
     hidden: false,
     desktopApp,
@@ -89,7 +98,13 @@ export function newPresentationGateInput(
       return arrivalHeld || contextRestoreHeld();
     },
     holdWorldDraw: (held: boolean): void => {
+      curtainUnpainted = held && (curtainUnpainted || !arrivalHeld);
       arrivalHeld = held;
+    },
+    takeCurtainPaintFrame: (): boolean => {
+      const take = curtainUnpainted;
+      curtainUnpainted = false;
+      return take;
     },
   };
 }

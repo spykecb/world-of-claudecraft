@@ -110,6 +110,32 @@ describe('presentationGate', () => {
     expect(presentationGate(input).drawWorld).toBe(true);
   });
 
+  it('yields exactly one frame per arrival hold, so the loading screen paints first', () => {
+    // Without it the landing frame ran the destination's cold work (about 0.8 s) between
+    // the curtain's DOM write and its first paint: the old picture stood frozen.
+    let restoreHeld = false;
+    const input = newPresentationGateInput(false, () => restoreHeld);
+    expect(input.takeCurtainPaintFrame()).toBe(false);
+    input.holdWorldDraw(true);
+    expect(input.takeCurtainPaintFrame()).toBe(true);
+    expect(input.takeCurtainPaintFrame()).toBe(false);
+    // Holding again while held is not a new curtain.
+    input.holdWorldDraw(true);
+    expect(input.takeCurtainPaintFrame()).toBe(false);
+    input.holdWorldDraw(false);
+    expect(input.takeCurtainPaintFrame()).toBe(false);
+    input.holdWorldDraw(true);
+    expect(input.takeCurtainPaintFrame()).toBe(true);
+    // A hold released before any frame ran leaves nothing to yield.
+    input.holdWorldDraw(false);
+    input.holdWorldDraw(true);
+    input.holdWorldDraw(false);
+    expect(input.takeCurtainPaintFrame()).toBe(false);
+    // A context restore raises no curtain.
+    restoreHeld = true;
+    expect(input.takeCurtainPaintFrame()).toBe(false);
+  });
+
   it('a context restore holds the world draw as a second owner the arrival cannot release', () => {
     let restoreHeld = false;
     const input = newPresentationGateInput(false, () => restoreHeld);
