@@ -231,7 +231,7 @@ describe('the hidden-shell zone-warm pause (phase 8 GPU lane audit, lane 1)', ()
     expect(body.indexOf('const warm = warmTracker(')).toBeLessThan(body.indexOf('zoneWarmup'));
   });
 
-  it('builds the tracker once, on the real rift predicate', () => {
+  it('builds the tracker once, busy only while a curtain is up', () => {
     expect(sourceText).toContain(
       'const warmTracker = createArrivalTracker(() => zoneWarmup !== null);',
     );

@@ -19,23 +19,34 @@
 // the exit was evicted, and the accumulated displacement still routes a
 // teleport-sized reveal to the blocking arm.
 //
-// A BUSY frame (the optional `busy` predicate: main.ts passes "a zone warmup
-// is in flight", and the login curtain is one until its fade ends) is answered
+// A BUSY frame (the optional `busy` predicate: main.ts passes "a CURTAIN is up",
+// a blocking arrival or the login one until its fade ends) is answered
 // as usual, but main.ts drops that answer, so a teleport-sized jump or a rift
 // exit seen while busy is LATCHED and merged into the first answer after the
 // warmup clears. Without it a teleport landing behind the login curtain was
 // consumed and never got a blocking curtain of its own. Only a jump past
-// TELEPORT_DISPLACEMENT_YD in one frame latches, so a walked crossing during a
-// background prepare replays nothing.
+// TELEPORT_DISPLACEMENT_YD in one frame latches. A BACKGROUND warmup is not busy:
+// a door crossed while one runs gets its curtain at once, never seconds later over
+// a room that already stands.
 
-// An INSTANCE edge (the optional `instanceAt` predicate) is a change of the dungeon or
-// delve the player stands in, entering or leaving, between two visible checks. It is
-// reported whatever the destination's readiness, because both sides owe a loading screen:
-// the interior builds on arrival, and the way out draws a world the renderer has not
-// drawn for the whole visit. It latches while busy like the other two.
+// An INSTANCE edge (the optional `instanceAt` predicate) is an arrival into a dungeon or
+// delve, or out of one into the overworld, between two visible checks. It is reported
+// whatever the destination's readiness, because both sides owe a loading screen: the
+// interior builds on arrival, and the way out draws a world the renderer has not drawn for
+// the whole visit. It latches while busy like the other two. A battleground, arena or rift
+// that seats the player straight out of a dungeon is NOT one: it owns its arrival (a
+// countdown the curtain would eat, or the rift exit edge).
+//
+// SEEN GROUND says the way out landed beside the last outdoor point the player was seen at,
+// so the scenery there was drawn before. A hearthstone, a spirit release or a login inside
+// lands on ground nobody drew, and must be treated as the teleport it is.
 
-import { delveAt, dungeonAt, isRiftPos } from '../sim/data';
+import { DUNGEON_X_THRESHOLD, delveAt, dungeonAt, isRiftPos } from '../sim/data';
 import { TELEPORT_DISPLACEMENT_YD } from './zone_transition';
+
+/** How close to the last outdoor point a way out counts as seen ground (yards). A door drops
+ *  the player within a few yards of where they went in; the nearest graveyard is over 100. */
+export const SEEN_GROUND_YD = 40;
 
 export interface ZoneWarmCheck {
   /** Distance from the last visible check; 0 on the very first check. */
@@ -44,6 +55,8 @@ export interface ZoneWarmCheck {
   riftExit: boolean;
   /** True on the frame that entered or left a dungeon or delve (edge, not level). */
   instanceEdge: boolean;
+  /** With `instanceEdge`: the player is back outdoors where they went in. */
+  seenGround: boolean;
 }
 
 /** The answer of a frame the tracker did not judge (the desktop shell is hidden). */
@@ -51,18 +64,23 @@ export const NO_ARRIVAL: Readonly<ZoneWarmCheck> = Object.freeze({
   displacement: 0,
   riftExit: false,
   instanceEdge: false,
+  seenGround: false,
 });
 
-/** The dungeon or delve at `x` as an identity to compare, or null. Arenas, battlegrounds and
- *  rifts are not in it: they own their arrival (a countdown, the rift exit edge). */
+/** The overworld as an instance identity. */
+export const OVERWORLD: Readonly<Record<string, never>> = Object.freeze({});
+
+/** What stands at `x` as an identity to compare: a dungeon, a delve, OVERWORLD, or null for a
+ *  band that owns its arrival (arenas, battlegrounds, rifts, mazes). */
 export function instanceIdentityAt(x: number): object | null {
+  if (x <= DUNGEON_X_THRESHOLD) return OVERWORLD;
   return dungeonAt(x) ?? delveAt(x);
 }
 
 /**
  * One tracker per world session. The returned function is called every frame;
  * it answers null while hidden and a REUSED result object otherwise (the
- * fields are only valid until the next call), so the per-frame path allocates
+ * fields are only valid until the next call), so the overworld path allocates
  * nothing.
  */
 export function createZoneWarmTracker(
@@ -74,11 +92,19 @@ export function createZoneWarmTracker(
   let lastZ = Number.NaN;
   let inRiftBand = false;
   let instance: object | null = null;
+  let outdoorX = Number.NaN;
+  let outdoorZ = Number.NaN;
   // The blocking-class arrival seen while busy, replayed once busy clears.
   let latchedDisplacement = 0;
   let latchedRiftExit = false;
   let latchedInstanceEdge = false;
-  const check: ZoneWarmCheck = { displacement: 0, riftExit: false, instanceEdge: false };
+  let latchedSeenGround = false;
+  const check: ZoneWarmCheck = {
+    displacement: 0,
+    riftExit: false,
+    instanceEdge: false,
+    seenGround: false,
+  };
   return (x, z, hidden) => {
     if (hidden) return null;
     const first = !Number.isFinite(lastX);
@@ -90,17 +116,31 @@ export function createZoneWarmTracker(
     check.riftExit = wasInRiftBand && !inRiftBand;
     const wasInstance = instance;
     instance = instanceAt(x);
-    check.instanceEdge = !first && instance !== wasInstance;
+    const outdoors = instance === OVERWORLD;
+    check.instanceEdge =
+      !first &&
+      instance !== null &&
+      instance !== wasInstance &&
+      (wasInstance !== null || !outdoors);
+    // NaN (no outdoor point seen yet: a login inside) compares false.
+    check.seenGround =
+      check.instanceEdge && outdoors && Math.hypot(x - outdoorX, z - outdoorZ) <= SEEN_GROUND_YD;
+    if (outdoors) {
+      outdoorX = x;
+      outdoorZ = z;
+    }
+    const jumped = check.displacement > TELEPORT_DISPLACEMENT_YD;
+    if (check.instanceEdge) latchedSeenGround = check.seenGround;
+    else if (jumped) latchedSeenGround = false;
     if (busy()) {
-      if (check.displacement > TELEPORT_DISPLACEMENT_YD) {
-        latchedDisplacement = Math.max(latchedDisplacement, check.displacement);
-      }
+      if (jumped) latchedDisplacement = Math.max(latchedDisplacement, check.displacement);
       if (check.riftExit) latchedRiftExit = true;
       if (check.instanceEdge) latchedInstanceEdge = true;
     } else if (latchedDisplacement > 0 || latchedRiftExit || latchedInstanceEdge) {
       check.displacement = Math.max(check.displacement, latchedDisplacement);
       check.riftExit = check.riftExit || latchedRiftExit;
       check.instanceEdge = check.instanceEdge || latchedInstanceEdge;
+      check.seenGround = check.instanceEdge && latchedSeenGround;
       latchedDisplacement = 0;
       latchedRiftExit = false;
       latchedInstanceEdge = false;

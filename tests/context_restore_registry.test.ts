@@ -308,7 +308,7 @@ describe('the restore is wired where the game runs it', () => {
     const main = source('src/main.ts');
     expect(main).toContain('const ferryPrewarmed = new Set<string>();');
     expect(main).toContain(
-      'if (!riftExit && !ferryRide && renderer.isZoneReadyAt(player.pos.x, player.pos.z)) return;',
+      'if (!forced && renderer.isZoneReadyAt(player.pos.x, player.pos.z)) return;',
     );
   });
 });

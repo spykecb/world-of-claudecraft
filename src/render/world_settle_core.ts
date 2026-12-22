@@ -89,10 +89,10 @@
 // active: an unknown reason means the horizon has not said it is done, and the
 // safe direction is to keep waiting, never to settle early. An inactive
 // horizon never blocks whatever its reason string says.
-// `nearGroundOnly` is the one exemption: an instance door's curtain does not wait on a
-// 'terrain' hold (ground past the open ring). Walking out returns the player to scenery
-// that was already drawn, and the wait ran that curtain to its cap. A teleport keeps the
-// wait: without it the rings opened in view (progress.md, Phase 7).
+// `nearGroundOnly` is the one exemption: the curtain of a player back outdoors where they
+// entered an instance does not wait on a 'terrain' hold (ground past the open ring). That
+// scenery was already drawn, and the wait ran the curtain to its cap. Every other landing
+// keeps the wait: without it the rings opened in view (progress.md, Phase 7).
 //
 // BAD READINGS. Every count is clamped on the way in: a negative, NaN or
 // infinite reading is treated as 0. A bad probe therefore never invents a

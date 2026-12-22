@@ -1,5 +1,5 @@
-// Pure policy for how the client materializes a zone the player just entered
-// unprepared. A WALKED boundary crossing warms up in the background (no
+// Pure policy for how the client materializes the place the player just entered:
+// an unprepared zone, or the far side of an instance or rift door. A WALKED boundary crossing warms up in the background (no
 // loading screen, no input freeze: sim collision is procedural math, so
 // gameplay on not-yet-rendered ground stays correct while the chunks nearest
 // the player stream in first). A TELEPORT (rift exit, dungeon door,
@@ -16,18 +16,24 @@ export const TELEPORT_DISPLACEMENT_YD = 30;
 
 /** How far around the landing point a blocking arrival streams behind its screen. A rift
  *  exit streams widest: the instance band sits outside the overworld, so the whole ring
- *  around the exit may have been evicted. A dungeon or delve door waits only on what the
- *  settle verdict judges: farther zones stream on after the reveal (the user's call, no
- *  curtain is held for them). */
+ *  around the exit may have been evicted. Coming back OUT of an instance onto ground already
+ *  drawn (`seenGround`) waits only on what the settle verdict judges: farther zones stream on
+ *  after the reveal. Every other landing is a teleport, an instance exit included when it
+ *  lands elsewhere (a hearthstone, a spirit release, a login inside): skipping the far-ground
+ *  wait there put the opening rings in view (docs/load-screen-settle/progress.md, Phase 7).
+ *  A neighbour that fails to load ends a teleport in the fatal overlay; an instance edge
+ *  runs this chain on ground that is often ready already, so there it is not fatal. */
 export const RIFT_EXIT_STREAM_RADIUS = 240;
-export function arrivalReach(edge: { riftExit: boolean; instanceEdge: boolean }): {
-  neighborRadiusYd: number;
-  nearGroundOnly: boolean;
-} {
-  if (edge.riftExit) return { neighborRadiusYd: RIFT_EXIT_STREAM_RADIUS, nearGroundOnly: false };
-  return edge.instanceEdge
-    ? { neighborRadiusYd: LOAD_SETTLE_RADIUS_YD, nearGroundOnly: true }
-    : { neighborRadiusYd: ARRIVAL_NEIGHBOR_STREAM_RADIUS, nearGroundOnly: false };
+export function arrivalReach(edge: {
+  riftExit: boolean;
+  instanceEdge: boolean;
+  seenGround: boolean;
+}): { neighborRadiusYd: number; nearGroundOnly: boolean; neighborsOptional: boolean } {
+  const nearGroundOnly = edge.seenGround && !edge.riftExit;
+  let neighborRadiusYd = ARRIVAL_NEIGHBOR_STREAM_RADIUS;
+  if (edge.riftExit) neighborRadiusYd = RIFT_EXIT_STREAM_RADIUS;
+  else if (nearGroundOnly) neighborRadiusYd = LOAD_SETTLE_RADIUS_YD;
+  return { neighborRadiusYd, nearGroundOnly, neighborsOptional: edge.instanceEdge };
 }
 
 export type ZoneWarmupMode = 'background' | 'blocking';

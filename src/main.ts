@@ -31,6 +31,7 @@ import {
 import { runBlockingArrivalWarmup, settleWorldEntryCover } from './game/arrival_warmup';
 import { audio } from './game/audio';
 import { AutoLoot } from './game/autoloot';
+import { runBackgroundZoneWarmup } from './game/background_zone_warmup';
 import { shouldRouteInteractToBgFlag } from './game/bg_flag_interact';
 import { applyBossTestDrive, parseBossTestDrive } from './game/boss_test_drive';
 import {
@@ -3639,7 +3640,8 @@ async function startGame(
   let playerWasDead = world.player.dead;
   let raceMovementWasLocked = world.mountRaceView()?.phase === 'countdown';
   let gameInputReady = false;
-  let zoneWarmup: Promise<void> | null = null;
+  let zoneWarmup: Promise<void> | null = null; // a curtain: login or a blocking arrival
+  let backgroundWarmup: Promise<void> | null = null;
   const waitForSettle = createWorldSettleWait({
     renderer: () => renderer,
     online: online !== null,
@@ -3725,38 +3727,17 @@ async function startGame(
     const zoneX = player.pos.x;
     const zoneZ = player.pos.z;
     if (!forced && zoneWarmupMode(displacement) === 'background') {
-      // A walked crossing: the visible-zone streaming lane normally has the
-      // destination resident long before the boundary, so landing here means
-      // the build is still catching up (or a prepare failed). Finish it in the
-      // background: no loading screen, no input freeze. Sim collision is
-      // procedural math, so gameplay on not-yet-rendered ground stays correct;
-      // the chunks under the player stream in first (prepareZoneAt priority),
-      // and the fog residency clamp keeps the unbuilt remainder hidden.
-      // A PREPARED zone only reaches here when its sky was evicted: that
-      // sky-only recovery must take prepareZoneSky's idle arm, because there
-      // is no curtain and the fast arm pays a synchronous PMREM plus full
-      // uploads in live play. An unprepared zone keeps the historic
-      // escalating join so the ground under the player still fills fast.
-      const skyOnlyRecovery = renderer.isZonePreparedAt(zoneX, zoneZ);
-      zoneWarmup = renderer
-        .prepareZoneAt(zoneX, zoneZ, undefined, skyOnlyRecovery ? { pace: 'idle' } : undefined)
-        .then(() => renderer.prewarmZoneAt(zoneX, zoneZ, { background: true }))
-        .catch((err) => {
-          console.warn('Background zone warmup failed', err);
-          // Back off before the frame loop may retry, so a persistent failure
-          // (e.g. an asset fetch while offline) does not re-kick every frame.
-          return new Promise<void>((resolve) => window.setTimeout(resolve, 5000));
-        })
-        .finally(() => {
-          zoneWarmup = null;
-        });
+      // A walked crossing whose build is still catching up: finish it with no loading screen.
+      backgroundWarmup ??= runBackgroundZoneWarmup(renderer, zoneX, zoneZ).finally(() => {
+        backgroundWarmup = null;
+      });
       return;
     }
     // A teleport-sized jump (rift exit, dungeon door, hearthstone) can land anywhere:
     // keep the classic blocking loading screen instead of dropping the player into a
     // not-yet-built void. The destination rectangle is only half of it, so the arrival
-    // NEIGHBOURHOOD streams behind the same screen on every such jump, not just a rift
-    // exit: a border landing with the neighbour unprepared leaves the fog clamp held.
+    // NEIGHBOURHOOD streams behind the same screen (how far: arrivalReach): a border
+    // landing with the neighbour unprepared leaves the fog clamp held.
     const resumeInput = gameInputReady;
     gameInputReady = false;
     zoneWarmup = runBlockingArrivalWarmup({

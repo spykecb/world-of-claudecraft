@@ -1596,7 +1596,9 @@ const MONOLITHS: MonolithRow[] = [
     // LOWERED to 10763 by the load-screen settle Phase 4: the world-entry curtain's
     // start under the cover and its settle wait live in src/game (arrival_warmup.ts,
     // load_settle.ts); main.ts only calls them. wc -l. Exact count.
-    ceiling: 10763,
+    // LOWERED to 10744 by the load-screen settle Phase 7 review: the walked-crossing warmup
+    // moved to src/game/background_zone_warmup.ts.
+    ceiling: 10744,
     seam: 'a src/game/ or src/ui/ sibling module; main.ts is a firewall, not a home',
   },
   {

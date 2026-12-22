@@ -1,7 +1,7 @@
-// The BLOCKING arrival: a teleport-sized jump (hearth, dungeon exit, rift exit,
-// a dev teleport) into a zone the renderer has not built yet keeps the classic
-// loading screen up while the destination and its neighbourhood stream in,
-// rather than dropping the player into a void (src/game/zone_transition.ts
+// The BLOCKING arrival: a teleport-sized jump (hearth, a dev teleport) into a zone
+// the renderer has not built yet, and every dungeon, delve or rift door whatever
+// the destination reads, keeps the classic loading screen up while the destination
+// and its neighbourhood stream in, rather than dropping the player into a void (src/game/zone_transition.ts
 // classifies which entries land here).
 //
 // The screen is a CURTAIN, so this module treats it as one, exactly like boot:
@@ -80,8 +80,11 @@ export interface BlockingArrivalWarmupDeps {
    *  rift exit passes a wider radius: the instance band sits outside the
    *  overworld, so the whole ring around the exit may have been evicted. */
   neighborRadiusYd: number;
-  /** An instance door: the settle wait skips ground past the open ring. */
+  /** Back on ground already drawn: the settle wait skips ground past the open ring. */
   nearGroundOnly?: boolean;
+  /** A neighbour that fails to load is reported, not fatal (an instance edge): the settle
+   *  verdict still counts it and the visible-zone lane retries it. */
+  neighborsOptional?: boolean;
   /** The screen has lifted: restore input and reset the frame clock. */
   onRevealed: () => void;
   /** The chain is over, however it ended. Required: it carries main.ts's
@@ -141,9 +144,14 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
         ),
       )
       .then(() =>
-        renderer.prepareZonesAround(zoneX, zoneZ, deps.neighborRadiusYd, (done, total) =>
-          ui.setLoadingProgressRange(done, total, 55, 94),
-        ),
+        renderer
+          .prepareZonesAround(zoneX, zoneZ, deps.neighborRadiusYd, (done, total) =>
+            ui.setLoadingProgressRange(done, total, 55, 94),
+          )
+          .catch((err) => {
+            if (!deps.neighborsOptional) throw err;
+            console.warn('Arrival neighbour prepare failed', err);
+          }),
       )
       // An arrival with no overworld neighbourhood at all (a dungeon or rift
       // interior, 99k yards off the strip) reports no progress above, so fill

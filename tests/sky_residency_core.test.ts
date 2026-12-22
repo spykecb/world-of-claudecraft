@@ -416,14 +416,12 @@ describe('renderer sky-residency driver', () => {
     // sky-only recovery) it must pass idle pacing, or prepareZoneSky's fast
     // arm pays a synchronous PMREM plus full uploads in live play. The
     // unprepared catch-up build keeps its historic escalating join.
+    // The pacing itself is behavior-tested in tests/background_zone_warmup.test.ts.
     const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
     const branch = main.indexOf("zoneWarmupMode(displacement) === 'background'");
     expect(branch).toBeGreaterThan(0);
     const body = main.slice(branch, main.indexOf('return;', branch));
-    expect(body).toContain('const skyOnlyRecovery = renderer.isZonePreparedAt(zoneX, zoneZ);');
-    expect(body).toContain(
-      ".prepareZoneAt(zoneX, zoneZ, undefined, skyOnlyRecovery ? { pace: 'idle' } : undefined)",
-    );
+    expect(body).toContain('runBackgroundZoneWarmup(renderer, zoneX, zoneZ)');
   });
 
   it('prepareZoneSky pins and warms every place-keyed dome the arrival can see', () => {

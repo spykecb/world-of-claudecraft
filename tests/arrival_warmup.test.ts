@@ -226,6 +226,26 @@ describe('runBlockingArrivalWarmup', () => {
     ]);
   });
 
+  it('ends a teleport on a failed neighbour, but not an instance door', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fail = async () => {
+      throw new Error('neighbour offline');
+    };
+    const door = rig({ neighborsOptional: true });
+    door.deps.renderer.prepareZonesAround = fail;
+    await runBlockingArrivalWarmup(door.deps);
+    expect(door.calls.some((call) => call.startsWith('fatalOverlay'))).toBe(false);
+    expect(door.calls).toContain('waitForSettle');
+    expect(door.revealed).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    const teleport = rig();
+    teleport.deps.renderer.prepareZonesAround = fail;
+    await runBlockingArrivalWarmup(teleport.deps);
+    expect(teleport.calls.some((call) => call.startsWith('fatalOverlay'))).toBe(true);
+    expect(teleport.revealed).toBe(0);
+  });
+
   it('releases the hold and drops the cover when the RAISE itself throws', () => {
     // The raise runs before the promise chain exists, so a synchronous throw
     // there has no `finally` behind it: it must undo itself on the spot or the

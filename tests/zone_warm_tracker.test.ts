@@ -11,14 +11,19 @@ import {
   createArrivalTracker,
   createZoneWarmTracker,
   instanceIdentityAt,
+  OVERWORLD,
+  SEEN_GROUND_YD,
 } from '../src/game/zone_warm_tracker';
 import {
   arenaOrigin,
+  bgOriginAt,
   DELVES,
   DUNGEON_LIST,
   delveOrigin,
   instanceOrigin,
   RIFT_X_MIN,
+  yumiMazeOrigin,
+  ZONES,
 } from '../src/sim/data';
 
 const RIFT_X = 90_000;
@@ -31,6 +36,7 @@ describe('zone_warm_tracker', () => {
       displacement: 0,
       riftExit: false,
       instanceEdge: false,
+      seenGround: false,
     });
   });
 
@@ -128,6 +134,7 @@ describe('zone_warm_tracker', () => {
         displacement: 500,
         riftExit: false,
         instanceEdge: false,
+        seenGround: false,
       });
       // replayed once, then gone
       expect(track(500, 0, false)?.displacement).toBe(0);
@@ -167,6 +174,7 @@ describe('zone_warm_tracker', () => {
         displacement: 5,
         riftExit: false,
         instanceEdge: false,
+        seenGround: false,
       });
     });
 
@@ -238,7 +246,27 @@ describe('zone_warm_tracker', () => {
       expect(track(litanyX, 200, false)?.instanceEdge).toBe(false);
       expect(instanceIdentityAt(arenaOrigin(0).x)).toBeNull();
       expect(instanceIdentityAt(RIFT_X_MIN)).toBeNull();
-      expect(instanceIdentityAt(0)).toBeNull();
+      expect(instanceIdentityAt(bgOriginAt(0).x)).toBeNull();
+      expect(instanceIdentityAt(yumiMazeOrigin(0).x)).toBeNull();
+      expect(instanceIdentityAt(0)).toBe(OVERWORLD);
+    });
+
+    it('stays silent when a battleground seats the player out of a dungeon, and sends them home', () => {
+      // The queue survives a dungeon pull, so the pop lands from inside; its form-up countdown
+      // is shorter than the curtain's cap.
+      for (const inside of [dungeonX, litanyX]) {
+        const track = createArrivalTracker(() => false);
+        track(0, 0, false);
+        track(inside, 0, false);
+        expect(track(bgOriginAt(0).x, bgOriginAt(0).z, false)?.instanceEdge).toBe(false);
+        expect(track(0, 0, false)?.instanceEdge).toBe(false);
+      }
+    });
+
+    it('fires into a dungeon from a band that owns its own arrival', () => {
+      const track = createArrivalTracker(() => false);
+      track(arenaOrigin(0).x, 0, false);
+      expect(track(dungeonX, 0, false)?.instanceEdge).toBe(true);
     });
 
     it('carries the live rift band too', () => {
@@ -259,6 +287,97 @@ describe('zone_warm_tracker', () => {
       busy = false;
       expect(track(0, 0, false)?.instanceEdge).toBe(true);
       expect(track(0, 0, false)?.instanceEdge).toBe(false);
+    });
+
+    it('latches an edge that did not move the player a teleport distance', () => {
+      let busy = false;
+      const rooms = [{}, {}];
+      const track = createZoneWarmTracker(
+        () => false,
+        () => busy,
+        (x) => rooms[x < 1 ? 0 : 1],
+      );
+      track(0, 0, false);
+      busy = true;
+      track(1, 0, false);
+      busy = false;
+      expect(track(1, 0, false)).toMatchObject({ displacement: 0, instanceEdge: true });
+    });
+  });
+
+  describe('seen ground', () => {
+    const inside = instanceOrigin(DUNGEON_LIST[0].index, 0).x;
+    const leave = (steps: readonly [number, number][], busyFrom = Number.POSITIVE_INFINITY) => {
+      let busy = false;
+      const track = createArrivalTracker(() => busy);
+      steps.forEach(([x, z], i) => {
+        busy = i >= busyFrom;
+        track(x, z, false);
+      });
+      busy = false;
+      const [x, z] = steps[steps.length - 1];
+      return (nx = x, nz = z) => ({ ...track(nx, nz, false) });
+    };
+
+    it('is the way out landing beside the way in, and only on that frame', () => {
+      const next = leave([
+        [100, 50],
+        [inside, 0],
+      ]);
+      expect(next(100, 46)).toMatchObject({ instanceEdge: true, seenGround: true });
+      expect(next(100, 46)).toMatchObject({ instanceEdge: false, seenGround: false });
+    });
+
+    it('is false for a way out that lands elsewhere (hearthstone, spirit release)', () => {
+      const from: [number, number][] = [
+        [100, 50],
+        [inside, 0],
+      ];
+      expect(leave(from)(100 + SEEN_GROUND_YD + 1, 50).seenGround).toBe(false);
+      expect(leave(from)(100 + SEEN_GROUND_YD, 50).seenGround).toBe(true);
+    });
+
+    it('is false after a login inside, where nothing outdoors was ever drawn', () => {
+      expect(leave([[inside, 0]])(100, 46)).toMatchObject({
+        instanceEdge: true,
+        seenGround: false,
+      });
+    });
+
+    it('is false on the way in', () => {
+      expect(leave([[100, 50]])(inside, 0)).toMatchObject({
+        instanceEdge: true,
+        seenGround: false,
+      });
+    });
+
+    it('is latched with its edge, and dropped by a teleport seen after it', () => {
+      const out: [number, number][] = [
+        [100, 50],
+        [inside, 0],
+        [100, 46],
+      ];
+      expect(leave(out, 2)()).toMatchObject({ instanceEdge: true, seenGround: true });
+      expect(leave([...out, [900, 900]], 2)()).toMatchObject({
+        instanceEdge: true,
+        seenGround: false,
+      });
+      // The teleport can also land on the very frame the latch is replayed.
+      expect(leave(out, 2)(900, 900)).toMatchObject({ instanceEdge: true, seenGround: false });
+    });
+
+    it('holds for every shipped door and for no graveyard', () => {
+      for (const dungeon of DUNGEON_LIST) {
+        if (dungeon.overworldDoor === false) continue;
+        const { doorPos, leaveOffset = { x: 0, z: -4 } } = dungeon;
+        expect(Math.hypot(leaveOffset.x, leaveOffset.z), dungeon.id).toBeLessThan(
+          SEEN_GROUND_YD / 2,
+        );
+        for (const { graveyard } of ZONES) {
+          const yd = Math.hypot(graveyard.x - doorPos.x, graveyard.z - doorPos.z);
+          expect(yd, dungeon.id).toBeGreaterThan(SEEN_GROUND_YD);
+        }
+      }
     });
   });
 });
