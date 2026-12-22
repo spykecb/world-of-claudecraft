@@ -236,8 +236,10 @@ export const arrivalFlagsFrom = (a) => {
   }
   const look = a.lookAround ?? a['look-around'];
   const heading = a.walkHeading ?? a['walk-heading'];
+  // A bare flag parses as true and an empty one as '': Number() would read them as 1 and 0.
+  const blank = typeof heading === 'boolean' || (typeof heading === 'string' && !heading.trim());
   const walkHeading = heading === undefined || heading === null ? null : Number(heading);
-  if (walkHeading !== null && !Number.isFinite(walkHeading)) {
+  if (walkHeading !== null && (blank || !Number.isFinite(walkHeading))) {
     throw new Error(`arrival --walk-heading must be a number of radians, got ${heading}`);
   }
   return {

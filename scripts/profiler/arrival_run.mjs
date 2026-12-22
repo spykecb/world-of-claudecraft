@@ -129,8 +129,10 @@ export function arrivalMetadataExtras({ path, lookAround, plan, horizonMs, margi
           walkMaxMs: plan.walkMaxMs,
           segments:
             'orbit = [anchor, anchor + orbitMs] standing still, yaw 360 deg; walk = [orbit end, walk end] forward until walkYd or walkMaxMs; lookAround = both; the primary window stays (0, horizonMs] from the anchor and CONTAINS them',
-          walkHeading:
-            'away from the nearest door/exit entity within 40 yd, else the arrival facing; a walk that covers under 2 yd in 750 ms turns (+90, -90, 180 deg, at most 3 times); coveredYd is the path walked',
+          walkHeadingPinned: plan.walkHeading ?? null,
+          walkHeading: Number.isFinite(plan.walkHeading)
+            ? 'pinned at walkHeadingPinned radians (--walk-heading); a walk that covers under 2 yd in 750 ms still turns (+90, -90, 180 deg, at most 3 times); coveredYd is the path walked'
+            : 'away from the nearest door/exit entity within 40 yd, else the arrival facing; a walk that covers under 2 yd in 750 ms turns (+90, -90, 180 deg, at most 3 times); coveredYd is the path walked',
           horizonExtension:
             'the run lasts until the walk ended plus the settle quiet window, so every segment is covered even when it ends after the primary horizon',
         }

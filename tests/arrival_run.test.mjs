@@ -509,6 +509,18 @@ describe('arrival helpers', () => {
       playerLevel: null,
     });
     expect(extras.lookAroundPlan).toBeNull();
+    const planOf = (walkHeading) =>
+      arrivalMetadataExtras({
+        path: 'login',
+        lookAround: true,
+        plan: lookAroundPlan({ walkHeading }),
+        horizonMs: 10000,
+        marginMs: 3000,
+      }).lookAroundPlan;
+    expect(planOf(1.05)).toMatchObject({ walkHeadingPinned: 1.05 });
+    expect(planOf(1.05).walkHeading).toMatch(/^pinned/);
+    expect(planOf(null)).toMatchObject({ walkHeadingPinned: null });
+    expect(planOf(null).walkHeading).toMatch(/^away from the nearest door/);
     expect(
       arrivalMetadataExtras({
         path: 'teleport',
@@ -548,6 +560,18 @@ describe('profile.mjs arrival wiring', () => {
     });
     expect(arrivalFlagsFrom({ path: 'login', lookAround: 'true' }).lookAround).toBe(true);
     expect(arrivalFlagsFrom({ path: 'login' }).lookAround).toBe(false);
+  });
+
+  it('takes a walk heading as a number and refuses a bare or empty flag', () => {
+    const heading = (v) => arrivalFlagsFrom({ path: 'login', 'walk-heading': v }).walkHeading;
+    expect(heading(undefined)).toBeNull();
+    expect(heading('1.05')).toBe(1.05);
+    expect(heading('0')).toBe(0);
+    expect(heading(-2)).toBe(-2);
+    // parseArgs reads a flag with no value as true, and Number(true) is a plausible 1 rad.
+    for (const bad of [true, '', '  ', 'north']) {
+      expect(() => heading(bad), String(bad)).toThrow(/--walk-heading/);
+    }
   });
 
   it('scenarioArrival forwards the validated flags to the driver', async () => {
