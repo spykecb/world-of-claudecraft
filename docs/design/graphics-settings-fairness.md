@@ -768,7 +768,9 @@ that spot, and a constrained or tight-memory profile warms only the 160 yd arriv
 smaller ring by preset, never by measurement). Entity views are the actionable band, so their
 ring is the renderer's create range on every preset, never tier-scaled or memory-capped. The
 grass arm builds to the static base radius even where the governor has shrunk the live grass
-ring, so the governor never shrinks the warm set. After the screen lifts, every live rule is
+ring, so the governor never shrinks the warm set. The screen does not wait for all of it: zones
+past 80 yd keep building at the idle pace after it lifts, which affects terrain and scenery only
+(entity views never wait on a zone). After the screen lifts, every live rule is
 back unchanged except one cosmetic waiver: the horizon's overload shed is held off for
 `ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS` of frame time, which keeps more distant detail, never
 less, and hides nothing. Pinned by `tests/warm_radius_core.test.ts` (the radii per preset, the

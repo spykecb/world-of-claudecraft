@@ -715,7 +715,7 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   (`arrivalOutsidePending`: missing views plus demand asset loads, the renderer's
   `arrivalOutsideWorkOf` provider, which skips a view sitting out its retry
   cooldown), and a debt PROGRESS FLOOR admits one debt piece every covered frame
-  beside the arrival (`SETTLE_COVER_DEBT_FLOOR_FRAMES` is zero; still under the
+  beside the arrival (never a second; still under the
   ceiling, never by ageing; `settleFloorAdmits` in the budget snapshot), so an
   arrival that keeps refilling cannot hold the debt at zero until the cap. An over-ceiling unit runs only as the first of its frame: a
   unit's synchronous part is one root's compileAsync prologue and cannot be cut
@@ -727,7 +727,8 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   is the serial shape: one unit per idle slot, one piece at a time, the cap of 2,
   no share. The view-create budget drops its
   hitch rule under the same arm (`view_create_budget.ts` `covered`), lifts its count to
-  `VIEW_CREATE_BUDGET_COVERED` and bounds the covered frame by a build-time slice instead
+  `VIEW_CREATE_BUDGET_COVERED` (never on a constrained-memory device, whose entry is its memory
+  peak) and bounds the covered frame by a build-time slice instead
   (`viewCreateDeadlineMs`). THE STREAMING ARMS (Phase 5): under the same arm every streaming
   system builds toward the tier's warm set around the spawn. How
   far is `warm_radius_core.ts` (a pure function of the STATIC preset; its header says which
@@ -738,9 +739,11 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   view slice above, and the three covered slices SHARE half `SETTLE_COVER_FRAME_CEILING_MS` so
   the curtain keeps painting. The visible-zone lane queues the live request capped at the warm
   zone ring and, while the entry horizon is still opening, escalates every pending terrain
-  build (`zone_streaming.ts` `warmZoneRingYd`, `escalatesAllPendingZones`; escalation is
-  sticky, so a curtain with no horizon to open never escalates an outer zone); the
-  entry horizon walks its rings without the frame-headroom and shed rules
+  build (`zone_streaming.ts` `warmZoneRingYd`, `escalatesAllPendingZones`; that escalation
+  is scoped to the curtain, so a cap lift returns the build in flight to the idle pace); the
+  entry horizon waits on the VISIBLE scene's compile units only (`initial_frame_core.ts`
+  `visibleSceneLinkPending`: a staged catalog is hidden, so it never holds a ring) and walks its
+  rings without the frame-headroom and shed rules
   (`entry_detail_horizon_core.ts` `covered`, then a reveal grace that waives the shed for
   `ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS` of frame time). The verdict waits on zones
   inside the probe radius only, never on that lane's outer queue (it keeps building at the idle

@@ -25,8 +25,10 @@ Deliverables:
    the load queue (demand class, bounded), so the curtain is short. The interior
    `interiors.materials` boot entry no longer depends on the login position being inside.
 4. Static dungeon enter and leave use the same settle policy online, replacing the online 0.
-   Leaving any instance re-prepares the outdoor return point to the Phase 5 warm radius under
-   the curtain. Tests:
+   Leaving any instance re-prepares the outdoor return point under the curtain, waiting on the
+   zones inside 80 yd only (state.md decision 3, amended 2026-12-22; never the full warm
+   radius). The new curtain must hold the world draw and end its frame on
+   `takeCurtainPaintFrame()` (state.md "Known gotchas"). Tests:
    - delve readiness core;
    - the transition trigger on a `delveRun` change;
    - online ordering (the curtain waits for `delveRun`);
