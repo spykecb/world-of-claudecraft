@@ -28,6 +28,7 @@
 // directly.
 
 import { BUDDY_MOBS } from '../../sim/content/buddy_mobs';
+import { DELVE_MOBS } from '../../sim/content/delves/mobs';
 import { DROWNED_TEMPLE_MOBS } from '../../sim/content/drowned_temple';
 import { DUNGEON_MOBS } from '../../sim/content/dungeons';
 import { GRAVEWYRM_SANCTUM_MOBS } from '../../sim/content/gravewyrm_sanctum';
@@ -38,7 +39,7 @@ import { SUNKEN_BASTION_MOBS } from '../../sim/content/sunken_bastion';
 import { TEMPLE_DUNGEON_MOBS } from '../../sim/content/temple';
 import { HOARD_MIN_LEVEL } from '../../sim/content/treasure_maps';
 import { WILDHEART_MOBS } from '../../sim/content/wildheart';
-import { DUNGEON_LIST, isRiftPos, MOBS } from '../../sim/data';
+import { DELVE_MODULES, DELVES, DUNGEON_LIST, isRiftPos, MOBS } from '../../sim/data';
 import { RIFT_MIN_LEVEL } from '../../sim/rift/portals';
 import {
   HOARD_ENTRANCE_TEMPLATE_ID,
@@ -114,6 +115,21 @@ export function dungeonAndBuddyBodyUrls(): ReadonlySet<string> {
   return demandBodies;
 }
 
+/** Adds every template the records in `value` name as a mob or a summon. */
+function visitMobRefs(value: unknown, ids: Set<string>): void {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    if ((key === 'summon' || key === 'mobId') && typeof child === 'string' && MOBS[child])
+      ids.add(child);
+    else if (typeof child === 'object') visitMobRefs(child, ids);
+  }
+}
+
+function addSummons(ids: Set<string>): void {
+  // Set iteration visits newly discovered summons too, with no recursive mob cycles.
+  for (const id of ids) visitMobRefs(MOBS[id], ids);
+}
+
 /** The destination's static actors and encounter summons, loaded behind arrival cover. */
 const dungeonMobsByInterior = new Map<string, readonly string[]>();
 export function dungeonMobTemplateIds(interior: string): readonly string[] {
@@ -122,18 +138,40 @@ export function dungeonMobTemplateIds(interior: string): readonly string[] {
   const ids = new Set(Object.keys(INTERIOR_MOBS[interior] ?? {}));
   for (const dungeon of DUNGEON_LIST)
     if (dungeon.interior === interior) for (const spawn of dungeon.spawns) ids.add(spawn.mobId);
-  const visitSummons = (value: unknown): void => {
-    if (!value || typeof value !== 'object') return;
-    for (const [key, child] of Object.entries(value)) {
-      if ((key === 'summon' || key === 'mobId') && typeof child === 'string' && MOBS[child])
-        ids.add(child);
-      else if (typeof child === 'object') visitSummons(child);
-    }
-  };
-  // Set iteration visits newly discovered summons too, with no recursive mob cycles.
-  for (const id of ids) visitSummons(MOBS[id]);
+  addSummons(ids);
   const list = [...ids];
   dungeonMobsByInterior.set(interior, list);
+  return list;
+}
+
+/** The files the bodies of these templates build from. */
+export function mobBodyUrls(templateIds: readonly string[]): readonly string[] {
+  return [...new Set(templateIds.flatMap((id) => defUrls(VISUALS[mobVisualKeyFor(id)])))];
+}
+
+function delveRosterIds(delveId: string): Set<string> {
+  const delve = DELVES[delveId];
+  const ids = new Set<string>(delve?.bosses.filter((id) => MOBS[id]) ?? []);
+  for (const moduleId of new Set([...(delve?.modules ?? []), delve?.finaleModuleId ?? ''])) {
+    const module = DELVE_MODULES[moduleId];
+    visitMobRefs(module?.spawnSets, ids);
+    visitMobRefs(DELVE_MODULES[module?.sideRoom?.moduleId ?? '']?.spawnSets, ids);
+  }
+  addSummons(ids);
+  return ids;
+}
+
+const delveMobsById = new Map<string, readonly string[]>();
+/** Every template a delve can show: its rooms' rosters, bosses and summons, plus the delve
+ *  actors no roster names (companions, the egg sac, the tolling bell), which the delve code
+ *  spawns by hand. */
+export function delveMobTemplateIds(delveId: string): readonly string[] {
+  const cached = delveMobsById.get(delveId);
+  if (cached) return cached;
+  const named = new Set(Object.keys(DELVES).flatMap((id) => [...delveRosterIds(id)]));
+  const unnamed = Object.keys(DELVE_MOBS).filter((id) => !named.has(id));
+  const list = DELVES[delveId] ? [...new Set([...delveRosterIds(delveId), ...unnamed])] : [];
+  delveMobsById.set(delveId, list);
   return list;
 }
 
@@ -141,11 +179,7 @@ const dungeonUrlsByInterior = new Map<string, readonly string[]>();
 export function dungeonCharacterBodyUrls(interior: string): readonly string[] {
   const cached = dungeonUrlsByInterior.get(interior);
   if (cached) return cached;
-  const urls = [
-    ...new Set(
-      dungeonMobTemplateIds(interior).flatMap((id) => defUrls(VISUALS[mobVisualKeyFor(id)])),
-    ),
-  ];
+  const urls = mobBodyUrls(dungeonMobTemplateIds(interior));
   dungeonUrlsByInterior.set(interior, urls);
   return urls;
 }

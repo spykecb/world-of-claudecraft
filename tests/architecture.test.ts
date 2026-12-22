@@ -1210,6 +1210,8 @@ const RENDER_PURE_CORES = [
   'src/render/roof_darkness_core.ts',
   'src/render/varkhul_assembly_focus_core.ts',
   'src/render/delve_interior_cache_core.ts',
+  // which delve modules stand at a position (renderer build, arrival readiness)
+  'src/render/delve_stack_core.ts',
   'src/render/entity_gate_stand_in_core.ts',
   'src/render/entity_ground_sample_core.ts',
   'src/render/balgath_aura_core.ts',

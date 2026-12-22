@@ -62,8 +62,9 @@ export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
     /** Rings the horizon still has to open (weighs its blocker); absent reads 1. */
     remainingSteps?(): number;
   };
-  delveInteriors: { pendingCount(): number };
-  staticInteriors: { inFlightCount(): number };
+  /** Interior builds owed to a player at the origin, scheduled or not. */
+  delveInteriors: { owedAt(x: number, z: number): number };
+  staticInteriors: { owedAt(x: number, z: number): number };
   /** The last ranked missing-view list (at most a few frames stale; see view_candidate_scan_core). */
   viewCandidates(): ArrayLike<{ d2: number }>;
   /** Every live view; a view whose LIVE_VIEW compile gate is unresolved reads `compilePending`. */
@@ -248,8 +249,8 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     inputs.horizonRingsLeft = sources.horizon.remainingSteps?.() ?? 1;
     inputs.horizonHoldReason = sources.horizon.currentHoldReason();
     inputs.farVistaReady = sources.farVistaReady();
-    inputs.delveInteriorsPending = sources.delveInteriors.pendingCount();
-    inputs.staticInteriorsInFlight = sources.staticInteriors.inFlightCount();
+    inputs.delveInteriorsPending = sources.delveInteriors.owedAt(origin.x, origin.z);
+    inputs.staticInteriorsInFlight = sources.staticInteriors.owedAt(origin.x, origin.z);
     return judgeWorldSettle(inputs, into);
   };
   return {

@@ -1,4 +1,4 @@
-import { instanceOrigin, instanceSlotForZ } from '../sim/data';
+import { dungeonAt, instanceOrigin, instanceSlotForZ } from '../sim/data';
 import { BuildRetryGate } from './build_retry_gate';
 
 /** Own the asynchronous dungeon/arena build keys beside the renderer's cache. */
@@ -17,6 +17,14 @@ export class StaticInteriorTracker {
   /** Interior builds started and not yet settled (O(1)). */
   inFlightCount(): number {
     return this.inFlight.size;
+  }
+
+  /** Interior builds owed to a player at (x, z): the ones in flight, or the player's own
+   *  dungeon when nothing has scheduled it yet (it must not read as "no work"). */
+  owedAt(x: number, z: number): number {
+    const dungeon = dungeonAt(x);
+    const own = dungeon && !this.isDungeonSettled(dungeon, z) ? 1 : 0;
+    return Math.max(this.inFlight.size, own);
   }
 
   isDungeonSettled(dungeon: { id: string }, z: number): boolean {

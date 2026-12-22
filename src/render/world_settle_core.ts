@@ -63,9 +63,10 @@
 // world it has not looked at yet. A curtain polls from the second frame at the
 // new origin onward (src/game/load_settle_core.ts LOAD_SETTLE_FIRST_TRUSTED_POLL);
 // this core cannot see frames.
-// 'delve-interior' and 'static-interior' count builds already scheduled or in
-// flight; an interior whose builds have not been scheduled yet reads 0 (Phase 7
-// owns that readiness bit, with the instance arrival curtain).
+// 'delve-interior' and 'static-interior' count the builds in flight OR the ones the
+// player's own dungeon or delve still owes, whichever is larger, so an interior nothing
+// has scheduled yet never reads as "no work" (delve_arrival.ts and
+// static_interior_tracker.ts `owedAt`).
 //
 // STREAMING INPUTS (Phase 5). Behind the settle curtain every streaming system builds toward
 // the tier's warm ring (warm_radius_core.ts). The verdict waits for the zones inside the probe

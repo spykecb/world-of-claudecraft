@@ -10,9 +10,19 @@
 // without making correctness depend on snapshot timing.
 import { MAGE_PET_MOBS } from '../sim/content/mage_pets';
 import { WARLOCK_PET_MOBS } from '../sim/content/warlock_pets';
-import { ABILITIES, CAMPS, DUNGEON_X_THRESHOLD, MOBS, NPCS, QUESTS, zoneAt } from '../sim/data';
+import {
+  ABILITIES,
+  CAMPS,
+  DUNGEON_X_THRESHOLD,
+  delveAt,
+  dungeonAt,
+  MOBS,
+  NPCS,
+  QUESTS,
+  zoneAt,
+} from '../sim/data';
 import type { WorldContent } from '../sim/types';
-import { dungeonMobTemplateIds } from './characters/rift_body_stream_core';
+import { delveMobTemplateIds, dungeonMobTemplateIds } from './characters/rift_body_stream_core';
 
 export interface ZonePrewarmEntity {
   kind: string;
@@ -45,6 +55,14 @@ export function summonableTemplateIds(): string[] {
   return summonableIds;
 }
 
+/** The prewarm id of the instance at `x` (its mobs, not an overworld zone's), or null. */
+export function instancePrewarmId(x: number): string | null {
+  const dungeon = dungeonAt(x);
+  if (dungeon) return `dungeon:${dungeon.interior}`;
+  const delve = delveAt(x);
+  return delve ? `delve:${delve.id}` : null;
+}
+
 export function zonePrewarmTemplateIds(
   zoneId: string,
   kind: 'mob' | 'npc',
@@ -61,6 +79,11 @@ export function zonePrewarmTemplateIds(
     if (kind === 'npc') return [];
     const interior = zoneId.slice('dungeon:'.length);
     return [...new Set([...dungeonMobTemplateIds(interior), ...summonableTemplateIds()])].sort();
+  }
+  if (zoneId.startsWith('delve:')) {
+    if (kind === 'npc') return [];
+    const delveId = zoneId.slice('delve:'.length);
+    return [...new Set([...delveMobTemplateIds(delveId), ...summonableTemplateIds()])].sort();
   }
   const ids = new Set<string>();
   const camps = world?.camps ?? CAMPS;

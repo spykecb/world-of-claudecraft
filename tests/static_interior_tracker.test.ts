@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { StaticInteriorTracker } from '../src/render/static_interior_tracker';
+import { DUNGEON_LIST, instanceOrigin } from '../src/sim/data';
 
 describe('static interior loading', () => {
   it('retries a failed dungeon load after cooldown without duplicating pending or built rooms', async () => {
@@ -90,5 +91,21 @@ describe('static interior loading', () => {
       [0, 1],
       [1, 1],
     ]);
+  });
+
+  it("owes the player's own dungeon before anything schedules it, and nothing once it stands", async () => {
+    const tracker = new StaticInteriorTracker(
+      new Set(),
+      async () => ({}),
+      () => 0,
+      vi.fn(),
+    );
+    const dungeon = DUNGEON_LIST[0];
+    const at = instanceOrigin(dungeon.index, 0);
+    expect(tracker.inFlightCount()).toBe(0);
+    expect(tracker.owedAt(at.x, at.z)).toBe(1);
+    expect(tracker.owedAt(0, 0)).toBe(0);
+    await tracker.prepareDungeon(dungeon, at.z);
+    expect(tracker.owedAt(at.x, at.z)).toBe(0);
   });
 });

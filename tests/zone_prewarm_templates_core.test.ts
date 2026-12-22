@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { mobBodyUrls } from '../src/render/characters/rift_body_stream_core';
 import {
+  instancePrewarmId,
   summonableTemplateIds,
   zonePrewarmTemplateIds,
 } from '../src/render/zone_prewarm_templates_core';
 import { MAGE_PET_MOBS } from '../src/sim/content/mage_pets';
 import { WARLOCK_PET_MOBS } from '../src/sim/content/warlock_pets';
-import { ABILITIES, CAMPS, DUNGEON_X_THRESHOLD, MOBS, NPCS, zoneAt } from '../src/sim/data';
+import {
+  ABILITIES,
+  CAMPS,
+  DELVES,
+  DUNGEON_LIST,
+  DUNGEON_X_THRESHOLD,
+  delveOrigin,
+  instanceOrigin,
+  MOBS,
+  NPCS,
+  zoneAt,
+} from '../src/sim/data';
 
 const EASTBROOK = 'eastbrook_vale';
 
@@ -126,5 +139,50 @@ describe('summon-only quest mobs', () => {
     expect(ids).toContain('mister_crabs');
     // ... and only in the zone whose NPC gives that quest.
     expect(zonePrewarmTemplateIds(EASTBROOK, 'mob', [])).not.toContain('mister_crabs');
+  });
+});
+
+describe('instance prewarm ids', () => {
+  it('names the dungeon or delve at a position, and nothing outdoors', () => {
+    const dungeon = DUNGEON_LIST[0];
+    expect(instancePrewarmId(instanceOrigin(dungeon.index, 0).x)).toBe(
+      `dungeon:${dungeon.interior}`,
+    );
+    expect(instancePrewarmId(delveOrigin(DELVES.drowned_litany.index, 0).x)).toBe(
+      'delve:drowned_litany',
+    );
+    expect(instancePrewarmId(0)).toBeNull();
+  });
+
+  it('covers every mob the Litany can show, hand-spawned actors and pets included', () => {
+    const ids = zonePrewarmTemplateIds('delve:drowned_litany', 'mob', []);
+    for (const id of [
+      'deepfen_spearjaw',
+      'mirefen_widowling',
+      'drowned_cantor',
+      'grave_silt_bulwark',
+      'reedbound_acolyte',
+      'sump_troll_devourer',
+      'choir_thrall',
+      'sister_nhalia_drowned_canticle',
+      'spider_egg_sac',
+      'tolling_bell',
+      'edda_reedhand',
+      ...summonableTemplateIds(),
+    ]) {
+      expect(ids, id).toContain(id);
+    }
+    expect(ids).not.toContain('deacon_varric');
+    expect(ids).not.toContain('forest_wolf');
+    expect(zonePrewarmTemplateIds('delve:drowned_litany', 'npc', [])).toEqual([]);
+    expect(mobBodyUrls(['deepfen_spearjaw']).length).toBeGreaterThan(0);
+  });
+
+  it('gives every delve its own bosses and an unknown delve only the pets', () => {
+    for (const delve of Object.values(DELVES)) {
+      const ids = zonePrewarmTemplateIds(`delve:${delve.id}`, 'mob', []);
+      for (const boss of delve.bosses) expect(ids).toContain(boss);
+    }
+    expect(zonePrewarmTemplateIds('delve:nope', 'mob', [])).toEqual(summonableTemplateIds());
   });
 });

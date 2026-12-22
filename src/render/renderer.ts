@@ -13,14 +13,8 @@ import {
   ABILITIES,
   ARENA_SLOT_COUNT,
   arenaOrigin,
-  DELVE_MODULE_Z_START,
   DUNGEON_LIST,
   DUNGEON_X_THRESHOLD,
-  defaultDelveModules,
-  delveAt,
-  delveModuleStackEndRelZ,
-  delveOrigin,
-  delveSlotAt,
   dungeonAt,
   getActiveWorldContent,
   INSTANCE_SLOT_COUNT,
@@ -37,7 +31,6 @@ import {
   ZONES,
   zoneAt,
 } from '../sim/data';
-import type { DelveModuleId } from '../sim/delve_layout';
 import { interiorPresentationMode, isAuthoredMapPresentation } from '../sim/map_presentation';
 import { generateRiftFloor } from '../sim/rift/rift_gen';
 import type { BiomeId, ZoneDef } from '../sim/types';
@@ -224,6 +217,7 @@ import {
   onCharacterAssetReady,
   preloadMechAssets,
   preloadTrainingDummyAssets,
+  prepareDelveCharacterBodies,
   prepareDungeonCharacterBodies,
   trainingDummyAssetsReady,
 } from './characters/assets';
@@ -333,7 +327,9 @@ import {
 import { deckCameraTurn, entityRenderPose, updateSelfRenderOnDeck } from './deck_frame';
 import { buildDecorTorchFx, type DecorTorchFxView } from './decor_torch_fx';
 import { shouldPlayDeedFirework } from './deed_fx_gate';
+import { DelveArrival } from './delve_arrival';
 import { DelveInteriorTracker } from './delve_interior_tracker';
+import { ensureDelveAssets } from './delve_interiors';
 import { buildDelveInteractable, syncDelveInteractableVisibility } from './delve_props';
 import { detailHorizonStarved } from './detail_horizon_core';
 import {
@@ -1000,7 +996,7 @@ import {
   prewarmPlayerSkinVariantCount,
   type ZonePrewarmGroupHost,
 } from './zone_prewarm_groups';
-import { zonePrewarmTemplateIds } from './zone_prewarm_templates_core';
+import { instancePrewarmId, zonePrewarmTemplateIds } from './zone_prewarm_templates_core';
 import {
   claimZoneStreamRecheck,
   createZoneStreamRecheck,
@@ -3635,6 +3631,7 @@ export class Renderer {
   }
 
   isZonePreparedAt(x: number, z: number): boolean {
+    if (isDelvePos(x)) return this.delveArrival?.isReadyAt(x, z) ?? true;
     const dungeon = dungeonAt(x);
     if (dungeon)
       return (
@@ -3646,7 +3643,7 @@ export class Renderer {
   }
 
   isZoneReadyAt(x: number, z: number): boolean {
-    if (dungeonAt(x)) return Renderer.prototype.isZonePreparedAt.call(this, x, z);
+    if (dungeonAt(x) || isDelvePos(x)) return Renderer.prototype.isZonePreparedAt.call(this, x, z);
     const id = this.zoneIdAt(x, z);
     if (id === null) return true;
     // Sky residency is part of arrival readiness: a false routes the arrival
@@ -3681,7 +3678,7 @@ export class Renderer {
       gpuQueue: this.backgroundGpuWork,
       farBakeLane: this.farBakeLane,
       horizon: this.entryDetailHorizon,
-      delveInteriors: this.delveInteriors,
+      delveInteriors: this.delveArrival,
       staticInteriors: this.staticInteriors,
       viewCandidates: () => this.viewCandidates,
       views: () => this.views,
@@ -3796,6 +3793,7 @@ export class Renderer {
         prepareDungeonCharacterBodies(dungeon.interior).then(() => onProgress?.(1, 1))
       );
     }
+    if (isDelvePos(x)) return this.delveArrival.prepare(x, z, onProgress);
     const zoneId = this.zoneIdAt(x, z);
     if (zoneId === null || this.preparedZones.has(zoneId)) {
       // The zone build stays skipped, but its SKY may have been released while
@@ -3960,15 +3958,15 @@ export class Renderer {
 
   async prewarmZoneAt(x: number, z: number, opts?: { background?: boolean }): Promise<void> {
     if (this.shutdownStarted) return;
-    const dungeon = dungeonAt(x);
-    const zoneId = dungeon ? `dungeon:${dungeon.interior}` : this.zoneIdAt(x, z);
+    const instanceId = instancePrewarmId(x);
+    const zoneId = instanceId ?? this.zoneIdAt(x, z);
     if (zoneId === null || this.prewarmedZonePrograms.has(zoneId)) return;
     return runZonePrewarmTask(
       this.pendingZonePrewarms,
       zoneId,
       opts?.background === true,
       async (pacing) => {
-        const zone = dungeon ? ({ ...zoneAt(x, z), id: zoneId } as ZoneDef) : zoneAt(x, z);
+        const zone = instanceId ? ({ ...zoneAt(x, z), id: zoneId } as ZoneDef) : zoneAt(x, z);
         const t0 = performance.now();
         const [mobs, npcs] = await buildZonePrewarmGroups(this.zonePrewarmHost(), zone, opts);
         const mobGroup = mobs.group;
@@ -7644,7 +7642,7 @@ export class Renderer {
         break;
       }
       case 'delveEntered':
-        this.prebuildDelveInteriors(ev.delveId);
+        this.delveArrival.prebuild(ev.delveId);
         break;
       case 'fishingBite': {
         // Personal bite signal (Professions 2.0): only the angler's
@@ -8670,12 +8668,17 @@ export class Renderer {
   );
   // Delve module interiors build asynchronously; the tracker also retires a
   // position's stale geometry when a new run puts a different module there
-  // (see delve_interior_tracker.ts).
-  private delveInteriors = new DelveInteriorTracker(
-    () => this.ensureDungeons(),
-    (group) => this.retireInteriorGroup(group),
-    this.builtInteriors,
-  );
+  // (see delve_interior_tracker.ts); delve_arrival.ts owns which stack and when it is ready.
+  readonly delveArrival = new DelveArrival({
+    tracker: new DelveInteriorTracker(
+      () => this.ensureDungeons(),
+      (group) => this.retireInteriorGroup(group),
+      this.builtInteriors,
+    ),
+    run: () => this.sim.delveRun,
+    loadAssets: ensureDelveAssets,
+    loadBodies: prepareDelveCharacterBodies,
+  });
   // Re-applied rift fog is keyed by the floor descriptor (seed:floorIndex) so a
   // descent (same 'rift' fogState, different palette) still refreshes the fog.
   private riftFogKey: string | null = null;
@@ -8828,40 +8831,6 @@ export class Renderer {
       : (this.scene.fog as THREE.Fog).far;
   }
 
-  /** Build every module in a delve run at its stacked z offset (parallel async). */
-  private buildAllDelveModules(
-    delveId: string,
-    slot: number,
-    origin: { x: number; z: number },
-    modules: readonly DelveModuleId[],
-  ): void {
-    this.delveInteriors.buildAll(delveId, slot, origin, modules);
-  }
-
-  /** Prebuild the full module stack when a delve run starts (offline + online). */
-  private prebuildDelveInteriors(delveId: string): void {
-    const run = this.sim.delveRun;
-    if (!run || run.delveId !== delveId || !run.modules.length) return;
-    this.buildAllDelveModules(delveId, run.slot, run.origin, run.modules as DelveModuleId[]);
-  }
-
-  private ensureDelveInteriorsNear(px: number, pz: number): void {
-    const delve = delveAt(px);
-    if (!delve) return;
-    const run = this.sim.delveRun;
-    const modules = (
-      run?.delveId === delve.id && run.modules.length ? run.modules : defaultDelveModules(delve.id)
-    ) as DelveModuleId[];
-    const slot = run?.delveId === delve.id ? run.slot : delveSlotAt(delve.index, pz, modules);
-    const origin = run?.delveId === delve.id ? run.origin : delveOrigin(delve.index, slot);
-    // Slot origins are 500u apart on z; nearest-slot heuristics mis-pick slot 1+
-    // once the player advances past module 1 (interiors build at the wrong oz).
-    if (Math.abs(px - origin.x) >= 120) return;
-    const stackEndZ = origin.z + delveModuleStackEndRelZ(modules);
-    if (pz < origin.z + DELVE_MODULE_Z_START - 30 || pz > stackEndZ) return;
-    this.buildAllDelveModules(delve.id, slot, origin, modules);
-  }
-
   private updateAmbience(px: number, camY: number, dt: number): void {
     const inside = px > DUNGEON_X_THRESHOLD;
     const pz = this.sim.player.pos.z;
@@ -8949,7 +8918,7 @@ export class Renderer {
     setBiomeHazeGrade(this.dnGrade.fog);
     setBiomeHazeCamera(this.camera.position.x, this.camera.position.z);
     if (isDelvePos(px)) {
-      this.ensureDelveInteriorsNear(px, pz);
+      this.delveArrival.ensureNear(px, pz);
     } else if (inside && isYumiMazePos(px)) {
       // build the Protect Yumi maze copy the player was matched into; the
       // update() call each frame lives in sync() (beacon anchors)

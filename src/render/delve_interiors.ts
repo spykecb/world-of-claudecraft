@@ -1,8 +1,11 @@
 // Delve module interior placement: reuses the crypt KayKit kit but builds each
 // module's OWN delve layout and a per-module ember-themed dressing variant.
-import { DELVE_MODULES } from '../sim/data';
+import { DELVE_MODULES, DELVES } from '../sim/data';
 import { DELVE_MODULE_LAYOUTS, type DelveModuleId } from '../sim/delve_layout';
+import { ensureDelveMarshDressingAssets } from './delve_marsh_dressing';
+import { ensureDelvePropAssets } from './delve_props';
 import type { DungeonInteriors, DungeonInteriorVariant } from './dungeon';
+import { ensureDelveInteriorKit } from './interior_kit';
 
 // Each reliquary module dresses the shared crypt kit differently (ossuary
 // shelves, handbell alcoves, defaced saint colonnade, the boss bell-chamber).
@@ -22,6 +25,21 @@ const DELVE_MODULE_VARIANT: Record<DelveModuleId, DungeonInteriorVariant> = {
   litany_causeway: 'delve_marsh',
   litany_apse: 'delve_marsh_apse',
 };
+
+/** Load every file this delve's modules build from (what buildInterior awaits per module),
+ *  so an arrival or its open board can start them together. */
+export async function ensureDelveAssets(delveId: string): Promise<void> {
+  const delve = DELVES[delveId];
+  if (!delve) return;
+  const marsh = [...delve.modules, delve.finaleModuleId].some((id) =>
+    DELVE_MODULE_VARIANT[id as DelveModuleId]?.startsWith('delve_marsh'),
+  );
+  await Promise.all([
+    ensureDelveInteriorKit(),
+    ensureDelvePropAssets(),
+    marsh ? ensureDelveMarshDressingAssets() : undefined,
+  ]);
+}
 
 /** One shared render spec for the live renderer and editor importer. */
 export function delveModuleRenderSpec(moduleId: DelveModuleId): {

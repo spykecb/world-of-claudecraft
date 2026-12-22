@@ -104,7 +104,9 @@ import {
 } from './paladin_templars_verdict_clip';
 import {
   characterStreamPlan,
+  delveMobTemplateIds,
   dungeonCharacterBodyUrls,
+  mobBodyUrls,
   RiftBodyLanes,
   RiftBodyStreamTrigger,
   type RiftBodyStreamWorld,
@@ -897,9 +899,16 @@ export function dungeonCharacterBodiesResident(interior: string): boolean {
 }
 
 export async function prepareDungeonCharacterBodies(interior: string): Promise<void> {
-  await Promise.all(
-    dungeonCharacterBodyUrls(interior).map((url) => prepareCharacterUrl(assetUrl(url))),
-  );
+  await prepareCharacterBodies(dungeonCharacterBodyUrls(interior));
+}
+
+/** Load every mob body a delve can show, for an arrival or its open board. */
+export async function prepareDelveCharacterBodies(delveId: string): Promise<void> {
+  await prepareCharacterBodies(mobBodyUrls(delveMobTemplateIds(delveId)));
+}
+
+async function prepareCharacterBodies(urls: readonly string[]): Promise<void> {
+  await Promise.all(urls.map((url) => prepareCharacterUrl(assetUrl(url))));
 }
 
 /** Whether every file a visual key builds from (its body GLB and animation
