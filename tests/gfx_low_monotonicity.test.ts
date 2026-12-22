@@ -15,8 +15,9 @@ function capsFor(tier: 'low' | 'medium'): RenderBudgetCaps {
   }).state().caps;
 }
 
-// Mirrors foliage.ts activeRadius: Math.round(baseRadius * Math.max(minRadiusScale,
-// quality) * 10) / 10, where minRadiusScale is lush ? 0.58 : 0.48.
+// Mirrors the LIVE arm of foliage.ts activeRadius: Math.round(baseRadius *
+// Math.max(minScale, quality) * 10) / 10, where minScale is lush ? 0.58 : 0.48. Behind a
+// settle curtain the scale is 1 on every tier (streaming_cover_core.ts grassRadiusScale).
 const LEAN_MIN_RADIUS_SCALE = 0.48;
 const LUSH_MIN_RADIUS_SCALE = 0.58;
 
@@ -109,7 +110,7 @@ describe('low tier stays monotonically lighter than medium', () => {
       new URL('../src/render/foliage.ts', import.meta.url),
       'utf8',
     );
-    const declaration = /const minRadiusScale = lush \? ([0-9.]+) : ([0-9.]+);/g;
+    const declaration = /const minScale = lush \? ([0-9.]+) : ([0-9.]+);/g;
     const matches = [...foliageSource.matchAll(declaration)];
     expect(matches).toHaveLength(1);
     expect(Number(matches[0][1])).toBe(LUSH_MIN_RADIUS_SCALE);

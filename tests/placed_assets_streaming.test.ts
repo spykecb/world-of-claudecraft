@@ -2,7 +2,7 @@
 // a big authored map materializes only the placements around the player and
 // reconciles as they travel, the editor's zone-stream discipline. Editor
 // hosts (rebuildAll) never stream.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   resetArrivalCoverForTest,
   setArrivalCover,
@@ -77,7 +77,7 @@ describe('placed-asset residency streaming', () => {
         view.streamResidency(10_000, 0);
         coverFrames++;
       }
-      // one pass examines every slot; the 8 ms ceiling may split it once
+      // one pass examines every slot; the time ceiling may split it once
       expect(coverFrames).toBeLessThanOrEqual(3);
       expect(view.streamSettlePending()).toBe(0);
       const entries = (view as unknown as { entries: Map<number, unknown> }).entries;
@@ -93,6 +93,25 @@ describe('placed-asset residency streaming', () => {
     // An editor host owes nothing.
     view.rebuildAll([]);
     expect(view.streamSettlePending()).toBe(0);
+  });
+
+  it('stops a covered pass at its time ceiling and owes the rest', () => {
+    const view = new PlacedAssetsView(linePlacements(), 1, { streamAround: { x: 0, z: 0 } });
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => ++clock / 10);
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    try {
+      view.streamResidency(10_000, 0);
+      // Far past the live cap of 24 ops, far short of the whole pass.
+      const owed = view.streamSettlePending();
+      expect(owed).toBeGreaterThan(0);
+      expect(clock).toBeGreaterThan(24);
+      expect(clock).toBeLessThan(80);
+    } finally {
+      now.mockRestore();
+      resetArrivalCoverForTest();
+    }
   });
 
   it('never streams on an editor host (rebuildAll owns residency)', () => {

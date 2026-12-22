@@ -131,6 +131,11 @@ describe('presentationGate', () => {
     input.holdWorldDraw(true);
     input.holdWorldDraw(false);
     expect(input.takeCurtainPaintFrame()).toBe(false);
+    // A second hold before the first frame ran keeps the frame owed.
+    input.holdWorldDraw(true);
+    input.holdWorldDraw(true);
+    expect(input.takeCurtainPaintFrame()).toBe(true);
+    input.holdWorldDraw(false);
     // A context restore raises no curtain.
     restoreHeld = true;
     expect(input.takeCurtainPaintFrame()).toBe(false);

@@ -120,7 +120,7 @@ describe('grass ring cover arm', () => {
     const coverFrames = framesUntilSettled(coverRing);
     expect(liveFrames).toBeLessThan(FRAME_CAP);
     expect(coverFrames).toBeGreaterThan(0);
-    // 2.2 ms vs 16 ms slices on a 1 ms-per-reading clock
+    // 2.2 ms vs 10 ms slices on a 1 ms-per-reading clock
     expect(coverFrames * 3).toBeLessThan(liveFrames);
   });
 

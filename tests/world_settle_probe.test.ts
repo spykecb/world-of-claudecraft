@@ -552,6 +552,9 @@ describe('world settle probe: the warm-radius streaming inputs (Phase 5)', () =>
     // The far zone is what the visible-zone lane is still building: it streams on after the
     // reveal, so it must not hold the curtain.
     expect(probe.snapshot(80).settled).toBe(true);
+    // The same just past the radius: 100 yd out is already a farther zone.
+    f.zones = [NEAR_ZONE, { id: 'far', zMin: 100, zMax: 200, xMin: -100, xMax: 100 }];
+    expect(probe.snapshot(80).settled).toBe(true);
     f.settledZones.delete('near');
     expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
   });

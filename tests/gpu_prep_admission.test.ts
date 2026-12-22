@@ -2,7 +2,7 @@
 // (src/render/gpu_prep_admission.ts). Its whole job is translation, so these
 // cases pin the translation: label to cost KIND, priority to admission CLASS,
 // and a spend that both learns the piece's cost and charges the frame.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   registerRevealGateForArrival,
   resetArrivalCoverForTest,
@@ -31,6 +31,13 @@ import {
   resetLinkPacingForTests,
   setLinkPacingEnabled,
 } from '../src/render/link_frame_ledger';
+
+// The loader's counters are the outside-work reading's other half; Node has no loads of its own.
+const loads = { demandWaiting: 0, demandActive: 0, backgroundWaiting: 0, backgroundActive: 0 };
+vi.mock('../src/render/assets/loader', () => ({
+  createAssetLoadCounts: () => ({ ...loads }),
+  assetLoadCounts: (out: typeof loads) => Object.assign(out, loads),
+}));
 
 afterEach(() => {
   resetArrivalCoverForTest();
@@ -402,7 +409,7 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
     const admission = createGpuPrepAdmission(budget);
     settleUp();
     // The progress floor lets ONE debt piece through every covered frame
-    // (SETTLE_COVER_DEBT_FLOOR_FRAMES = 0); the drain rule decides the rest.
+    // (the progress floor); the drain rule decides the rest.
     const spendFloor = () => expect(admission.admit(debt)).toBe(true);
     for (const lane of ['actionableView', 'liveView', 'visiblePrewarm', 'tailPiece'] as const) {
       budget.noteFrame(16);
@@ -568,12 +575,20 @@ describe('createGpuPrepAdmission under a SETTLE curtain', () => {
   });
 
   it('reads the outside work as missing views plus demand asset loads', () => {
-    // Node has no loads in flight, so the reading is the candidate list.
     let candidates: { id: number }[] = [{ id: 1 }, { id: 2 }];
     const outside = arrivalOutsideWorkOf(() => candidates);
     expect(outside()).toBe(2);
     candidates = [];
     expect(outside()).toBe(0);
+    // Demand loads belong to the arrival, waiting or in flight; background ones never do.
+    Object.assign(loads, { demandWaiting: 2, demandActive: 1, backgroundActive: 9 });
+    try {
+      expect(outside()).toBe(3);
+      candidates = [{ id: 1 }];
+      expect(outside()).toBe(4);
+    } finally {
+      Object.assign(loads, { demandWaiting: 0, demandActive: 0, backgroundActive: 0 });
+    }
   });
 
   it('a view sitting out its retry cooldown never holds the drain open', () => {

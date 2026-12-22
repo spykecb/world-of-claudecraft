@@ -71,10 +71,11 @@ describe('blade grass dense submission', () => {
     expect(steadyReturn).toBeGreaterThan(0);
     for (const transitionWork of [
       // a block jump of a whole grid or more (a teleport) refills at a quarter
-      // pool per frame instead of PLACE_BUDGET (28539d3de5c); both arms run
-      // only past the steady-state return
+      // pool per frame instead of PLACE_BUDGET (28539d3de5c), and so does a
+      // settle curtain (streaming_cover_core.ts); every arm runs only past the
+      // steady-state return
       'fastRefill = true;',
-      'const budget = fastRefill ? Math.max(PLACE_BUDGET, Math.ceil(POOL / 4)) : PLACE_BUDGET;',
+      'const budget = bladePlaceBudget(arrivalSettleActive(), fastRefill, PLACE_BUDGET, POOL);',
       'scanTargetBlock(baseI, baseJ, budget)',
       // the banded ranges and the per-sector counts and bounds live in
       // blade_grass_sector_pool.ts; the update only drives it
@@ -83,5 +84,17 @@ describe('blade grass dense submission', () => {
     ]) {
       expect(updateSource.indexOf(transitionWork)).toBeGreaterThan(steadyReturn);
     }
+  });
+
+  it('hands the settle curtain to the meadow band refill too', () => {
+    const band = readFileSync(
+      new URL('../src/render/blade_grass_band.ts', import.meta.url),
+      'utf8',
+    );
+    expect(band).toContain('const covered = arrivalSettleActive();');
+    expect(band).toContain(
+      'const budget = bladePlaceBudget(covered, fastRefill, MEADOW_BAND_PLACE_BUDGET, POOL);',
+    );
+    expect(band).toContain('pending = scanTargetBlock(baseI, baseJ, budget);');
   });
 });
