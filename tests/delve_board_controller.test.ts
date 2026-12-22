@@ -53,7 +53,7 @@ function makeHarness(validNpc = true) {
   const openFocusTrap = vi.fn(() => trap);
   const closeOtherWindows = vi.fn();
   const hideTooltip = vi.fn();
-  const preloadInterior = vi.fn();
+  const preloadDelve = vi.fn();
   const confirmations: {
     title: string;
     body: string;
@@ -76,7 +76,7 @@ function makeHarness(validNpc = true) {
     itemIcon: () => '<span class="item-icon"></span>',
     itemTooltip: () => '',
     delveName: () => 'The Test Reliquary',
-    preloadInterior,
+    preloadDelve,
     confirmDialog,
   });
   return {
@@ -87,7 +87,7 @@ function makeHarness(validNpc = true) {
     companionUpgrade,
     delveBuyShopItem,
     delveShopOffers,
-    preloadInterior,
+    preloadDelve,
     confirmDialog,
     confirmations,
     focusFirst,
@@ -111,6 +111,7 @@ describe('DelveBoardController', () => {
     expect(test.controller.isOpen).toBe(false);
     expect(test.panel.style.display).toBe('none');
     expect(test.openFocusTrap).not.toHaveBeenCalled();
+    expect(test.preloadDelve).not.toHaveBeenCalled();
   });
 
   it('opens one focused board lifetime and renders authoritative requirements', () => {
@@ -124,6 +125,7 @@ describe('DelveBoardController', () => {
     expect(test.panel.innerHTML).toContain('The Test Reliquary');
     expect(test.closeOtherWindows).toHaveBeenCalledWith('#delve-board');
     expect(test.openFocusTrap).toHaveBeenCalledTimes(1);
+    expect(test.preloadDelve).toHaveBeenCalledWith('collapsed_reliquary');
     expect(test.focusFirst).toHaveBeenCalledWith('.delve-enter-btn');
   });
 
@@ -159,7 +161,7 @@ describe('DelveBoardController', () => {
     expect(test.panel.querySelector('[data-companion-upgrade]')).toBeNull();
   });
 
-  it('sends the selected heroic tier through IWorld and preloads the same interior event', () => {
+  it('sends the selected heroic tier through IWorld', () => {
     const test = makeHarness();
     test.controller.open(7);
 
@@ -167,11 +169,6 @@ describe('DelveBoardController', () => {
     test.panel.querySelector<HTMLButtonElement>('[data-delve-enter]')?.click();
 
     expect(test.enterDelve).toHaveBeenCalledWith('collapsed_reliquary', 'heroic');
-    expect(test.preloadInterior).toHaveBeenCalledWith({
-      type: 'delveEntered',
-      delveId: 'collapsed_reliquary',
-      tierId: 'heroic',
-    });
     expect(test.controller.isOpen).toBe(false);
     expect(test.release).toHaveBeenCalledWith(true);
   });

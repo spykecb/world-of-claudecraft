@@ -2382,7 +2382,7 @@ export class Hud {
       itemIcon: (item, quality) => this.itemIcon(item, quality),
       itemTooltip: (item, instance?: ItemInstancePayload) => this.itemTooltip(item, true, instance),
       delveName: delveDisplayName,
-      preloadInterior: (event) => this.renderer.handleEvent(event),
+      preloadDelve: (delveId) => this.renderer.delveArrival.preload(delveId),
       confirmDialog: (title, body, okText, cancelText, onOk) =>
         this.confirmDialog(title, body, okText, cancelText, onOk),
     });

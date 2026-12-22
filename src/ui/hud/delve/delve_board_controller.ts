@@ -1,5 +1,5 @@
 import { COMPANION_UPGRADE_COSTS, DELVES, ITEMS } from '../../../sim/data';
-import type { ItemDef, SimEvent } from '../../../sim/types';
+import type { ItemDef } from '../../../sim/types';
 import type { IWorld } from '../../../world_api';
 import { currencyIconHtml } from '../../currency_art';
 import { markDialogRoot } from '../../dialog_root';
@@ -27,7 +27,8 @@ export interface DelveBoardControllerDeps {
   itemIcon: PainterHostPresentation['itemIcon'];
   itemTooltip(item: ItemDef): string;
   delveName(delveId: string): string;
-  preloadInterior(event: Extract<SimEvent, { type: 'delveEntered' }>): void;
+  /** Start loading the delve's files: the player is about to choose to enter. */
+  preloadDelve(delveId: string): void;
   confirmDialog(
     title: string,
     body: string,
@@ -59,6 +60,7 @@ export class DelveBoardController {
     );
     if (!delve) return;
     if (this.deps.element.style.display !== 'block') this.trap = this.deps.openFocusTrap();
+    this.deps.preloadDelve(delve.id);
     this.openNpcId = npcId;
     this.selectedTier = 'normal';
     this.tab = 'delve';
@@ -282,7 +284,6 @@ export class DelveBoardController {
     this.deps.element.querySelector('[data-delve-enter]')?.addEventListener('click', () => {
       const tierId = this.selectedTier;
       this.deps.world().enterDelve(delveId, tierId);
-      this.deps.preloadInterior({ type: 'delveEntered', delveId, tierId });
       this.close();
     });
   }
