@@ -629,6 +629,40 @@ describe('progressive terrain build', () => {
     });
   }
 
+  it('an escalation scoped to the curtain falls back to idle pacing when the curtain lifts', async () => {
+    vi.resetModules();
+    mockEmptyAssetLoads();
+    const { buildTerrain } = await import('../src/render/terrain');
+    const cover = await import('../src/render/arrival_cover');
+    const { zoneAt } = await import('../src/sim/data');
+    const zone = zoneAt(0, 0);
+    const terrain = buildTerrain(20061);
+    try {
+      cover.setArrivalCover(true);
+      cover.setArrivalSettle(true);
+      const task = terrain.ensureZone(zone, undefined, { pace: 'idle' });
+      terrain.escalateZone(zone.id, true);
+      // A cap lift lands mid-build: the rest must build at the live idle pace.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(terrain.isZoneLoaded(zone.id)).toBe(false);
+      cover.setArrivalSettle(false);
+      cover.setArrivalCover(false);
+      for (let i = 0; i < 40; i++) await vi.advanceTimersByTimeAsync(250);
+      expect(terrain.isZoneLoaded(zone.id)).toBe(false);
+      // The next curtain picks the same scoped escalation up again.
+      cover.setArrivalCover(true);
+      cover.setArrivalSettle(true);
+      for (let i = 0; i < 40 && !terrain.isZoneLoaded(zone.id); i++) {
+        await vi.advanceTimersByTimeAsync(250);
+      }
+      expect(terrain.isZoneLoaded(zone.id)).toBe(true);
+      await task;
+    } finally {
+      cover.resetArrivalCoverForTest();
+      terrain.cancelStreaming();
+    }
+  });
+
   it('builds the chunks nearest a per-call priority point before farther ones', async () => {
     vi.resetModules();
     mockEmptyAssetLoads();

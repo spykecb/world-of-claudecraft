@@ -11402,6 +11402,7 @@ export class Renderer {
         detailHorizonStarved(fogFar, this.entryDetailHorizon.demandFar()),
       ),
       this.terrainView,
+      settleCovered,
     );
     this.terrainView.update(this.camera.position.x, this.camera.position.z, fogFar, focusX, focusZ);
     this.authoredLayers?.updateDecals(this.camera.position.x, this.camera.position.z, fogFar);

@@ -16,6 +16,7 @@ import { effectiveTerrainCuts } from '../sim/ground_sheets';
 import { noiseStampSpacingIn } from '../sim/terrain_noise_brush';
 import type { ZoneDef } from '../sim/types';
 import { WATER_LEVEL } from '../sim/world';
+import { arrivalSettleActive } from './arrival_cover';
 import { ktx2SiblingUrl } from './assets/ktx2_sibling';
 import { loadKtx2Texture, loadTexture } from './assets/loader';
 import { registerDeferredPreload } from './assets/preload';
@@ -2655,9 +2656,10 @@ export interface TerrainView {
    * background prepare is still running: without this the ground under their
    * feet keeps crawling in at idle pace for tens of seconds. Idempotent;
    * unknown zone ids are a no-op; a zone never de-escalates (it is about to
-   * finish anyway).
+   * finish anyway), except that `whileCovered` holds the fast pace only while a
+   * settle curtain is up (arrival_cover.ts): what it hides, the live frame pays.
    */
-  escalateZone(zoneId: string): void;
+  escalateZone(zoneId: string, whileCovered?: boolean): void;
   /** Listener fired after a camera-LOD geometry swap: a silhouette changed at
    *  distance, so the renderer must redraw its cached shadow maps. */
   setChunkSwapListener(fn: (() => void) | null): void;
@@ -3252,6 +3254,10 @@ export function buildTerrain(seed: number, priorityPoint?: { x: number; z: numbe
   // player arrived, or a gating caller joined the shared task). Checked at
   // every yield, so an escalation takes effect mid-build.
   const escalatedZones = new Set<string>();
+  // The same, but only while a settle curtain hides the frames it costs.
+  const coverEscalatedZones = new Set<string>();
+  const zoneEscalated = (zoneId: string): boolean =>
+    escalatedZones.has(zoneId) || (coverEscalatedZones.has(zoneId) && arrivalSettleActive());
   // Set by cancelStreaming(): every in-flight ensureZone loop bails at its next
   // yield point without marking its zone loaded, so a discarded view (see
   // renderer rebuildTerrain) stops adding chunks instead of building on a
@@ -3433,7 +3439,7 @@ export function buildTerrain(seed: number, priorityPoint?: { x: number; z: numbe
     // Re-checked at every yield rather than captured: escalateZone can flip
     // an in-flight idle build to fast pacing mid-zone.
     const yieldSlice = idlePace
-      ? (): Promise<void> => (escalatedZones.has(zone.id) ? yieldBuild() : yieldIdle())
+      ? (): Promise<void> => (zoneEscalated(zone.id) ? yieldBuild() : yieldIdle())
       : yieldBuild;
     // How many main-thread chunk builds run between yields. Only the gating
     // arm's FALLBACK path uses it now (its pooled path has no synchronous build
@@ -3550,8 +3556,8 @@ export function buildTerrain(seed: number, priorityPoint?: { x: number; z: numbe
   return {
     group,
     ensureZone,
-    escalateZone: (zoneId: string) => {
-      escalatedZones.add(zoneId);
+    escalateZone: (zoneId: string, whileCovered = false) => {
+      (whileCovered ? coverEscalatedZones : escalatedZones).add(zoneId);
     },
     isZoneLoaded: (zoneId: string) => loadedZones.has(zoneId),
     setChunkSwapListener(fn: (() => void) | null): void {
@@ -3620,6 +3626,7 @@ export function buildTerrain(seed: number, priorityPoint?: { x: number; z: numbe
       }
       loadedZones.delete(zone.id);
       escalatedZones.delete(zone.id);
+      coverEscalatedZones.delete(zone.id);
     },
     update(camX: number, camZ: number, fogFar: number, focusX = camX, focusZ = camZ): void {
       buildFocus.x = focusX;

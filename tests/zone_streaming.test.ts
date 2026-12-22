@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fogFarForBuiltGround } from '../src/render/chunk_residency_core';
 import { ZONE_EVICTION_RADIUS, zonesEligibleForEviction } from '../src/render/zone_eviction_core';
@@ -280,5 +281,38 @@ describe('settle-curtain zone arms', () => {
     expect(run(null, false)).toEqual([]);
     expect(run(null, true)).toEqual(['a', 'b']);
     expect(run('c', true)).toEqual(['a', 'b']);
+  });
+
+  it('scopes an escalate-all to the curtain while one covers it, never the standing zone', () => {
+    const pending = new Map<string, Promise<void>>([['a', Promise.resolve()]]);
+    const run = (all: boolean, covered: boolean): [string, boolean | undefined][] => {
+      const seen: [string, boolean | undefined][] = [];
+      escalatePendingZonePrepares(
+        pending,
+        'a',
+        all,
+        { escalateZone: (zoneId, whileCovered) => seen.push([zoneId, whileCovered]) },
+        covered,
+      );
+      return seen;
+    };
+    expect(run(true, true)).toEqual([['a', true]]);
+    expect(run(true, false)).toEqual([['a', false]]);
+    expect(run(false, true)).toEqual([['a', undefined]]);
+  });
+
+  it('is wired into the renderer with the tier ring, the settle arm and the open horizon', () => {
+    const renderer = readFileSync(new URL('../src/render/renderer.ts', import.meta.url), 'utf8')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/\s+/g, ' ');
+    expect(renderer).toContain(
+      'const settleCovered = arrivalSettleActive(); this.queueVisibleZonePrepares( ' +
+        'warmZoneRingYd( Math.max(fogFar, this.lastRequestedFogFar), ' +
+        'warmRadiiOf(GFX).zoneRingYd, settleCovered, ), );',
+    );
+    expect(renderer).toContain(
+      'escalatesAllPendingZones( settleCovered && this.entryDetailHorizon.isActive(), ',
+    );
+    expect(renderer).toContain('), this.terrainView, settleCovered, );');
   });
 });

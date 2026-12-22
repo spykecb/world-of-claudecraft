@@ -213,9 +213,8 @@ export function warmZoneRingYd(
  * the entry horizon is still opening (`coveredHorizonWaits`): its terrain gate
  * cannot open a ring until that ground is built, and there is no live frame for
  * idle-slot pacing to protect. A curtain with no horizon to open (a teleport)
- * does not wait for the outer zones (world_settle_core.ts STREAMING INPUTS), and
- * escalation is sticky, so escalating one there would carry the fast terrain
- * pace into the live frames after the reveal. Escalation touches only the
+ * does not wait for the outer zones (world_settle_core.ts STREAMING INPUTS).
+ * Escalation touches only the
  * terrain build's yields; the prepare keeps its idle pace, so its water and
  * feature programs still link hidden before they draw (see `prepareZoneAt`: a
  * 'fast' prepare skips that compile).
@@ -247,17 +246,20 @@ export function escalatesAllPendingZones(
  * detail_horizon_core.ts for why this is safe to leave on. The fogged arm
  * stays out of the live rule deliberately: it hides the same clamp behind its
  * murk wall, so the artifact the trade buys back does not exist there, and its
- * tiers are the ones least able to afford it. Escalation is sticky
- * (terrain.ts never de-escalates a zone).
+ * tiers are the ones least able to afford it. A live escalation is sticky
+ * (terrain.ts never de-escalates a zone); an escalate-all under a settle curtain
+ * (`covered`) is scoped to the curtain, so a cap lift returns the build in flight
+ * to idle pacing instead of carrying its fast slices into the first live frames.
  */
 export function escalatePendingZonePrepares(
   pending: { has(zoneId: string): boolean; keys(): Iterable<string> },
   standingZoneId: string | null,
   escalateAll: boolean,
-  terrain: { escalateZone(zoneId: string): void },
+  terrain: { escalateZone(zoneId: string, whileCovered?: boolean): void },
+  covered = false,
 ): void {
   if (escalateAll) {
-    for (const zoneId of pending.keys()) terrain.escalateZone(zoneId);
+    for (const zoneId of pending.keys()) terrain.escalateZone(zoneId, covered);
     return;
   }
   if (standingZoneId !== null && pending.has(standingZoneId)) {
