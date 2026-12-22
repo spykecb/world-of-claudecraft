@@ -28,6 +28,13 @@
 // TELEPORT_DISPLACEMENT_YD in one frame latches, so a walked crossing during a
 // background prepare replays nothing.
 
+// An INSTANCE edge (the optional `instanceAt` predicate) is a change of the dungeon or
+// delve the player stands in, entering or leaving, between two visible checks. It is
+// reported whatever the destination's readiness, because both sides owe a loading screen:
+// the interior builds on arrival, and the way out draws a world the renderer has not
+// drawn for the whole visit. It latches while busy like the other two.
+
+import { delveAt, dungeonAt, isRiftPos } from '../sim/data';
 import { TELEPORT_DISPLACEMENT_YD } from './zone_transition';
 
 export interface ZoneWarmCheck {
@@ -35,6 +42,21 @@ export interface ZoneWarmCheck {
   displacement: number;
   /** True exactly on the frame that left the rift band (edge, not level). */
   riftExit: boolean;
+  /** True on the frame that entered or left a dungeon or delve (edge, not level). */
+  instanceEdge: boolean;
+}
+
+/** The answer of a frame the tracker did not judge (the desktop shell is hidden). */
+export const NO_ARRIVAL: Readonly<ZoneWarmCheck> = Object.freeze({
+  displacement: 0,
+  riftExit: false,
+  instanceEdge: false,
+});
+
+/** The dungeon or delve at `x` as an identity to compare, or null. Arenas, battlegrounds and
+ *  rifts are not in it: they own their arrival (a countdown, the rift exit edge). */
+export function instanceIdentityAt(x: number): object | null {
+  return dungeonAt(x) ?? delveAt(x);
 }
 
 /**
@@ -46,33 +68,50 @@ export interface ZoneWarmCheck {
 export function createZoneWarmTracker(
   isRiftBand: (x: number) => boolean,
   busy: () => boolean = () => false,
+  instanceAt: (x: number) => object | null = () => null,
 ): (x: number, z: number, hidden: boolean) => ZoneWarmCheck | null {
   let lastX = Number.NaN;
   let lastZ = Number.NaN;
   let inRiftBand = false;
+  let instance: object | null = null;
   // The blocking-class arrival seen while busy, replayed once busy clears.
   let latchedDisplacement = 0;
   let latchedRiftExit = false;
-  const check: ZoneWarmCheck = { displacement: 0, riftExit: false };
+  let latchedInstanceEdge = false;
+  const check: ZoneWarmCheck = { displacement: 0, riftExit: false, instanceEdge: false };
   return (x, z, hidden) => {
     if (hidden) return null;
-    check.displacement = Number.isFinite(lastX) ? Math.hypot(x - lastX, z - lastZ) : 0;
+    const first = !Number.isFinite(lastX);
+    check.displacement = first ? 0 : Math.hypot(x - lastX, z - lastZ);
     lastX = x;
     lastZ = z;
     const wasInRiftBand = inRiftBand;
     inRiftBand = isRiftBand(x);
     check.riftExit = wasInRiftBand && !inRiftBand;
+    const wasInstance = instance;
+    instance = instanceAt(x);
+    check.instanceEdge = !first && instance !== wasInstance;
     if (busy()) {
       if (check.displacement > TELEPORT_DISPLACEMENT_YD) {
         latchedDisplacement = Math.max(latchedDisplacement, check.displacement);
       }
       if (check.riftExit) latchedRiftExit = true;
-    } else if (latchedDisplacement > 0 || latchedRiftExit) {
+      if (check.instanceEdge) latchedInstanceEdge = true;
+    } else if (latchedDisplacement > 0 || latchedRiftExit || latchedInstanceEdge) {
       check.displacement = Math.max(check.displacement, latchedDisplacement);
       check.riftExit = check.riftExit || latchedRiftExit;
+      check.instanceEdge = check.instanceEdge || latchedInstanceEdge;
       latchedDisplacement = 0;
       latchedRiftExit = false;
+      latchedInstanceEdge = false;
     }
     return check;
   };
+}
+
+/** The live world's tracker: rift, dungeon and delve bands from the instance plane. */
+export function createArrivalTracker(
+  busy: () => boolean,
+): (x: number, z: number, hidden: boolean) => ZoneWarmCheck | null {
+  return createZoneWarmTracker(isRiftPos, busy, instanceIdentityAt);
 }

@@ -504,7 +504,7 @@ describe('settleWorldEntryCover', () => {
     // The teleport trigger defers to any warmup in flight, and the tracker
     // latches a jump seen meanwhile so the trigger replays it once it clears.
     expect(src).toContain('if (zoneWarmup) return;');
-    expect(src).toContain('createZoneWarmTracker(isRiftPos, () => zoneWarmup !== null)');
+    expect(src).toContain('createArrivalTracker(() => zoneWarmup !== null)');
   });
 
   it('main.ts waits for settle on the teleport chain too, with no online arm', () => {

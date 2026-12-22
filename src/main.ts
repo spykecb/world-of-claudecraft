@@ -278,8 +278,8 @@ import { openHeaderWiki } from './game/website_navigation';
 import { createWebsiteViewNavigation } from './game/website_view_navigation';
 import { attachWocMarketExchange } from './game/woc_market_wiring';
 import { telemetryZoneId } from './game/world_telemetry';
-import { zoneWarmupMode } from './game/zone_transition';
-import { createZoneWarmTracker } from './game/zone_warm_tracker';
+import { arrivalStreamRadiusYd, zoneWarmupMode } from './game/zone_transition';
+import { createArrivalTracker, NO_ARRIVAL } from './game/zone_warm_tracker';
 import {
   CHAR_SORT_MODES,
   type CharSortMode,
@@ -434,7 +434,6 @@ import { rowTreeFor } from './sim/content/talents';
 import {
   activeGatherNodeById,
   ITEMS,
-  isRiftPos,
   MOBS,
   QUESTS,
   questRewardItem,
@@ -3648,9 +3647,8 @@ async function startGame(
     setPercent: (percent) => setLoadingPercent(percent, t('loading.enteringWorld')),
   });
 
-  // Rift exits block and stream widely because their arrival ring may be evicted.
-  const warmTracker = createZoneWarmTracker(isRiftPos, () => zoneWarmup !== null);
-  const RIFT_EXIT_STREAM_RADIUS = 240;
+  // Rift exits and every dungeon or delve door block, however ready the destination is.
+  const warmTracker = createArrivalTracker(() => zoneWarmup !== null);
   // The evaluated origin distinguishes authored arrivals from other movement.
   let camSnapPrevX = world.player.pos.x;
   let camSnapPrevZ = world.player.pos.z;
@@ -3703,7 +3701,8 @@ async function startGame(
     // accumulated reveal displacement and any visible rift-exit edge.
     const warm = warmTracker(player.pos.x, player.pos.z, desktopPresentationHidden());
     if (!warm && !dungeonEntryChanged) return;
-    const { displacement, riftExit } = warm ?? { displacement: 0, riftExit: false };
+    const edge = warm ?? NO_ARRIVAL;
+    const { displacement, riftExit } = edge;
     // Authored ferry and dungeon arrivals align the camera to the landed
     // facing. Dungeon entry also clears stale client heading owners before
     // held movement can stream the approach yaw back over the sim reset.
@@ -3721,10 +3720,11 @@ async function startGame(
     camSnapPrevX = player.pos.x;
     camSnapPrevZ = player.pos.z;
     if (zoneWarmup) return;
-    if (!riftExit && !ferryRide && renderer.isZoneReadyAt(player.pos.x, player.pos.z)) return;
+    const forced = riftExit || ferryRide || edge.instanceEdge;
+    if (!forced && renderer.isZoneReadyAt(player.pos.x, player.pos.z)) return;
     const zoneX = player.pos.x;
     const zoneZ = player.pos.z;
-    if (!riftExit && !ferryRide && zoneWarmupMode(displacement) === 'background') {
+    if (!forced && zoneWarmupMode(displacement) === 'background') {
       // A walked crossing: the visible-zone streaming lane normally has the
       // destination resident long before the boundary, so landing here means
       // the build is still catching up (or a prepare failed). Finish it in the
@@ -3775,7 +3775,7 @@ async function startGame(
       zoneX,
       zoneZ,
       waitForSettle,
-      neighborRadiusYd: riftExit ? RIFT_EXIT_STREAM_RADIUS : ARRIVAL_NEIGHBOR_STREAM_RADIUS,
+      neighborRadiusYd: arrivalStreamRadiusYd(edge),
       onRevealed: () => {
         gameInputReady = resumeInput;
         last = performance.now();

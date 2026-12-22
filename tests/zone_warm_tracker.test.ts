@@ -7,7 +7,19 @@
 
 import { describe, expect, it } from 'vitest';
 import { TELEPORT_DISPLACEMENT_YD } from '../src/game/zone_transition';
-import { createZoneWarmTracker } from '../src/game/zone_warm_tracker';
+import {
+  createArrivalTracker,
+  createZoneWarmTracker,
+  instanceIdentityAt,
+} from '../src/game/zone_warm_tracker';
+import {
+  arenaOrigin,
+  DELVES,
+  DUNGEON_LIST,
+  delveOrigin,
+  instanceOrigin,
+  RIFT_X_MIN,
+} from '../src/sim/data';
 
 const RIFT_X = 90_000;
 const inRift = (x: number) => x >= RIFT_X;
@@ -15,7 +27,11 @@ const inRift = (x: number) => x >= RIFT_X;
 describe('zone_warm_tracker', () => {
   it('answers displacement 0 and no rift exit on the very first check', () => {
     const track = createZoneWarmTracker(inRift);
-    expect(track(123, -456, false)).toEqual({ displacement: 0, riftExit: false });
+    expect(track(123, -456, false)).toEqual({
+      displacement: 0,
+      riftExit: false,
+      instanceEdge: false,
+    });
   });
 
   it('measures per-frame displacement between consecutive visible checks', () => {
@@ -108,7 +124,11 @@ describe('zone_warm_tracker', () => {
       expect(track(500, 0, false)?.displacement).toBe(500);
       expect(track(500, 0, false)?.displacement).toBe(0);
       busy = false;
-      expect(track(500, 0, false)).toEqual({ displacement: 500, riftExit: false });
+      expect(track(500, 0, false)).toEqual({
+        displacement: 500,
+        riftExit: false,
+        instanceEdge: false,
+      });
       // replayed once, then gone
       expect(track(500, 0, false)?.displacement).toBe(0);
     });
@@ -143,7 +163,11 @@ describe('zone_warm_tracker', () => {
       track(0, 0, false);
       for (let i = 1; i <= 100; i++) track(i * 5, 0, false);
       busy = false;
-      expect(track(505, 0, false)).toEqual({ displacement: 5, riftExit: false });
+      expect(track(505, 0, false)).toEqual({
+        displacement: 5,
+        riftExit: false,
+        instanceEdge: false,
+      });
     });
 
     it('a jump exactly at the teleport threshold is walking, one past it latches', () => {
@@ -176,6 +200,65 @@ describe('zone_warm_tracker', () => {
       track(0, 0, false);
       expect(track(500, 0, false)?.displacement).toBe(500);
       expect(track(500, 0, false)?.displacement).toBe(0);
+    });
+  });
+
+  describe('the instance edge', () => {
+    const dungeonX = instanceOrigin(DUNGEON_LIST[0].index, 0).x;
+    const otherDungeonX = instanceOrigin(DUNGEON_LIST[1].index, 0).x;
+    const litanyX = delveOrigin(DELVES.drowned_litany.index, 0).x;
+    const reliquaryX = delveOrigin(DELVES.collapsed_reliquary.index, 0).x;
+
+    it('fires once entering and once leaving, for a dungeon and for a delve', () => {
+      for (const x of [dungeonX, litanyX]) {
+        const track = createArrivalTracker(() => false);
+        expect(track(0, 0, false)?.instanceEdge).toBe(false);
+        expect(track(x, 0, false)?.instanceEdge).toBe(true);
+        expect(track(x, 60, false)?.instanceEdge).toBe(false);
+        expect(track(0, 0, false)?.instanceEdge).toBe(true);
+        expect(track(0, 0, false)?.instanceEdge).toBe(false);
+      }
+    });
+
+    it('fires between two different instances', () => {
+      const track = createArrivalTracker(() => false);
+      track(dungeonX, 0, false);
+      expect(track(otherDungeonX, 0, false)?.instanceEdge).toBe(true);
+      expect(track(litanyX, 0, false)?.instanceEdge).toBe(true);
+      expect(track(reliquaryX, 0, false)?.instanceEdge).toBe(true);
+    });
+
+    it('is not an edge on the first check: a login inside is the world entry', () => {
+      expect(createArrivalTracker(() => false)(litanyX, 0, false)?.instanceEdge).toBe(false);
+    });
+
+    it('stays silent for the next module of the same delve, an arena and a rift', () => {
+      const track = createArrivalTracker(() => false);
+      track(litanyX, 0, false);
+      expect(track(litanyX, 200, false)?.instanceEdge).toBe(false);
+      expect(instanceIdentityAt(arenaOrigin(0).x)).toBeNull();
+      expect(instanceIdentityAt(RIFT_X_MIN)).toBeNull();
+      expect(instanceIdentityAt(0)).toBeNull();
+    });
+
+    it('carries the live rift band too', () => {
+      const track = createArrivalTracker(() => false);
+      track(RIFT_X_MIN, 0, false);
+      expect(track(0, 0, false)).toMatchObject({ riftExit: true, instanceEdge: false });
+    });
+
+    it('survives a hidden span and latches while a warmup is in flight', () => {
+      let busy = false;
+      const track = createArrivalTracker(() => busy);
+      track(0, 0, false);
+      expect(track(litanyX, 0, true)).toBeNull();
+      expect(track(litanyX, 0, false)?.instanceEdge).toBe(true);
+      busy = true;
+      track(0, 0, false);
+      track(0, 0, false);
+      busy = false;
+      expect(track(0, 0, false)?.instanceEdge).toBe(true);
+      expect(track(0, 0, false)?.instanceEdge).toBe(false);
     });
   });
 });
