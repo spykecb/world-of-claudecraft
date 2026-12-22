@@ -57,7 +57,7 @@ interface Fake {
   sources: WorldSettleSources;
   lanes: Partial<GpuLanePending>;
   farBake: { pending: number };
-  horizon: { active: boolean; reason: string };
+  horizon: { active: boolean; reason: string; live: boolean };
   delve: { n: number };
   statics: { n: number };
   candidates: { d2: number }[];
@@ -76,7 +76,7 @@ function fake(): Fake {
   const f: Fake = {
     lanes: {},
     farBake: { pending: 0 },
-    horizon: { active: false, reason: 'inactive' },
+    horizon: { active: false, reason: 'inactive', live: true },
     delve: { n: 0 },
     statics: { n: 0 },
     candidates: [],
@@ -96,6 +96,7 @@ function fake(): Fake {
     },
     farBakeLane: f.farBake,
     horizon: { isActive: () => f.horizon.active, currentHoldReason: () => f.horizon.reason },
+    horizonLive: () => f.horizon.live,
     delveInteriors: { owedAt: () => f.delve.n },
     staticInteriors: { owedAt: () => f.statics.n },
     viewCandidates: () => f.candidates,
@@ -274,12 +275,16 @@ describe('createWorldSettleProbe', () => {
     const f = fake();
     const probe = createWorldSettleProbe(f.sources);
     f.horizon.active = true;
-    f.horizon.reason = 'terrain';
+    f.horizon.reason = 'frame';
     expect(kindsOf(probe.snapshot(80))).toEqual(['horizon:1']);
+    // Inside an instance the horizon is frozen: a ring left open outside holds nothing.
+    f.horizon.live = false;
+    expect(kindsOf(probe.snapshot(80))).toEqual([]);
+    f.horizon.live = true;
     f.horizon.reason = 'complete';
     expect(probe.snapshot(80).settled).toBe(true);
     f.horizon.active = false;
-    f.horizon.reason = 'terrain';
+    f.horizon.reason = 'frame';
     expect(probe.snapshot(80).settled).toBe(true);
   });
 
@@ -288,7 +293,7 @@ describe('createWorldSettleProbe', () => {
     let rings = 3;
     f.sources.horizon = { ...f.sources.horizon, remainingSteps: () => rings };
     f.horizon.active = true;
-    f.horizon.reason = 'terrain';
+    f.horizon.reason = 'compile-debt';
     const probe = createWorldSettleProbe(f.sources);
     expect(kindsOf(probe.snapshot(80))).toEqual(['horizon:3']);
     rings = 1;
@@ -500,6 +505,7 @@ describe('the renderer hands the probe the right sources', () => {
     'gpuQueue: this.backgroundGpuWork,',
     'farBakeLane: this.farBakeLane,',
     'horizon: this.entryDetailHorizon,',
+    "horizonLive: () => this.fogState === 'outdoor',",
     'delveInteriors: this.delveArrival,',
     'staticInteriors: this.staticInteriors,',
     'viewCandidates: () => this.viewCandidates,',

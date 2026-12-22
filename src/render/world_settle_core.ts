@@ -83,8 +83,10 @@
 // is still filling draws the blades it has).
 //
 // HORIZON RULE. The entry horizon blocks (counted per ring left, at least 1) iff it is active
-// AND its hold reason is not 'inactive' or 'complete'. Every other reason
-// ('compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced', and any
+// AND its hold reason is not 'inactive', 'complete' or 'terrain'. A 'terrain' hold waits
+// for ground past the open ring (240 yd at least), which is the far-zone wait the
+// streaming rule above rules out: the near zones are their own blocker. Every other
+// reason ('compile-debt', 'frame', 'stabilizing', 'advanced', and any
 // reason string this core has not heard of) blocks while the horizon is
 // active: an unknown reason means the horizon has not said it is done, and the
 // safe direction is to keep waiting, never to settle early. An inactive
@@ -356,7 +358,10 @@ export function judgeWorldSettle(
   addBlocker(out, IDX_PLACED_ASSETS, clampCount(inputs.placedAssetsPending));
   const reason = inputs.horizonHoldReason;
   const horizonBlocks =
-    inputs.horizonActive === true && reason !== 'inactive' && reason !== 'complete';
+    inputs.horizonActive === true &&
+    reason !== 'inactive' &&
+    reason !== 'complete' &&
+    reason !== 'terrain';
   addBlocker(
     out,
     IDX_HORIZON,

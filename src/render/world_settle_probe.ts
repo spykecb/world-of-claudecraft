@@ -62,6 +62,9 @@ export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
     /** Rings the horizon still has to open (weighs its blocker); absent reads 1. */
     remainingSteps?(): number;
   };
+  /** Whether the host advances the horizon this frame. Inside an instance it is frozen and
+   *  hides nothing, so a ring left open outside must not hold that arrival. */
+  horizonLive(): boolean;
   /** Interior builds owed to a player at the origin, scheduled or not. */
   delveInteriors: { owedAt(x: number, z: number): number };
   staticInteriors: { owedAt(x: number, z: number): number };
@@ -245,7 +248,7 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     );
     inputs.grassChunksPending = sources.streaming?.grassPending() ?? 0;
     inputs.placedAssetsPending = sources.streaming?.placedAssetsPending() ?? 0;
-    inputs.horizonActive = sources.horizon.isActive();
+    inputs.horizonActive = sources.horizonLive() && sources.horizon.isActive();
     inputs.horizonRingsLeft = sources.horizon.remainingSteps?.() ?? 1;
     inputs.horizonHoldReason = sources.horizon.currentHoldReason();
     inputs.farVistaReady = sources.farVistaReady();

@@ -96,4 +96,17 @@ describe('renderer Drakelands kit seam', () => {
       queue.indexOf('this.pumpVisibleZonePrepareQueue();'),
     );
   });
+
+  it('forgets the last recheck when an instance drops the queue, so leaving requeues it', () => {
+    // The way out lands where the way in started: without the reset the recheck reads "not
+    // moved" and the dropped zones stay unbuilt until the player walks off.
+    const body = slice(
+      'private queueVisibleZonePrepares(horizon: number): void {',
+      '\n  private evictFarZoneIfConstrained(',
+    );
+    const drop = body.slice(0, body.indexOf('const cameraX'));
+    expect(drop).toMatch(
+      /this\.visibleZonePrepareQueue = \[\];[^}]*this\.visibleZoneCheck\.x = Number\.NaN;\s*return;/,
+    );
+  });
 });

@@ -226,13 +226,14 @@ describe('world settle core: horizon rule', () => {
       i.horizonRingsLeft = rings;
     });
 
-  for (const reason of ['compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced']) {
+  for (const reason of ['compile-debt', 'frame', 'stabilizing', 'advanced']) {
     it(`active with '${reason}' blocks with remaining 1`, () => {
       expect(summary(horizon(true, reason))).toEqual([['horizon', 1]]);
     });
   }
 
-  for (const reason of ['inactive', 'complete']) {
+  // 'terrain' waits for ground past the open ring: a far zone, never held for.
+  for (const reason of ['inactive', 'complete', 'terrain']) {
     it(`active with '${reason}' does not block`, () => {
       const v = horizon(true, reason);
       expect(v.settled).toBe(true);
@@ -243,7 +244,7 @@ describe('world settle core: horizon rule', () => {
   it('a blocking horizon counts the rings it still has to open', () => {
     const v = judge((i) => {
       i.horizonActive = true;
-      i.horizonHoldReason = 'terrain';
+      i.horizonHoldReason = 'compile-debt';
       i.horizonRingsLeft = 3;
     });
     expect(summary(v)).toEqual([['horizon', 3]]);
@@ -263,7 +264,7 @@ describe('world settle core: horizon rule', () => {
 
   it('rings left never make a done or inactive horizon block', () => {
     expect(horizonRings(true, 'complete', 3).settled).toBe(true);
-    expect(horizonRings(false, 'terrain', 3).settled).toBe(true);
+    expect(horizonRings(false, 'frame', 3).settled).toBe(true);
   });
 
   it('an unknown reason while active blocks (fail toward waiting)', () => {

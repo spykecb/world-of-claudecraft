@@ -1079,7 +1079,8 @@ const MONOLITHS: MonolithRow[] = [
     // warm-radius wiring. Exact count.
     // Lowered after moving the prop and great-tree material twins onto prewarm slots
     // built in src/render/material_prewarm_slots.ts.
-    ceiling: 12151,
+    // Lowered by Phase 7: the delve arrival moved into src/render/delve_arrival.ts. Exact count.
+    ceiling: 12123,
     seam: 'a new src/render/<thing>.ts module the renderer calls (src/render/CLAUDE.md)',
   },
   {

@@ -3678,6 +3678,7 @@ export class Renderer {
       gpuQueue: this.backgroundGpuWork,
       farBakeLane: this.farBakeLane,
       horizon: this.entryDetailHorizon,
+      horizonLive: () => this.fogState === 'outdoor',
       delveInteriors: this.delveArrival,
       staticInteriors: this.staticInteriors,
       viewCandidates: () => this.viewCandidates,
@@ -4075,6 +4076,8 @@ export class Renderer {
     const currentZoneId = this.zoneIdAt(player.pos.x, player.pos.z);
     if (this.fogState !== 'outdoor' || currentZoneId === null) {
       this.visibleZonePrepareQueue = [];
+      // Leaving at the same door must requeue what this dropped, however little the camera moved.
+      this.visibleZoneCheck.x = Number.NaN;
       return;
     }
     const cameraX = this.camera.position.x;
