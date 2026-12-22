@@ -55,6 +55,9 @@ export interface PrewarmGroupSlot<T> {
    *  job (it collects every staged group), which is why staging alone is the
    *  whole entry for the twin slots. */
   readonly run: () => void | Promise<void>;
+  /** The manifest entry's stageOnDrop: staged HIDDEN, linked by the compile
+   *  collection. For a slot whose group that collection reads (`staged`). */
+  readonly stageHidden: () => void;
   readonly detail: () => string;
   /** The (id, group) pair the staged compile groups list reports. */
   staged(): [string, THREE.Group | null];
@@ -149,6 +152,7 @@ export function createPrewarmGroupSlot<T>(
       stage();
       if (options.units) return runUnits();
     },
+    stageHidden,
     detail: () => `objects=${groupNow()?.children.length ?? 0}`,
     staged: () => [stageId, groupNow()],
     hide,

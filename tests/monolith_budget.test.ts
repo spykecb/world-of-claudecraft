@@ -1077,7 +1077,9 @@ const MONOLITHS: MonolithRow[] = [
     // Lowered again by Phase 5: the pending-zone escalation moved into
     // zone_streaming.ts (escalatePendingZonePrepares), which paid for the
     // warm-radius wiring. Exact count.
-    ceiling: 12153,
+    // Lowered after moving the prop and great-tree material twins onto prewarm slots
+    // built in src/render/material_prewarm_slots.ts.
+    ceiling: 12151,
     seam: 'a new src/render/<thing>.ts module the renderer calls (src/render/CLAUDE.md)',
   },
   {

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { buildImpactSitePrewarmGroup } from '../src/render/impact_site';
+import { buildInitialSceneCompileUnits } from '../src/render/initial_scene_compile_units';
+import { stageDroppedPrewarmEntry } from '../src/render/prewarm_entry';
 import {
   createPrewarmGroupSlot,
   createVariantPrewarmSlot,
@@ -93,6 +95,83 @@ describe('createVariantPrewarmSlot', () => {
     expect(slot.group).toBeNull();
     expect(slot.staged()).toEqual(['ghost-fade-variants', null]);
     slot.cleanup();
+  });
+});
+
+describe('a slot whose manifest entry the deadline dropped', () => {
+  const compileUnitsFor = (
+    scene: THREE.Scene,
+    staged: readonly [string, THREE.Group | null][],
+    linked: THREE.Object3D[],
+  ) =>
+    buildInitialSceneCompileUnits({
+      scene,
+      stagedGroups: staged,
+      includeGroup: () => true,
+      playerX: 0,
+      playerZ: 0,
+      batchSize: 16,
+      sharedDedupe: { seen: new Set(), seenKeys: new Set() },
+      compileColor: async (root) => {
+        linked.push(root);
+      },
+      compileShadow: async () => undefined,
+      onCompiledRoot: () => {},
+    });
+
+  it('still reaches the compile collection, hidden, and links after a cleanup', async () => {
+    // A slow boot spent its budget before 'props.material-variants' ran. The drop left no
+    // group for programs.compile to collect, so every prop program (the Mirefen tavern's
+    // painted walls among them) linked at its first live look.
+    const h = host();
+    const twin = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+    twin.add(wall);
+    const slot = createVariantPrewarmSlot(h.api, 'props', () => twin);
+    const run = vi.fn(slot.run);
+    const linked: THREE.Object3D[] = [];
+
+    expect(compileUnitsFor(h.scene, [slot.staged()], linked)).toEqual([]);
+    stageDroppedPrewarmEntry({
+      id: 'props.material-variants',
+      category: 'props',
+      priority: 45,
+      required: true,
+      stageOnDrop: slot.stageHidden,
+      run,
+    });
+
+    expect(run).not.toHaveBeenCalled();
+    // Never drawable: a visible stage would let the next frame link the lot at once.
+    expect(twin.visible).toBe(false);
+    const units = compileUnitsFor(h.scene, [slot.staged()], linked);
+    expect(units.map((unit) => unit.id)).toEqual(['props:0']);
+    // The debt lane drains after the manifest's cleanup released the group.
+    slot.cleanup();
+    for (const unit of units) await unit.run();
+    expect(linked).toEqual([wall]);
+  });
+
+  it('reports a stage that threw without ending the manifest', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const boom = new Error('no asset');
+    expect(() =>
+      stageDroppedPrewarmEntry({
+        id: 'props.material-variants',
+        category: 'props',
+        priority: 45,
+        required: true,
+        stageOnDrop: () => {
+          throw boom;
+        },
+        run: () => {},
+      }),
+    ).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(
+      'Renderer prewarm entry failed: props.material-variants',
+      boom,
+    );
+    warn.mockRestore();
   });
 });
 

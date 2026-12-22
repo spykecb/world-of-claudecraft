@@ -499,6 +499,38 @@ describe('resolvePrewarmPolicy: unconstrained desktop', () => {
     }
   });
 
+  it('stages the prop and great-tree materials even when the deadline drops them', () => {
+    // Neither entry had any route back after a drop, so on a slow boot their programs were
+    // never prepared at all and linked at the first live look.
+    const renderer = codeWithoutLineComments(
+      readFileSync(new URL('../src/render/renderer.ts', import.meta.url), 'utf8').replace(
+        /\r\n/g,
+        '\n',
+      ),
+    );
+    for (const [id, slot] of [
+      ['props.material-variants', 'propMaterialSlot'],
+      ['foliage.great-tree-materials', 'greatTreeSlot'],
+    ]) {
+      const start = renderer.indexOf(`id: '${id}'`);
+      const entry = renderer.slice(start, renderer.indexOf('      {\n        id:', start + 1));
+      expect(entry, id).toContain(`stageOnDrop: ${slot}.stageHidden,`);
+      expect(entry, id).toContain(`run: ${slot}.run,`);
+      const collected = renderer.slice(
+        renderer.indexOf('const stagedCompileGroupsNow = '),
+        renderer.indexOf('const compileEntryUnits = '),
+      );
+      expect(collected, slot).toContain(`${slot}.staged(),`);
+      const hideStart = renderer.indexOf('const hidePrewarmArtifacts = ');
+      const hideEnd = renderer.indexOf('const cleanupPrewarmArtifacts = ', hideStart);
+      expect(renderer.slice(hideStart, hideEnd), slot).toContain(`${slot}.hide();`);
+      const cleanupEnd = renderer.indexOf('doorPrewarmGroup = null;', hideEnd);
+      expect(renderer.slice(hideEnd, cleanupEnd), slot).toContain(`${slot}.cleanup();`);
+    }
+    const drop = renderer.slice(renderer.indexOf('const dropEntry = '));
+    expect(drop.slice(0, drop.indexOf('\n    };'))).toContain('stageDroppedPrewarmEntry(entry);');
+  });
+
   it('binds the landmark and weather entries to the shared prewarm slot', () => {
     // Both entries used to hold their artifact in a manifest-local `let` that
     // the cleanup nulled, which is why neither could resume: the slot keeps it

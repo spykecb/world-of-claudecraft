@@ -20,6 +20,10 @@ export interface PrewarmManifestEntry {
   /** The entry's program links, resumed as DEBT under `programs.<id>` when
    * the entry never ran (a cast VFX has no stand-in). */
   resumeProgramUnits?: () => readonly PrewarmResumeUnit[];
+  /** Cheap hidden staging for a dropped entry whose LINK belongs to the
+   * compile collection: the group must exist for programs.compile to collect
+   * it, on time or as resumed debt, after the visible scene. */
+  stageOnDrop?: () => void;
   run: () => void | Promise<void>;
   /** Read after run(): how much of the planned work actually happened. A
    * trimmed report downgrades the entry to 'partial' (prewarm_policy.ts),
@@ -38,6 +42,16 @@ export interface StartedPrewarmEntryOutcome {
 
 function warnFailed(entry: PrewarmManifestEntry, err: unknown): void {
   console.warn(`Renderer prewarm entry failed: ${entry.id}`, err);
+}
+
+/** Stages a dropped entry's group for the compile collection. Fail-soft like a
+ * started entry: a throw is reported and never ends the manifest. */
+export function stageDroppedPrewarmEntry(entry: PrewarmManifestEntry): void {
+  try {
+    entry.stageOnDrop?.();
+  } catch (err) {
+    warnFailed(entry, err);
+  }
 }
 
 /** Runs one entry the deadline admitted. run(), progress() and

@@ -472,7 +472,6 @@ import {
   clearGrassGroundBakeFor,
   setGrassGroundBake,
 } from './grass_ground_bake';
-import { buildGreatTreePrewarmGroup } from './great_tree_prewarm';
 import { GroundAimReticleVisual } from './ground_aim_reticle_visual';
 import { type GroundAim, GroundFeedback } from './ground_feedback';
 import {
@@ -552,6 +551,7 @@ import {
 } from './mage_barrier_visual';
 import { handleMageGroundSpellfxEvent, MageGroundFx } from './mage_ground_fx';
 import { buildMailboxPillar } from './mailbox';
+import { createMaterialPrewarmSlots } from './material_prewarm_slots';
 import { type MeleeContactHost, presentMeleeContact } from './melee_contact_present';
 import { meteorLandingBurst } from './meteor_landing_burst';
 import { buildMobNightGlow, type MobNightGlowView } from './mob_night_glow';
@@ -680,7 +680,11 @@ import {
   runPrewarmCompileSubmission,
   submitPrewarmCompileUnit,
 } from './prewarm_compile_submission_core';
-import { type PrewarmManifestEntry, runStartedPrewarmEntry } from './prewarm_entry';
+import {
+  type PrewarmManifestEntry,
+  runStartedPrewarmEntry,
+  stageDroppedPrewarmEntry,
+} from './prewarm_entry';
 import { boundedPrewarmVisibility, withHiddenPrewarmGroups } from './prewarm_pass';
 import {
   compileGroupRunsBeforeInitialPaint,
@@ -719,7 +723,7 @@ import { runResumeUnit } from './prewarm_resume_runner';
 import { prewarmStandInEntity } from './prewarm_stand_in_entity';
 import { type PriestMarkersVisual, syncPriestMarkersVisual } from './priest_markers_visual';
 import { pieceProgramSettle } from './program_variant_settle';
-import { buildPropMaterialPrewarmGroup, buildProps, propResidencySources } from './props';
+import { buildProps, propResidencySources } from './props';
 import { qualityBucketsStats } from './quality_buckets_stats';
 import {
   attachEntityViewBody,
@@ -5523,7 +5527,6 @@ export class Renderer {
     let playerPrewarmGroup: THREE.Group | null = null;
     let playerPrewarmInstances: CharacterVisual[] = [];
     let objectPrewarmGroup: THREE.Group | null = null;
-    let propMaterialPrewarmGroup: THREE.Group | null = null;
     const variantSlotHost = {
       scene: this.scene,
       compileColorPrograms: (group: THREE.Group) => this.compilePrewarmColorPrograms(group, false),
@@ -5534,7 +5537,7 @@ export class Renderer {
       buildGhostVariantPrewarmGroup,
     );
     let foliagePrewarmGroup: THREE.Group | null = null;
-    let greatTreePrewarmGroup: THREE.Group | null = null;
+    const { propMaterialSlot, greatTreeSlot } = createMaterialPrewarmSlots(variantSlotHost, p.pos);
     let weaponVfxPrewarmGroup: THREE.Group | null = null;
     const weaponVfxPrewarmSkinStage = createWeaponVfxPrewarmSkinStage(this.scene);
     const landmarkSlot = createVariantPrewarmSlot(variantSlotHost, 'landmarks.impact-site', () =>
@@ -5624,6 +5627,7 @@ export class Renderer {
     const droppedEntries: PrewarmResumeEntry[] = [];
     const droppedProgramEntries: PrewarmResumeEntry[] = [];
     const dropEntry = (entry: PrewarmManifestEntry, units: readonly PrewarmResumeUnit[]): void => {
+      stageDroppedPrewarmEntry(entry);
       if (units.length > 0) droppedEntries.push({ id: entry.id, units });
       const programs = entry.resumeProgramUnits?.() ?? [];
       if (programs.length > 0) {
@@ -5653,11 +5657,11 @@ export class Renderer {
       ['mobs', entityPrewarmGroup],
       ['npcs', npcPrewarmGroup],
       ['objects', objectPrewarmGroup],
-      ['props', propMaterialPrewarmGroup],
+      propMaterialSlot.staged(),
       ghostVariantSlot.staged(),
       abilityMaterialSlot.staged(),
       ['foliage', foliagePrewarmGroup],
-      ['great-tree', greatTreePrewarmGroup],
+      greatTreeSlot.staged(),
       ['weapon-vfx', weaponVfxPrewarmGroup],
       landmarkSlot.staged(),
       ['mounts', mountPrewarmGroup],
@@ -5865,13 +5869,14 @@ export class Renderer {
         npcPrewarmGroup,
         playerPrewarmGroup,
         objectPrewarmGroup,
-        propMaterialPrewarmGroup,
         foliagePrewarmGroup,
         weaponVfxPrewarmGroup,
         mountPrewarmGroup,
       ]) {
         if (group) group.visible = false;
       }
+      propMaterialSlot.hide();
+      greatTreeSlot.hide();
       ghostVariantSlot.hide();
       landmarkSlot.hide();
       weatherSlot.hide();
@@ -5910,11 +5915,11 @@ export class Renderer {
         });
         this.scene.remove(objectPrewarmGroup);
       }
-      if (propMaterialPrewarmGroup) this.scene.remove(propMaterialPrewarmGroup);
+      propMaterialSlot.cleanup();
+      greatTreeSlot.cleanup();
       ghostVariantSlot.cleanup();
       if (abilityMaterialSlot.group) freezePrewarmProgramRoot(abilityMaterialSlot.group);
       if (foliagePrewarmGroup) this.scene.remove(foliagePrewarmGroup);
-      if (greatTreePrewarmGroup) this.scene.remove(greatTreePrewarmGroup);
       // Removed, never disposed: disposing a material releases its linked
       // program, which is exactly what this group exists to warm.
       if (weaponVfxPrewarmGroup) this.scene.remove(weaponVfxPrewarmGroup);
@@ -5933,9 +5938,7 @@ export class Renderer {
       }
       playerPrewarmGroup = null;
       objectPrewarmGroup = null;
-      propMaterialPrewarmGroup = null;
       foliagePrewarmGroup = null;
-      greatTreePrewarmGroup = null;
       weaponVfxPrewarmSkinStage.dispose();
       weaponVfxPrewarmGroup = null;
       mountPrewarmGroup = null;
@@ -6167,13 +6170,10 @@ export class Renderer {
         category: 'props',
         priority: 45,
         required: true,
-        run: () => {
-          propMaterialPrewarmGroup = buildPropMaterialPrewarmGroup();
-          propMaterialPrewarmGroup.position.set(p.pos.x, p.pos.y, p.pos.z - 18);
-          setRenderCategory(propMaterialPrewarmGroup, 'prewarm');
-          this.scene.add(propMaterialPrewarmGroup);
-        },
-        detail: () => `objects=${propMaterialPrewarmGroup?.children.length ?? 0}`,
+        // A drop still stages the twins for programs.compile (never lost).
+        stageOnDrop: propMaterialSlot.stageHidden,
+        run: propMaterialSlot.run,
+        detail: propMaterialSlot.detail,
       },
       {
         // The camera-ghost fade flips `transparent`, which three keys a SECOND
@@ -6252,11 +6252,9 @@ export class Renderer {
         category: 'props',
         priority: 46,
         required: false,
-        run: () => {
-          greatTreePrewarmGroup = buildGreatTreePrewarmGroup();
-          this.scene.add(greatTreePrewarmGroup);
-        },
-        detail: () => `objects=${greatTreePrewarmGroup?.children.length ?? 0}`,
+        stageOnDrop: greatTreeSlot.stageHidden,
+        run: greatTreeSlot.run,
+        detail: greatTreeSlot.detail,
       },
       {
         // Set the capped camera and subsystem visibility before collecting any
