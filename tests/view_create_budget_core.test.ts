@@ -119,7 +119,7 @@ describe('runtimeViewCreateBudget', () => {
     expect(runtimeViewCreateBudget(early, state)).toBe(runtimeViewCreateBudget(live, state));
   });
 
-  it('raises the covered count far above the live tiers, the same on every tier', () => {
+  it('raises the covered count far above the live tiers, except where memory is constrained', () => {
     // The warm set builds every candidate inside the create range behind the
     // curtain; the count is not the bound there, the time slice is.
     expect(VIEW_CREATE_BUDGET_COVERED).toBeGreaterThanOrEqual(16 * VIEW_CREATE_BUDGET_HIGH);
@@ -130,13 +130,20 @@ describe('runtimeViewCreateBudget', () => {
     expect(runtimeViewCreateBudget(input({ lowGfx: false, covered: true }), state)).toBe(
       VIEW_CREATE_BUDGET_COVERED,
     );
-    // Past the constrained ramp a constrained-memory device gets it too.
+    // A constrained-memory device keeps its live count past the ramp: the entry is its
+    // memory peak, and a burst of view builds stacks their transients on it.
     expect(
       runtimeViewCreateBudget(
-        input({ constrainedMemory: true, entryElapsedMs: 5000, covered: true }),
+        input({ constrainedMemory: true, entryElapsedMs: 5000, dt: 0.1, covered: true }),
         state,
       ),
-    ).toBe(VIEW_CREATE_BUDGET_COVERED);
+    ).toBe(VIEW_CREATE_BUDGET_HIGH);
+    expect(
+      runtimeViewCreateBudget(
+        input({ lowGfx: true, constrainedMemory: true, entryElapsedMs: 5000, covered: true }),
+        state,
+      ),
+    ).toBe(VIEW_CREATE_BUDGET_LOW);
     // Inside the ramp it still builds one a frame (the ramp is a memory guard).
     expect(
       runtimeViewCreateBudget(

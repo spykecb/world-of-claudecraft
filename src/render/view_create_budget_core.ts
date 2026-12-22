@@ -7,7 +7,10 @@ export const VIEW_CREATE_HITCH_FRAME_MS = 50;
 export const VIEW_CREATE_BACKOFF_SECONDS = 0.75;
 /** The per-frame view count under a SETTLE curtain, on every tier: well above
  *  any crowd inside the create range, so the count never decides how fast the
- *  warm set builds. The covered frame's TIME slice below is the real bound. */
+ *  warm set builds. The covered frame's TIME slice below is the real bound.
+ *  A constrained-memory device keeps its live count instead: the entry is its
+ *  memory peak, and a burst of builds stacks their clone and upload transients
+ *  on it. Which views exist is the same either way; only the pace differs. */
 export const VIEW_CREATE_BUDGET_COVERED = 256;
 /** Wall-clock ms a covered frame may spend building entity views. Behind the
  *  curtain a frame carries this slice AND the GPU admission's own pacing
@@ -34,10 +37,11 @@ export interface ViewCreateBudgetInput {
   dropFrameMs: number;
   /** A SETTLE curtain covers the world (arrival_cover.ts arrivalSettleActive):
    *  there is no player to stutter for, so the hitch backoff and the slow-frame
-   *  halving do not apply, and the count is VIEW_CREATE_BUDGET_COVERED on every
-   *  tier (the frame's time slice, viewCreateDeadlineMs, bounds it instead).
-   *  The constrained-memory entry ramp still applies: it guards the process's
-   *  memory ceiling during the entry spike, not the frame. */
+   *  halving do not apply, and the count is VIEW_CREATE_BUDGET_COVERED (the
+   *  frame's time slice, viewCreateDeadlineMs, bounds it instead). On a
+   *  constrained-memory device the live count and the entry ramp still apply:
+   *  they guard the process's memory ceiling during the entry spike, not the
+   *  frame. */
   covered?: boolean;
 }
 
@@ -50,7 +54,8 @@ export interface ViewCreateBudgetState {
  *  count, throttled by the constrained-memory entry ramp, halved on a slow
  *  frame or under governor pressure, and held at one view per frame for a
  *  backoff window after a hitch frame. Under a settle curtain the count is the
- *  covered one, only the ramp throttles it, and the backoff is cleared so a
+ *  covered one (the tier's own where memory is constrained), only the ramp
+ *  throttles it, and the backoff is cleared so a
  *  covered hitch never throttles the first live frames. */
 export function runtimeViewCreateBudget(
   input: ViewCreateBudgetInput,
@@ -61,7 +66,7 @@ export function runtimeViewCreateBudget(
   const base = constrainedEntryViewCreateBudget(
     input.constrainedMemory,
     input.entryElapsedMs,
-    covered ? VIEW_CREATE_BUDGET_COVERED : tierBase,
+    covered && !input.constrainedMemory ? VIEW_CREATE_BUDGET_COVERED : tierBase,
   );
   if (base === 0) return 0;
   if (covered) {
