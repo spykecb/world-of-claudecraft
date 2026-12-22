@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import { delveModuleZOffset } from '../sim/data';
 import type { DelveModuleId } from '../sim/delve_layout';
+import { BuildRetryGate } from './build_retry_gate';
 import { type DelveInteriorPlacement, delveInteriorBuildAction } from './delve_interior_cache_core';
 import { buildDelveModule } from './delve_interiors';
 import type { DungeonInteriors } from './dungeon';
@@ -25,6 +26,9 @@ export class DelveInteriorTracker {
   private placementAt = new Map<string, DelveInteriorPlacement>();
   private groups = new Map<string, THREE.Group>();
   private tasks = new Map<string, Promise<void>>();
+  /** A room that failed waits here before the frame loop tries it again (keyed by room, so
+   *  another run's room at the same position is not held back). */
+  private readonly retry = new BuildRetryGate(15000);
 
   constructor(
     private readonly dungeons: () => DungeonInteriors,
@@ -32,6 +36,7 @@ export class DelveInteriorTracker {
     // Shared with the renderer's other interior kinds (dungeon/arena/rift),
     // so a build here also marks the shared "has this key been built" cache.
     private readonly built: Set<string>,
+    private readonly now: () => number = () => performance.now(),
   ) {}
 
   /** Module builds scheduled and not yet resolved or rejected (O(1)). */
@@ -66,7 +71,13 @@ export class DelveInteriorTracker {
     return missing;
   }
 
-  private schedule(key: string, moduleId: DelveModuleId, ox: number, oz: number): void {
+  private schedule(
+    key: string,
+    moduleId: DelveModuleId,
+    ox: number,
+    oz: number,
+    retryNow: boolean,
+  ): void {
     const placement: DelveInteriorPlacement = { moduleId, ox, oz };
     const action = delveInteriorBuildAction(
       this.placementAt.get(key),
@@ -74,6 +85,8 @@ export class DelveInteriorTracker {
       this.pending.has(key),
     );
     if (action === 'skip') return;
+    const retryKey = `${key}:${moduleId}`;
+    if (!retryNow && !this.retry.shouldAttempt(retryKey, this.now())) return;
     if (action === 'rebuild') {
       const stale = this.groups.get(key);
       if (stale) this.retire(stale);
@@ -91,6 +104,7 @@ export class DelveInteriorTracker {
       })
       .catch((err) => {
         this.pending.delete(key);
+        this.retry.markFailed(retryKey, this.now());
         if (import.meta.env?.DEV) {
           console.warn('Failed to build delve interior:', moduleId, 'at', ox, oz, err);
         }
@@ -101,19 +115,21 @@ export class DelveInteriorTracker {
     this.tasks.set(key, task);
   }
 
-  /** Build every module in a delve run at its stacked z offset (parallel async). */
+  /** Build every module in a delve run at its stacked z offset (parallel async). A room that
+   *  failed waits out its cooldown unless `retryNow` (an arrival) asks for it at once. */
   buildAll(
     delveId: string,
     slot: number,
     origin: { x: number; z: number },
     modules: readonly DelveModuleId[],
+    retryNow = false,
   ): void {
     void ensureDelveInteriorKit().catch(() => undefined);
     for (let mi = 0; mi < modules.length; mi++) {
       const moduleId = modules[mi];
       const key = positionKey(delveId, slot, mi);
       const zOff = delveModuleZOffset(modules, mi);
-      this.schedule(key, moduleId, origin.x, origin.z + zOff);
+      this.schedule(key, moduleId, origin.x, origin.z + zOff, retryNow);
     }
   }
 }

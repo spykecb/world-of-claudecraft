@@ -19,11 +19,17 @@ import {
  *  record as the position, so this only covers a run that never starts. */
 export const DELVE_RUN_WAIT_MS = 3000;
 const DELVE_RUN_POLL_MS = 50;
+/** The longest an arrival waits here for files and rooms. A download has no timeout of its own
+ *  and a stalled one would hold the screen over a live character for good; past this the settle
+ *  verdict takes over (`owedAt` still counts the room) and its cap ends the wait. */
+export const DELVE_PREPARE_MAX_MS = 10_000;
 
 export interface DelveArrivalDeps {
   tracker: Pick<DelveInteriorTracker, 'buildAll' | 'pendingCount' | 'missingCount' | 'whenIdle'>;
   /** IWorld.delveRun, read live. */
   run: () => DelveStackRun | null;
+  /** The player's x now: an arrival stops when they are moved out of the delve. */
+  playerX: () => number;
   /** Load the files the delve's modules build from. */
   loadAssets: (delveId: string) => Promise<unknown>;
   /** Load the bodies its mobs draw. */
@@ -32,6 +38,8 @@ export interface DelveArrivalDeps {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
+
+const wallSleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 export class DelveArrival {
   /** An arrival is waiting for its run record: the default layout must not build meanwhile. */
@@ -57,7 +65,8 @@ export class DelveArrival {
     return this.missingAt(x, z) === 0;
   }
 
-  /** Module builds still owed to the player at (x, z), scheduled or not (world settle). */
+  /** Module builds still owed to the player at (x, z), scheduled or not (world settle). Builds
+   *  in flight count wherever the player is: one they walked out on still lands in a frame. */
   owedAt(x: number, z: number): number {
     return Math.max(this.deps.tracker.pendingCount(), this.missingAt(x, z));
   }
@@ -67,7 +76,8 @@ export class DelveArrival {
     void this.load(delveId);
   }
 
-  /** Build the stack at (x, z) and wait until every module stands or has failed. */
+  /** Build the stack at (x, z) and wait until every module stands or has failed, the player has
+   *  left the delve, or DELVE_PREPARE_MAX_MS. Never rejects. */
   async prepare(
     x: number,
     z: number,
@@ -77,22 +87,32 @@ export class DelveArrival {
     if (delve) {
       const loaded = this.load(delve.id);
       await this.waitForRun(delve.id);
-      const stack = delveStackAt(this.deps.run(), x, z);
+      const inside = delveAt(this.deps.playerX()) === delve;
+      const stack = inside ? delveStackAt(this.deps.run(), x, z) : null;
+      const waits: Promise<unknown>[] = inside ? [loaded] : [];
       if (stack) {
-        this.build(stack);
-        const total = stack.modules.length + 1;
-        let done = 0;
-        const step = (): void => onProgress?.(++done, total);
-        onProgress?.(0, total);
-        await Promise.all([
-          loaded.then(step),
-          ...stack.modules.map((_, index) =>
-            this.deps.tracker.whenIdle(stack.delveId, stack.slot, index).then(step),
-          ),
-        ]);
-        return;
+        // An arrival always tries again, like a static dungeon's, whatever failed before.
+        this.build(stack, true);
+        for (let index = 0; index < stack.modules.length; index++) {
+          waits.push(this.deps.tracker.whenIdle(stack.delveId, stack.slot, index));
+        }
       }
-      await loaded;
+      let done = 0;
+      let open = true;
+      onProgress?.(0, Math.max(1, waits.length));
+      const sleep = this.deps.sleep ?? wallSleep;
+      await Promise.race([
+        Promise.all(
+          waits.map((wait) =>
+            wait.then(() => {
+              if (open) onProgress?.(++done, waits.length);
+            }),
+          ),
+        ),
+        sleep(DELVE_PREPARE_MAX_MS),
+      ]);
+      // A room that lands after the limit must not move the bar of the stage that follows.
+      open = false;
     }
     onProgress?.(1, 1);
   }
@@ -104,8 +124,8 @@ export class DelveArrival {
       : 0;
   }
 
-  private build(stack: DelveStack): void {
-    this.deps.tracker.buildAll(stack.delveId, stack.slot, stack.origin, stack.modules);
+  private build(stack: DelveStack, retryNow = false): void {
+    this.deps.tracker.buildAll(stack.delveId, stack.slot, stack.origin, stack.modules, retryNow);
   }
 
   private async load(delveId: string): Promise<void> {
@@ -117,12 +137,12 @@ export class DelveArrival {
 
   private async waitForRun(delveId: string): Promise<void> {
     const now = this.deps.now ?? (() => performance.now());
-    const sleep =
-      this.deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const sleep = this.deps.sleep ?? wallSleep;
+    const inside = (): boolean => delveAt(this.deps.playerX())?.id === delveId;
     const deadline = now() + DELVE_RUN_WAIT_MS;
     this.awaitingRun = true;
     try {
-      while (!delveRunStack(this.deps.run(), delveId) && now() < deadline) {
+      while (!delveRunStack(this.deps.run(), delveId) && inside() && now() < deadline) {
         await sleep(DELVE_RUN_POLL_MS);
       }
     } finally {

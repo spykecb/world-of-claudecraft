@@ -8669,9 +8669,8 @@ export class Renderer {
   private readonly localVisuals = new LocalPlayerVisuals(this.scene, this.groundSample, () =>
     this.worldCompileGate(),
   );
-  // Delve module interiors build asynchronously; the tracker also retires a
-  // position's stale geometry when a new run puts a different module there
-  // (see delve_interior_tracker.ts); delve_arrival.ts owns which stack and when it is ready.
+  // Delve module interiors build asynchronously: delve_interior_tracker.ts builds and retires
+  // them per position, delve_arrival.ts owns which stack and when it is ready.
   readonly delveArrival = new DelveArrival({
     tracker: new DelveInteriorTracker(
       () => this.ensureDungeons(),
@@ -8679,6 +8678,7 @@ export class Renderer {
       this.builtInteriors,
     ),
     run: () => this.sim.delveRun,
+    playerX: () => this.sim.player.pos.x,
     loadAssets: ensureDelveAssets,
     loadBodies: prepareDelveCharacterBodies,
   });
