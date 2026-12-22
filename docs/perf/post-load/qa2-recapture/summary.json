@@ -14,9 +14,7 @@
     "note": "evidence class: no-vsync attribution, not perceptual; flags and machine are recorded per cell in metadata",
     "generatedAt": "2026-11-25T22:38:01.350Z"
   },
-  "gitHeads": [
-    "c5cec4c9e7bab922ead9aed9c70ac1af64fd586a"
-  ],
+  "gitHeads": ["c5cec4c9e7bab922ead9aed9c70ac1af64fd586a"],
   "mixedCommits": false,
   "duplicates": [],
   "cells": [
@@ -42,9 +40,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 3,
         "over50Spread": {
           "n": 7,
@@ -229,9 +225,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -416,9 +410,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 4,
         "over50Spread": {
           "n": 7,
@@ -603,9 +595,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 0,
         "over50Spread": {
           "n": 7,
@@ -790,9 +780,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 14,
         "over50Spread": {
           "n": 7,
@@ -913,9 +901,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 3,
         "over50Spread": {
           "n": 7,

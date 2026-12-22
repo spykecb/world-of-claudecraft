@@ -159,9 +159,7 @@
             "samplerCalls": 45
           },
           "curtain": {
-            "coverUps": [
-              1646
-            ],
+            "coverUps": [1646],
             "reveals": [
               {
                 "atMs": 17379.7,
@@ -404,11 +402,7 @@
             "revealFrameMs": 82.3,
             "medianFrameMs": 6.5,
             "iqrFrameMs": 2.5,
-            "windowFrames": [
-              71,
-              347,
-              729
-            ],
+            "windowFrames": [71, 347, 729],
             "hitches": [
               {
                 "atMs": 70.8,
@@ -484,11 +478,7 @@
           "coverToSettledMs": 16669.4,
           "transferToSettledMs": null,
           "fadeEndMs": 372,
-          "samplerWindowsMs": [
-            5.2,
-            9,
-            25
-          ],
+          "samplerWindowsMs": [5.2, 9, 25],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -684,12 +674,7 @@
             "over50": 5,
             "over100": 0,
             "maxMs": 82.3,
-            "windows": [
-              [
-                17379.7,
-                27379.7
-              ]
-            ]
+            "windows": [[17379.7, 27379.7]]
           }
         },
         {
@@ -711,9 +696,7 @@
             "samplerCalls": 44
           },
           "curtain": {
-            "coverUps": [
-              1722.4
-            ],
+            "coverUps": [1722.4],
             "reveals": [
               {
                 "atMs": 17214.8,
@@ -956,11 +939,7 @@
             "revealFrameMs": 66.4,
             "medianFrameMs": 8.4,
             "iqrFrameMs": 2.3,
-            "windowFrames": [
-              45,
-              198,
-              538
-            ],
+            "windowFrames": [45, 198, 538],
             "hitches": [
               {
                 "atMs": 54,
@@ -1068,11 +1047,7 @@
           "coverToSettledMs": 24217,
           "transferToSettledMs": null,
           "fadeEndMs": 377.3,
-          "samplerWindowsMs": [
-            1.7,
-            12.5,
-            22.7
-          ],
+          "samplerWindowsMs": [1.7, 12.5, 22.7],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -1266,12 +1241,7 @@
             "over50": 13,
             "over100": 4,
             "maxMs": 785.1,
-            "windows": [
-              [
-                17214.8,
-                27214.8
-              ]
-            ]
+            "windows": [[17214.8, 27214.8]]
           }
         },
         {
@@ -1293,9 +1263,7 @@
             "samplerCalls": 47
           },
           "curtain": {
-            "coverUps": [
-              1652.4
-            ],
+            "coverUps": [1652.4],
             "reveals": [
               {
                 "atMs": 16324.8,
@@ -1538,11 +1506,7 @@
             "revealFrameMs": 59.1,
             "medianFrameMs": 7.6,
             "iqrFrameMs": 2.1,
-            "windowFrames": [
-              80,
-              260,
-              645
-            ],
+            "windowFrames": [80, 260, 645],
             "hitches": [
               {
                 "atMs": 55.4,
@@ -1630,11 +1594,7 @@
           "coverToSettledMs": 18576.1,
           "transferToSettledMs": null,
           "fadeEndMs": 376.4,
-          "samplerWindowsMs": [
-            5.2,
-            12.3,
-            24.9
-          ],
+          "samplerWindowsMs": [5.2, 12.3, 24.9],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -1828,12 +1788,7 @@
             "over50": 8,
             "over100": 3,
             "maxMs": 368.3,
-            "windows": [
-              [
-                16324.8,
-                26324.8
-              ]
-            ]
+            "windows": [[16324.8, 26324.8]]
           }
         },
         {
@@ -1855,9 +1810,7 @@
             "samplerCalls": 47
           },
           "curtain": {
-            "coverUps": [
-              2546.1
-            ],
+            "coverUps": [2546.1],
             "reveals": [
               {
                 "atMs": 17593.5,
@@ -2100,11 +2053,7 @@
             "revealFrameMs": 64.2,
             "medianFrameMs": 8,
             "iqrFrameMs": 2.2,
-            "windowFrames": [
-              79,
-              286,
-              609
-            ],
+            "windowFrames": [79, 286, 609],
             "hitches": [
               {
                 "atMs": 52.7,
@@ -2192,11 +2141,7 @@
           "coverToSettledMs": 19155.2,
           "transferToSettledMs": null,
           "fadeEndMs": 381.9,
-          "samplerWindowsMs": [
-            5.7,
-            13.5,
-            27.6
-          ],
+          "samplerWindowsMs": [5.7, 13.5, 27.6],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -2390,12 +2335,7 @@
             "over50": 8,
             "over100": 2,
             "maxMs": 375.3,
-            "windows": [
-              [
-                17593.5,
-                27593.5
-              ]
-            ]
+            "windows": [[17593.5, 27593.5]]
           }
         },
         {
@@ -2417,9 +2357,7 @@
             "samplerCalls": 47
           },
           "curtain": {
-            "coverUps": [
-              1579.4
-            ],
+            "coverUps": [1579.4],
             "reveals": [
               {
                 "atMs": 16292.3,
@@ -2662,11 +2600,7 @@
             "revealFrameMs": 226.1,
             "medianFrameMs": 7.8,
             "iqrFrameMs": 2,
-            "windowFrames": [
-              80,
-              276,
-              610
-            ],
+            "windowFrames": [80, 276, 610],
             "hitches": [
               {
                 "atMs": 60.7,
@@ -2770,11 +2704,7 @@
           "coverToSettledMs": 26863.8,
           "transferToSettledMs": null,
           "fadeEndMs": 391.7,
-          "samplerWindowsMs": [
-            4.6,
-            11.5,
-            24.1
-          ],
+          "samplerWindowsMs": [4.6, 11.5, 24.1],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -2970,12 +2900,7 @@
             "over50": 11,
             "over100": 4,
             "maxMs": 384.9,
-            "windows": [
-              [
-                16292.3,
-                26292.3
-              ]
-            ]
+            "windows": [[16292.3, 26292.3]]
           }
         },
         {
@@ -2997,9 +2922,7 @@
             "samplerCalls": 47
           },
           "curtain": {
-            "coverUps": [
-              1583
-            ],
+            "coverUps": [1583],
             "reveals": [
               {
                 "atMs": 16279.3,
@@ -3242,11 +3165,7 @@
             "revealFrameMs": 223.3,
             "medianFrameMs": 7.3,
             "iqrFrameMs": 2,
-            "windowFrames": [
-              99,
-              346,
-              678
-            ],
+            "windowFrames": [99, 346, 678],
             "hitches": [
               {
                 "atMs": 63.5,
@@ -3326,11 +3245,7 @@
           "coverToSettledMs": 26070.5,
           "transferToSettledMs": null,
           "fadeEndMs": 375.5,
-          "samplerWindowsMs": [
-            4,
-            11.9,
-            25.5
-          ],
+          "samplerWindowsMs": [4, 11.9, 25.5],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -3526,12 +3441,7 @@
             "over50": 5,
             "over100": 2,
             "maxMs": 223.3,
-            "windows": [
-              [
-                16279.3,
-                26279.3
-              ]
-            ]
+            "windows": [[16279.3, 26279.3]]
           }
         },
         {
@@ -3553,9 +3463,7 @@
             "samplerCalls": 44
           },
           "curtain": {
-            "coverUps": [
-              1616
-            ],
+            "coverUps": [1616],
             "reveals": [
               {
                 "atMs": 16131.8,
@@ -3798,11 +3706,7 @@
             "revealFrameMs": 55.5,
             "medianFrameMs": 7.3,
             "iqrFrameMs": 1.8,
-            "windowFrames": [
-              45,
-              68,
-              660
-            ],
+            "windowFrames": [45, 68, 660],
             "hitches": [
               {
                 "atMs": 53.8,
@@ -3890,11 +3794,7 @@
           "coverToSettledMs": 19673.8,
           "transferToSettledMs": null,
           "fadeEndMs": 372.1,
-          "samplerWindowsMs": [
-            2.9,
-            6.4,
-            23
-          ],
+          "samplerWindowsMs": [2.9, 6.4, 23],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -4090,12 +3990,7 @@
             "over50": 8,
             "over100": 3,
             "maxMs": 2393.5,
-            "windows": [
-              [
-                16131.8,
-                26131.8
-              ]
-            ]
+            "windows": [[16131.8, 26131.8]]
           }
         }
       ],
@@ -4119,9 +4014,7 @@
             "samplerCalls": 41
           },
           "curtain": {
-            "coverUps": [
-              5373.1
-            ],
+            "coverUps": [5373.1],
             "reveals": [
               {
                 "atMs": 23308.4,
@@ -4217,9 +4110,7 @@
                 "busyMs": 2167.86,
                 "busySamples": 6,
                 "liveProgramEvents": 1,
-                "liveProgramKeys": [
-                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39"
-                ],
+                "liveProgramKeys": ["tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39"],
                 "arrivalEvents": 0
               },
               "walk": {
@@ -4255,9 +4146,7 @@
                 "busyMs": 11200.23,
                 "busySamples": 30,
                 "liveProgramEvents": 1,
-                "liveProgramKeys": [
-                  "tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39"
-                ],
+                "liveProgramKeys": ["tripo_material_707ecfb8-a626-48cc-9068-f65a1df86c39"],
                 "arrivalEvents": 0
               }
             },
@@ -4367,11 +4256,7 @@
             "revealFrameMs": 405.2,
             "medianFrameMs": 8.1,
             "iqrFrameMs": 3.9,
-            "windowFrames": [
-              72,
-              190,
-              572
-            ],
+            "windowFrames": [72, 190, 572],
             "hitches": [
               {
                 "atMs": 74.6,
@@ -4483,11 +4368,7 @@
           "coverToSettledMs": 25561.8,
           "transferToSettledMs": null,
           "fadeEndMs": 404.7,
-          "samplerWindowsMs": [
-            8.3,
-            9.1,
-            21.9
-          ],
+          "samplerWindowsMs": [8.3, 9.1, 21.9],
           "introPlayed": false,
           "valid": true,
           "invalidReasons": [],
@@ -4719,26 +4600,10 @@
         "coverToSettledMs": 19673.8,
         "coverToSettledCensored": false,
         "fadeEndMs": 376.4,
-        "busyMs": [
-          673.53,
-          2278.01,
-          3738.57
-        ],
-        "busyPerSecondMs": [
-          389.62,
-          747.98,
-          748.69
-        ],
-        "busyPerFrameMs": [
-          7.768,
-          8.631,
-          5.731
-        ],
-        "samplerMs": [
-          4.6,
-          11.9,
-          24.9
-        ],
+        "busyMs": [673.53, 2278.01, 3738.57],
+        "busyPerSecondMs": [389.62, 747.98, 748.69],
+        "busyPerFrameMs": [7.768, 8.631, 5.731],
+        "samplerMs": [4.6, 11.9, 24.9],
         "introPlayedRuns": 0,
         "cacheStates": {
           "warm": 7
@@ -5122,9 +4987,7 @@
         "visibleOver50": 8,
         "visibleOver100": 3,
         "visibleMaxMs": 375.3,
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "gpuPrepTruncatedRuns": 0
       }
     }

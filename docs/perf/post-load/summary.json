@@ -15,9 +15,7 @@
     "generatedAt": "2026-11-25T20:56:57.112Z",
     "rederivedAt": "2026-11-25T20:56:57.112Z"
   },
-  "gitHeads": [
-    "2e168a51f43cac260e50a52765f4b0a42c97e3ad"
-  ],
+  "gitHeads": ["2e168a51f43cac260e50a52765f4b0a42c97e3ad"],
   "mixedCommits": false,
   "duplicates": [],
   "cells": [
@@ -42,9 +40,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 28,
         "over50Spread": {
           "n": 7,
@@ -164,9 +160,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 36,
         "over50Spread": {
           "n": 7,
@@ -335,9 +329,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 3,
         "over50Spread": {
           "n": 7,
@@ -472,9 +464,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 2,
         "over50Spread": {
           "n": 7,
@@ -658,9 +648,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -795,9 +783,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 2,
         "over50Spread": {
           "n": 7,
@@ -981,9 +967,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 3,
         "over50Spread": {
           "n": 7,
@@ -1240,9 +1224,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -1377,9 +1359,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -1563,9 +1543,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 3,
         "over50Spread": {
           "n": 7,
@@ -1822,9 +1800,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 8,
         "over50Spread": {
           "n": 7,
@@ -1944,9 +1920,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 8,
         "over50Spread": {
           "n": 7,
@@ -2115,9 +2089,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -2252,9 +2224,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -2438,9 +2408,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -2575,9 +2543,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -2761,9 +2727,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 0,
         "over50Spread": {
           "n": 7,
@@ -3020,9 +2984,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 0,
         "over50Spread": {
           "n": 7,
@@ -3157,9 +3119,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 0,
         "over50Spread": {
           "n": 7,
@@ -3343,9 +3303,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 1,
         "over50Spread": {
           "n": 7,
@@ -3602,9 +3560,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 19,
         "over50Spread": {
           "n": 7,
@@ -3724,9 +3680,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 3,
         "over50Spread": {
           "n": 7,
@@ -3861,9 +3815,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 3,
         "over50Spread": {
           "n": 7,
@@ -3998,9 +3950,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 5,
         "over50Spread": {
           "n": 7,
@@ -4137,9 +4087,7 @@
         "invalidReasons": {
           "error": 1
         },
-        "observedKinds": [
-          "reveal"
-        ],
+        "observedKinds": ["reveal"],
         "over50": 0,
         "over50Spread": {
           "n": 6,
@@ -4274,9 +4222,7 @@
         "noRevealRuns": 0,
         "errorRuns": 0,
         "invalidReasons": {},
-        "observedKinds": [
-          "position-jump"
-        ],
+        "observedKinds": ["position-jump"],
         "over50": 4,
         "over50Spread": {
           "n": 7,
