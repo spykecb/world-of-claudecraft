@@ -5,7 +5,7 @@ export const VIEW_CREATE_BUDGET_HIGH = 8;
 export const VIEW_CREATE_SLOW_FRAME_MS = 33;
 export const VIEW_CREATE_HITCH_FRAME_MS = 50;
 export const VIEW_CREATE_BACKOFF_SECONDS = 0.75;
-/** The per-frame view count under a SETTLE curtain, on every tier: well above
+/** The per-frame view count under a SETTLE curtain, on every preset: well above
  *  any crowd inside the create range, so the count never decides how fast the
  *  warm set builds. The covered frame's TIME slice below is the real bound.
  *  A constrained-memory device keeps its live count instead: the entry is its

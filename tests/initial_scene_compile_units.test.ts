@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { CompileGateResult } from '../src/render/compile_gate';
+import { visibleSceneLinkPending } from '../src/render/initial_frame_core';
 import {
   buildInitialSceneCompileUnits,
   type InitialSceneCompileTail,
@@ -122,6 +123,30 @@ describe('buildInitialSceneCompileUnits', () => {
     await run(units);
     expect(compiled).toEqual([visible]);
     expect(onCompiledRoot).toHaveBeenCalledOnce();
+  });
+
+  it('names the visible scene so the entry horizon gate can see it, and a catalog so it cannot', () => {
+    const scene = new THREE.Scene();
+    const catalog = new THREE.Group();
+    catalog.add(mesh(new THREE.MeshLambertMaterial()));
+    scene.add(mesh(new THREE.MeshBasicMaterial()), catalog);
+    const units = buildInitialSceneCompileUnits({
+      scene,
+      stagedGroups: [['props', catalog]],
+      includeGroup: () => true,
+      playerX: 0,
+      playerZ: 0,
+      batchSize: 1,
+      sharedDedupe: { seen: new Set(), seenKeys: new Set() },
+      compileColor: async () => undefined,
+      compileShadow: async () => undefined,
+      onCompiledRoot() {},
+    });
+    const pending = (id: string) =>
+      visibleSceneLinkPending([{ id, submittedAtMs: null, settledAtMs: null, failedAtMs: null }]);
+
+    expect(units.map((unit) => unit.id)).toEqual(['scene:0', 'props:0']);
+    expect(units.map((unit) => pending(unit.id))).toEqual([true, false]);
   });
 
   it('traverses a selected hidden staged catalog explicitly', async () => {
