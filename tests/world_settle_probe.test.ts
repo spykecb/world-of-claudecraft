@@ -97,8 +97,11 @@ function fake(): Fake {
     farBakeLane: f.farBake,
     horizon: { isActive: () => f.horizon.active, currentHoldReason: () => f.horizon.reason },
     horizonLive: () => f.horizon.live,
-    delveInteriors: { owedAt: () => f.delve.n },
-    staticInteriors: { owedAt: () => f.statics.n },
+    // Owed only at the player's own position, so a probe that asks elsewhere reads nothing.
+    delveInteriors: { owedAt: (x, z) => (x === f.origin.x && z === f.origin.z ? f.delve.n : 0) },
+    staticInteriors: {
+      owedAt: (x, z) => (x === f.origin.x && z === f.origin.z ? f.statics.n : 0),
+    },
     viewCandidates: () => f.candidates,
     views: () => f.views,
     zones: () => f.zones,
@@ -125,6 +128,9 @@ afterEach(() => {
   loads.demandWaiting = loads.demandActive = loads.backgroundWaiting = loads.backgroundActive = 0;
   streamPending = 0;
 });
+
+/** Not the origin and not symmetric: a dropped or swapped coordinate shows. */
+const OFF_ORIGIN = { x: 12, z: -34 };
 
 function kindsOf(v: ReturnType<ReturnType<typeof createWorldSettleProbe>['snapshot']>) {
   return v.blockers.map((b) => `${b.kind}:${b.remaining}`);
@@ -194,6 +200,7 @@ describe('createWorldSettleProbe', () => {
       'delve interiors',
       (f: Fake) => {
         f.delve.n = 3;
+        f.origin = OFF_ORIGIN;
       },
       'delve-interior:3',
     ],
@@ -201,6 +208,7 @@ describe('createWorldSettleProbe', () => {
       'static interiors',
       (f: Fake) => {
         f.statics.n = 1;
+        f.origin = OFF_ORIGIN;
       },
       'static-interior:1',
     ],

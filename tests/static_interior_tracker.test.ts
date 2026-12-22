@@ -105,7 +105,11 @@ describe('static interior loading', () => {
     expect(tracker.inFlightCount()).toBe(0);
     expect(tracker.owedAt(at.x, at.z)).toBe(1);
     expect(tracker.owedAt(0, 0)).toBe(0);
-    await tracker.prepareDungeon(dungeon, at.z);
+    // A build in flight counts wherever the player stands (an arena has no dungeon of its own).
+    const building = tracker.prepareDungeon(dungeon, at.z);
+    expect(tracker.owedAt(0, 0)).toBe(1);
+    await building;
+    expect(tracker.owedAt(0, 0)).toBe(0);
     expect(tracker.owedAt(at.x, at.z)).toBe(0);
   });
 });
