@@ -102,7 +102,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 650,
       decalRadiusYd: 340,
       viewInterestYd: 80,
-      settleProbeYd: 340,
     },
   },
   {
@@ -118,7 +117,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 650,
       decalRadiusYd: 420,
       viewInterestYd: 80,
-      settleProbeYd: 700,
     },
   },
   {
@@ -134,7 +132,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 650,
       decalRadiusYd: 420,
       viewInterestYd: 80,
-      settleProbeYd: 700,
     },
   },
   {
@@ -150,7 +147,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 650,
       decalRadiusYd: 420,
       viewInterestYd: 80,
-      settleProbeYd: 700,
     },
   },
   {
@@ -166,7 +162,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 650,
       decalRadiusYd: 420,
       viewInterestYd: 80,
-      settleProbeYd: 700,
     },
   },
   {
@@ -183,7 +178,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 650,
       decalRadiusYd: 420,
       viewInterestYd: 80,
-      settleProbeYd: 700,
     },
   },
   {
@@ -199,7 +193,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 160,
       decalRadiusYd: 160,
       viewInterestYd: 80,
-      settleProbeYd: 160,
     },
   },
   {
@@ -215,7 +208,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 160,
       decalRadiusYd: 160,
       viewInterestYd: 80,
-      settleProbeYd: 160,
     },
   },
   {
@@ -231,7 +223,6 @@ const CASES: readonly { name: string; caps: GfxCapabilities; tier: string; warm:
       placedAssetRadiusYd: 160,
       decalRadiusYd: 160,
       viewInterestYd: 80,
-      settleProbeYd: 160,
     },
   },
 ];
@@ -341,13 +332,6 @@ describe('warm radius: THE RULE', () => {
       expect(warm.zoneRingYd, flag).toBe(ARRIVAL_NEIGHBOR_STREAM_RADIUS);
       expect(warm.placedAssetRadiusYd, flag).toBe(ARRIVAL_NEIGHBOR_STREAM_RADIUS);
       expect(warm.decalRadiusYd, flag).toBe(ARRIVAL_NEIGHBOR_STREAM_RADIUS);
-    }
-  });
-
-  it('the settle probe covers the zone ring and the view ring', () => {
-    for (const c of CASES) {
-      const warm = resolveWarmRadii(presetOf(c));
-      expect(warm.settleProbeYd).toBe(Math.max(warm.zoneRingYd, warm.viewInterestYd));
     }
   });
 

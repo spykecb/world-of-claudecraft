@@ -27,9 +27,10 @@
 // Registered in UI_PURE_CORES (tests/architecture.test.ts); tested by
 // tests/load_settle.test.ts.
 
-/** The settle radius around the player, in yards. Today's radius (the perf
- *  readout's, world_settle_probe.ts WORLD_SETTLE_PERF_RADIUS); the warm-radius
- *  phase widens it to the tier's full draw set. */
+/** The settle radius around the player, in yards (the perf readout's,
+ *  world_settle_probe.ts WORLD_SETTLE_PERF_RADIUS). Never widen it to the draw
+ *  set: a build that did held every High teleport to its cap on far zones, and the
+ *  user chose not to wait for them (docs/load-screen-settle/state.md, decision 3). */
 export const LOAD_SETTLE_RADIUS_YD = 80;
 
 /** The first poll a 'settled' reading is trusted on (see THE RULE). */

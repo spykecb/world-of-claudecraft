@@ -12,7 +12,6 @@ import {
   gpuPrepKindOfLabel,
   gpuPrepSettleCoverAdmits,
   gpuPrepSettleTailShareAdmits,
-  SETTLE_COVER_DEBT_FLOOR_FRAMES,
   SETTLE_COVER_DEBT_PIECE_WIDTH,
   SETTLE_COVER_DEBT_TAIL_LIMIT,
   SETTLE_COVER_FRAME_CEILING_MS,
@@ -1060,10 +1059,9 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
       }
       budget.noteFrame(16);
     }
-    // One unit every covered frame beside the arrival (the floor run is zero frames),
+    // One unit every covered frame beside the arrival,
     // never a burst: the Phase 5 bench measured the old five-frame trickle leaving
     // seven of thirteen boot scene units to run live after the cap.
-    expect(SETTLE_COVER_DEBT_FLOOR_FRAMES).toBe(0);
     expect(admittedAt).toEqual([0, 1, 2, 3, 4, 5]);
     expect(budget.snapshot().settleFloorAdmits).toBe(6);
   });
@@ -1089,7 +1087,7 @@ describe('gpu prep budget: the settle cover drains the debt AFTER the arrival', 
     expect(live.snapshot().settleFloorAdmits).toBe(0);
   });
 
-  it('debt floor: stays under the cover ceiling and keeps its run across a full frame', () => {
+  it('debt floor: stays under the cover ceiling and runs again on the next frame', () => {
     const budget = budgetAt(16);
     budget.record('scene', 2);
     budget.spend(SETTLE_COVER_FRAME_CEILING_MS);

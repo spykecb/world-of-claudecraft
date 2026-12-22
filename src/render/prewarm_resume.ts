@@ -341,34 +341,14 @@ export function buildPrewarmCompileUnits<T extends object>(
 }
 
 /**
- * Run a unit's pieces one after the other through `runPiece` (the caller's
- * queue submission), every piece attempted, the first failure rethrown at the
- * end: the contract `run` has for the batch, kept for the per-root shape.
- */
-export async function runPrewarmPiecesSerially(
-  pieces: readonly PrewarmResumeUnitPiece[],
-  runPiece: (piece: PrewarmResumeUnitPiece) => Promise<unknown>,
-): Promise<void> {
-  let failure: { reason: unknown } | null = null;
-  for (const piece of pieces) {
-    try {
-      await runPiece(piece);
-    } catch (reason) {
-      failure ??= { reason };
-    }
-  }
-  if (failure) throw failure.reason;
-}
-
-/**
  * Run a unit's pieces with up to `width()` of them in flight at once, launched
- * in order, under the same contract as `runPrewarmPiecesSerially`: every piece
- * attempted, the first failure (in settle order) rethrown once all have
- * settled, and the call resolves only when every piece has. The width is
+ * in order, under the contract `run` has for the batch: every piece attempted,
+ * the first failure (in settle order) rethrown once all have settled, and the
+ * call resolves only when every piece has. The width is
  * re-read before each launch, so a width that drops mid-unit (a settle curtain
  * lifting) stops new launches until the pieces in flight fall under it; a
- * non-finite or sub-1 width reads as 1. At width 1 the launch order and the
- * one-at-a-time shape are the serial helper's.
+ * non-finite or sub-1 width reads as 1. At width 1 the pieces run
+ * strictly one after the other (the live shape).
  */
 export async function runPrewarmPiecesBounded(
   pieces: readonly PrewarmResumeUnitPiece[],

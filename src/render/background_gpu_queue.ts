@@ -891,15 +891,6 @@ export function createBackgroundGpuQueue(opts?: {
     return found;
   };
 
-  /**
-   * Index of the unit to start next: highest priority, FIFO within a priority,
-   * and with an armed admission the first such candidate it admits. Returns -1
-   * only when every pending candidate was refused.
-   *
-   * Allocation-free by design (this runs per unit start, and the pending array
-   * is the one thing a burst makes long): candidates are marked with the pass
-   * that refused them instead of being copied into a sorted list.
-   */
   /** A released-tail candidate whose lane share is full (see
    *  GpuWorkAdmission.tailShareAdmits). Records the pass-over, so a park that
    *  follows also waits on a tail settling, which is what frees the share. */
@@ -910,6 +901,15 @@ export function createBackgroundGpuQueue(opts?: {
     return true;
   };
 
+  /**
+   * Index of the unit to start next: highest priority, FIFO within a priority,
+   * and with an armed admission the first such candidate it admits. Returns -1
+   * only when every pending candidate was refused.
+   *
+   * Allocation-free by design (this runs per unit start, and the pending array
+   * is the one thing a burst makes long): candidates are marked with the pass
+   * that refused them instead of being copied into a sorted list.
+   */
   const selectNext = (tailFreeOnly: boolean): number => {
     shareSkipped = false;
     if (!admission || lastFrameAt === null) {

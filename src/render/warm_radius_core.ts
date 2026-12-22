@@ -1,8 +1,10 @@
 // How far each streaming system builds out behind the loading curtain.
 //
-// Behind the curtain every streaming system warms the tier's full draw set
-// around the spawn, so the first live frame pays no catch-up builds. This core
-// says HOW FAR, per system, as a pure function of the STATIC graphics preset
+// Behind the curtain every streaming system builds toward the tier's draw set
+// around the spawn. The curtain does not wait for all of it (user decision,
+// 2026-12-22): the settle verdict counts zones and views inside its own probe
+// radius only (src/game/load_settle_core.ts LOAD_SETTLE_RADIUS_YD), and the
+// outer zones stream on after the reveal. This core says HOW FAR, per system, as a pure function of the STATIC graphics preset
 // (GFX, the profile the player picked or the device was assigned). It never
 // reads the frame-budget governor, a live quality level, or frame time: two
 // players on the same preset standing in the same spot warm the same world
@@ -124,8 +126,6 @@ export interface WarmRadii {
   readonly decalRadiusYd: number;
   /** Entity views: the renderer's create range, identical on every preset. */
   readonly viewInterestYd: number;
-  /** The radius the settle verdict counts pending zones and views in. */
-  readonly settleProbeYd: number;
 }
 
 /** The GFX fields the adapter reads (a structural subset of the static settings). */
@@ -200,7 +200,6 @@ export function liveResidencyRadii(preset: WarmRadiusPreset): WarmRadii {
     placedAssetRadiusYd: WARM_PLACED_ASSET_STREAM_RADIUS_YD,
     decalRadiusYd: Math.min(DECAL_RANGE_MAX, zoneRingYd),
     viewInterestYd,
-    settleProbeYd: Math.max(zoneRingYd, viewInterestYd),
   };
 }
 
@@ -220,7 +219,6 @@ export function resolveWarmRadii(preset: WarmRadiusPreset): WarmRadii {
     decalRadiusYd: cap(live.decalRadiusYd),
     // Never tier-scaled or memory-capped: views are actionable information.
     viewInterestYd: live.viewInterestYd,
-    settleProbeYd: Math.max(zoneRingYd, live.viewInterestYd),
   };
 }
 

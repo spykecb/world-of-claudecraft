@@ -23,7 +23,6 @@ import {
   resumeDroppedPrewarmEntries,
   runPrewarmCompileResumeUnit,
   runPrewarmPiecesBounded,
-  runPrewarmPiecesSerially,
   settlePrewarmBeforePublish,
   trackPrefetch,
   waitForPrefetch,
@@ -152,6 +151,38 @@ describe('resumeDroppedPrewarmEntries', () => {
     // An explicit hook wins.
     expect(await run(false, true)).toEqual(live);
     expect(await run(true, false)).toEqual(covered);
+  });
+
+  it('keeps units one at a time even behind the curtain', async () => {
+    // Overlapping units was tried and reverted (41b58763ee): it moved nothing.
+    setArrivalCover(true);
+    setArrivalSettle(true);
+    const started: string[] = [];
+    const release: (() => void)[] = [];
+    const units = ['scene:0', 'scene:1'].map((id) => ({
+      id,
+      run: () => {
+        started.push(id);
+        return new Promise<void>((resolve) => void release.push(resolve));
+      },
+    }));
+    const flush = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+    try {
+      const done = resumeDroppedPrewarmEntries([{ id: 'programs.compile-submit', units }], {
+        idleSlot: async () => {},
+      });
+      await flush();
+      expect(started).toEqual(['scene:0']);
+      release[0]();
+      await flush();
+      expect(started).toEqual(['scene:0', 'scene:1']);
+      release[1]();
+      await done;
+    } finally {
+      resetArrivalCoverForTest();
+    }
   });
 
   it('runs bounded pieces up to the width at once, in order, every piece attempted', async () => {
@@ -359,7 +390,7 @@ describe('resumeDroppedPrewarmEntries', () => {
   it('a batch unit also offers one PIECE per root, each its own unit: the roots one at a time, every root attempted', async () => {
     // The live resume lane's shape: `run` launches the batch together (the
     // boot shape); the pieces run one root each through the caller's queue
-    // (runPrewarmPiecesSerially), so a root's second arm never fires as one
+    // (runPrewarmPiecesBounded at width 1), so a root's second arm never fires as one
     // continuation burst with its batch-mates, and the queue re-arbitrates
     // between roots instead of holding for the whole batch's settle.
     const roots = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -382,10 +413,14 @@ describe('resumeDroppedPrewarmEntries', () => {
 
     const submitted: string[] = [];
     await expect(
-      runPrewarmPiecesSerially(unit.pieces ?? [], (piece) => {
-        submitted.push(piece.id);
-        return piece.run();
-      }),
+      runPrewarmPiecesBounded(
+        unit.pieces ?? [],
+        (piece) => {
+          submitted.push(piece.id);
+          return piece.run();
+        },
+        () => 1,
+      ),
     ).rejects.toThrow('b failed');
     expect(submitted).toEqual(['scene:0:0', 'scene:0:1', 'scene:0:2']);
     expect(order).toEqual(['start:a', 'end:a', 'start:b', 'end:b', 'start:c', 'end:c']);
@@ -753,7 +788,6 @@ describe('resumeDroppedPrewarmEntries', () => {
     expect(runner).toContain(
       'return runPrewarmPiecesBounded(pieces, runPiece, deps.pieceWidth ?? settlePieceWidth);',
     );
-    expect(runner).not.toContain('runPrewarmPiecesSerially(pieces');
     expect(runner).toContain(
       'deps.queue.run(piece.run, priority, piece.id, { releaseTail: true })',
     );
