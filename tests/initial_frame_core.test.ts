@@ -8,6 +8,7 @@ import {
   initialFrameDeferral,
   initialFrameLinkDebt,
   initialFrameShouldDefer,
+  visibleSceneLinkPending,
 } from '../src/render/initial_frame_core';
 
 const settled = { submittedAtMs: 10, settledAtMs: 50, failedAtMs: null };
@@ -44,6 +45,23 @@ describe('initialFrameDeferral', () => {
     expect(initialFrameShouldDefer({ deferredUnits: 0, unsettledUnits: 0 })).toBe(false);
     expect(initialFrameShouldDefer({ deferredUnits: 0, unsettledUnits: 1 })).toBe(true);
     expect(initialFrameShouldDefer({ deferredUnits: 3, unsettledUnits: 0 })).toBe(true);
+  });
+});
+
+describe('visibleSceneLinkPending', () => {
+  it('reads the visible scene units and skips every staged catalog', () => {
+    expect(visibleSceneLinkPending([])).toBe(false);
+    expect(visibleSceneLinkPending([{ id: 'scene:0', ...linking }])).toBe(true);
+    expect(visibleSceneLinkPending([{ id: 'scene:1', ...deferred }])).toBe(true);
+    expect(visibleSceneLinkPending([{ id: 'scene:0', ...settled }])).toBe(false);
+    expect(visibleSceneLinkPending([{ id: 'scene:0', ...failed }])).toBe(false);
+    expect(
+      visibleSceneLinkPending([
+        { id: 'props:0', ...deferred },
+        { id: 'great-tree:0', ...linking },
+        { id: 'scene:0', ...settled },
+      ]),
+    ).toBe(false);
   });
 });
 

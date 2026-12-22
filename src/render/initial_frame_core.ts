@@ -24,6 +24,27 @@ export interface InitialFrameCompileRecord {
   failedAtMs: number | null;
 }
 
+/** A compile lifecycle record with its unit id (`<compile group>:<batch>`). */
+export interface SceneCompileRecord extends InitialFrameCompileRecord {
+  id: string;
+}
+
+/**
+ * Whether the VISIBLE scene still owes links: the entry detail horizon's compile gate. The
+ * staged catalogs (props, great-tree, npcs, ...) are hidden twins of what may appear later;
+ * a slow boot resumes them as post-paint debt, and whatever they cover waits on its own
+ * reveal gate, so they never hold a ring. Allocation-free: read every covered frame.
+ */
+export function visibleSceneLinkPending(records: readonly SceneCompileRecord[]): boolean {
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
+    if (!record.id.startsWith('scene:')) continue;
+    if (record.submittedAtMs === null) return true;
+    if (record.settledAtMs === null && record.failedAtMs === null) return true;
+  }
+  return false;
+}
+
 export interface LinkDebt {
   /** Units recorded by the submit lane but never submitted (handed to the
    *  resume lane by the deadline-aware submit loop). */

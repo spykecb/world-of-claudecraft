@@ -13,7 +13,7 @@ import {
   entryDetailHorizonRemainingSteps,
   entrySceneryCullFar,
 } from './entry_detail_horizon_core';
-import { type InitialFrameCompileRecord, initialFrameDeferral } from './initial_frame_core';
+import { type SceneCompileRecord, visibleSceneLinkPending } from './initial_frame_core';
 
 export interface EntryDetailHorizonSample {
   enabled: boolean;
@@ -99,7 +99,7 @@ export class EntryDetailHorizonAdmission {
   advanceFromFrame(
     enabled: boolean,
     targetFar: number,
-    records: readonly InitialFrameCompileRecord[] | null,
+    records: readonly SceneCompileRecord[] | null,
     terrainReadyFar: number,
     frameMs: number,
     externallyPaced = false,
@@ -138,7 +138,7 @@ export class EntryDetailHorizonAdmission {
       return this.demand;
     }
     const compileReady =
-      this.compileSettled || records === null || initialFrameDeferral(records) === null;
+      this.compileSettled || records === null || !visibleSceneLinkPending(records);
     if (compileReady) this.compileSettled = true;
     return this.advance({
       enabled,

@@ -113,7 +113,7 @@ describe('entry detail horizon admission', () => {
     admission.advanceFromFrame(
       true,
       700,
-      [{ submittedAtMs: 1, settledAtMs: null, failedAtMs: null }],
+      [{ id: 'scene:0', submittedAtMs: 1, settledAtMs: null, failedAtMs: null }],
       700,
       10,
     );
@@ -144,7 +144,7 @@ describe('entry detail horizon admission', () => {
     admission.advanceFromFrame(
       true,
       700,
-      [{ submittedAtMs: 1, settledAtMs: null, failedAtMs: null }],
+      [{ id: 'scene:0', submittedAtMs: 1, settledAtMs: null, failedAtMs: null }],
       700,
       10,
     );
@@ -474,7 +474,7 @@ describe('entry detail horizon admission', () => {
       expect(admission.remainingSteps()).toBe(0);
       admission.arm(700, true);
       expect(admission.remainingSteps()).toBe(3);
-      const pending = [{ submittedAtMs: 1, settledAtMs: null, failedAtMs: null }];
+      const pending = [{ id: 'scene:0', submittedAtMs: 1, settledAtMs: null, failedAtMs: null }];
       admission.advanceFromFrame(true, 700, pending, 700, COVER_FRAME_MS, false, true);
       expect(admission.currentHoldReason()).toBe('compile-debt');
       admission.advanceFromFrame(true, 700, [], 300, COVER_FRAME_MS, false, true);
@@ -490,6 +490,47 @@ describe('entry detail horizon admission', () => {
       expect(admission.remainingSteps()).toBe(0);
       expect(admission.snapshot()).toMatchObject({ active: false, cap: 700, sceneryCap: null });
       expect(admission.snapshot().transitions.map((t) => t.to)).toEqual([360, 520, 700]);
+    });
+
+    it('waits for the visible scene only: hidden catalog units never hold a ring', () => {
+      // A slow boot resumes the staged catalogs (props, great-tree, npcs...) as post-paint
+      // debt. Counting them kept every ring shut to the cap in 6 of 21 logins.
+      const catalog = ['props:0', 'great-tree:0', 'npcs:0', 'scenery:0'].map((id, i) => ({
+        id,
+        submittedAtMs: i === 0 ? 1 : null,
+        settledAtMs: null,
+        failedAtMs: null,
+      }));
+      const scene = { id: 'scene:3', submittedAtMs: null, settledAtMs: null, failedAtMs: null };
+      const admission = new EntryDetailHorizonAdmission(700);
+      admission.arm(700, true);
+      const blocked = [...catalog, scene];
+      admission.advanceFromFrame(true, 700, blocked, 700, COVER_FRAME_MS, false, true);
+      expect(admission.currentHoldReason()).toBe('compile-debt');
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_COVERED_STABLE_FRAMES; i++) {
+        admission.advanceFromFrame(true, 700, catalog, 700, COVER_FRAME_MS, false, true);
+      }
+      expect(admission.snapshot()).toMatchObject({ cap: 360, holdReason: 'advanced' });
+    });
+
+    it('a cap lift keeps the rings the curtain opened through the reveal grace', () => {
+      // The horizon is still ACTIVE here (terrain holds the last ring), so the core itself
+      // must honour the grace; a completed horizon never asks it.
+      const admission = new EntryDetailHorizonAdmission(700);
+      admission.arm(700, true);
+      while (admission.snapshot().cap < 520) {
+        admission.advanceFromFrame(true, 700, null, 520, COVER_FRAME_MS, false, true);
+      }
+      expect(admission.isActive()).toBe(true);
+      const slowMs = ENTRY_DETAIL_HORIZON_SHED_MS + 30;
+      const graceFrames = Math.floor(ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS / slowMs);
+      for (let i = 0; i < graceFrames; i++) {
+        expect(admission.advanceFromFrame(true, 700, null, 520, slowMs)).toBe(520);
+      }
+      for (let i = 0; i < ENTRY_DETAIL_HORIZON_SHED_FRAMES + 1; i++) {
+        admission.advanceFromFrame(true, 700, null, 520, slowMs);
+      }
+      expect(admission.snapshot().cap).toBe(360);
     });
 
     it('hands a covered ring to the live rules at the reveal, after a grace of fed frame time', () => {
