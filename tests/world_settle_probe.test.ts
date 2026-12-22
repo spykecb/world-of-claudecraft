@@ -288,6 +288,15 @@ describe('createWorldSettleProbe', () => {
     expect(probe.snapshot(80).settled).toBe(true);
   });
 
+  it('drops the terrain hold only for the snapshot that asks (an instance door)', () => {
+    const f = fake();
+    const probe = createWorldSettleProbe(f.sources);
+    f.horizon.active = true;
+    f.horizon.reason = 'terrain';
+    expect(kindsOf(probe.snapshot(80, true))).toEqual([]);
+    expect(kindsOf(probe.snapshot(80))).toEqual(['horizon:1']);
+  });
+
   it('weighs a blocking horizon by the rings it still has to open', () => {
     const f = fake();
     let rings = 3;

@@ -83,14 +83,16 @@
 // is still filling draws the blades it has).
 //
 // HORIZON RULE. The entry horizon blocks (counted per ring left, at least 1) iff it is active
-// AND its hold reason is not 'inactive', 'complete' or 'terrain'. A 'terrain' hold waits
-// for ground past the open ring (240 yd at least), which is the far-zone wait the
-// streaming rule above rules out: the near zones are their own blocker. Every other
-// reason ('compile-debt', 'frame', 'stabilizing', 'advanced', and any
+// AND its hold reason is not 'inactive' or 'complete'. Every other reason
+// ('compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced', and any
 // reason string this core has not heard of) blocks while the horizon is
 // active: an unknown reason means the horizon has not said it is done, and the
 // safe direction is to keep waiting, never to settle early. An inactive
 // horizon never blocks whatever its reason string says.
+// `nearGroundOnly` is the one exemption: an instance door's curtain does not wait on a
+// 'terrain' hold (ground past the open ring). Walking out returns the player to scenery
+// that was already drawn, and the wait ran that curtain to its cap. A teleport keeps the
+// wait: without it the rings opened in view (progress.md, Phase 7).
 //
 // BAD READINGS. Every count is clamped on the way in: a negative, NaN or
 // infinite reading is treated as 0. A bad probe therefore never invents a
@@ -220,6 +222,8 @@ export interface WorldSettleInputs {
   horizonRingsLeft: number;
   /** 'inactive' | 'compile-debt' | 'terrain' | 'frame' | 'stabilizing' | 'advanced' | 'complete' */
   horizonHoldReason: string;
+  /** An instance door's curtain: ground past the open ring never holds it (HORIZON RULE). */
+  nearGroundOnly: boolean;
   farVistaReady: boolean;
   delveInteriorsPending: number;
   staticInteriorsInFlight: number;
@@ -361,7 +365,7 @@ export function judgeWorldSettle(
     inputs.horizonActive === true &&
     reason !== 'inactive' &&
     reason !== 'complete' &&
-    reason !== 'terrain';
+    !(inputs.nearGroundOnly && reason === 'terrain');
   addBlocker(
     out,
     IDX_HORIZON,

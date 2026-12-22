@@ -102,8 +102,9 @@ export interface WorldSettleProbe {
    * Judge the world inside `radius` yards of the origin now. Returns the probe's own verdict
    * scratch, overwritten by the next call. Near allocation-free (see the header). The progress
    * peak of THIS verdict belongs to the curtain that polls it; `stats` never touches it.
+   * `nearGroundOnly` drops the wait for ground past the open ring (an instance door).
    */
-  snapshot(radius: number): WorldSettleVerdict;
+  snapshot(radius: number, nearGroundOnly?: boolean): WorldSettleVerdict;
   /** Forget the progress peaks, the curtain's and the perf readout's (a new load or teleport
    *  starts a new run of work). */
   reset(): void;
@@ -212,12 +213,18 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     horizonActive: false,
     horizonRingsLeft: 0,
     horizonHoldReason: 'inactive',
+    nearGroundOnly: false,
     farVistaReady: true,
     delveInteriorsPending: 0,
     staticInteriorsInFlight: 0,
   };
   /** Fill the scratch inputs from the sources and judge them into `into`. */
-  const judge = (radius: number, into: WorldSettleVerdict): WorldSettleVerdict => {
+  const judge = (
+    radius: number,
+    into: WorldSettleVerdict,
+    nearGroundOnly = false,
+  ): WorldSettleVerdict => {
+    inputs.nearGroundOnly = nearGroundOnly;
     sources.gpuQueue.pendingByLane(lanes);
     const gpu = inputs.gpu;
     gpu.bootResume = lanes.bootResume;
@@ -257,7 +264,7 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     return judgeWorldSettle(inputs, into);
   };
   return {
-    snapshot: (radius) => judge(radius, verdict),
+    snapshot: (radius, nearGroundOnly) => judge(radius, verdict, nearGroundOnly),
     reset() {
       // Both peaks belong to the run that just ended, the overlay's included: a smaller run after
       // a big boot would otherwise read near 100% from its first poll.

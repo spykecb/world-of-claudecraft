@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LOAD_SETTLE_RADIUS_YD } from '../src/game/load_settle_core';
 import {
-  arrivalStreamRadiusYd,
+  arrivalReach,
   RIFT_EXIT_STREAM_RADIUS,
   TELEPORT_DISPLACEMENT_YD,
   zoneWarmupMode,
@@ -31,12 +31,12 @@ describe('zone transition warmup policy', () => {
 
   it('streams widest for a rift exit, and only the settle ring for an instance door', () => {
     expect(RIFT_EXIT_STREAM_RADIUS).toBe(240);
-    const radius = (riftExit: boolean, instanceEdge: boolean) =>
-      arrivalStreamRadiusYd({ riftExit, instanceEdge });
-    expect(radius(true, false)).toBe(RIFT_EXIT_STREAM_RADIUS);
-    expect(radius(true, true)).toBe(RIFT_EXIT_STREAM_RADIUS);
-    expect(radius(false, true)).toBe(LOAD_SETTLE_RADIUS_YD);
-    expect(radius(false, false)).toBe(ARRIVAL_NEIGHBOR_STREAM_RADIUS);
+    const reach = (riftExit: boolean, instanceEdge: boolean) =>
+      Object.values(arrivalReach({ riftExit, instanceEdge }));
+    expect(reach(true, false)).toEqual([RIFT_EXIT_STREAM_RADIUS, false]);
+    expect(reach(true, true)).toEqual([RIFT_EXIT_STREAM_RADIUS, false]);
+    expect(reach(false, true)).toEqual([LOAD_SETTLE_RADIUS_YD, true]);
+    expect(reach(false, false)).toEqual([ARRIVAL_NEIGHBOR_STREAM_RADIUS, false]);
   });
 
   it('main.ts forces the curtain on an instance edge, whatever the destination reads', () => {
@@ -44,6 +44,6 @@ describe('zone transition warmup policy', () => {
     expect(src).toContain('const forced = riftExit || ferryRide || edge.instanceEdge;');
     expect(src).toContain('if (!forced && renderer.isZoneReadyAt(');
     expect(src).toContain("if (!forced && zoneWarmupMode(displacement) === 'background') {");
-    expect(src).toContain('neighborRadiusYd: arrivalStreamRadiusYd(edge)');
+    expect(src).toContain('...arrivalReach(edge),');
   });
 });

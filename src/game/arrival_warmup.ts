@@ -27,7 +27,10 @@ import type { LoadSettleArrival } from './load_settle';
  *  (load_settle.ts createWorldSettleWait). The same policy online and offline,
  *  per the WoW model: the character is live on the server while the screen is
  *  up, and nothing about it changes. Never rejects. */
-export type WorldSettleWait = (arrival: LoadSettleArrival) => Promise<unknown>;
+export type WorldSettleWait = (
+  arrival: LoadSettleArrival,
+  nearGroundOnly?: boolean,
+) => Promise<unknown>;
 
 /** The loading-screen strings this chain renders. */
 export type ArrivalWarmupTextKey =
@@ -77,6 +80,8 @@ export interface BlockingArrivalWarmupDeps {
    *  rift exit passes a wider radius: the instance band sits outside the
    *  overworld, so the whole ring around the exit may have been evicted. */
   neighborRadiusYd: number;
+  /** An instance door: the settle wait skips ground past the open ring. */
+  nearGroundOnly?: boolean;
   /** The screen has lifted: restore input and reset the frame clock. */
   onRevealed: () => void;
   /** The chain is over, however it ended. Required: it carries main.ts's
@@ -151,7 +156,7 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
         } catch (err) {
           console.warn('Zone shader prewarm failed', err);
         }
-        await deps.waitForSettle('teleport');
+        await deps.waitForSettle('teleport', deps.nearGroundOnly);
         renderer.markGpuHitchReveal();
         deps.holdWorldDraw(false);
       })

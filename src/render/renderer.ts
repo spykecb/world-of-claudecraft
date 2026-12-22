@@ -3668,9 +3668,9 @@ export class Renderer {
   /** Is the world within `radius` yards ready? Read-only; the verdict is the probe's reused
    *  scratch (world_settle_probe.ts), valid until the next call. `reset` starts a new run
    *  first (a new load or teleport: the progress peak and the perf readout restart). */
-  worldSettleSnapshot(radius: number, reset = false): WorldSettleVerdict {
+  worldSettleSnapshot(radius: number, reset = false, nearGroundOnly = false): WorldSettleVerdict {
     if (reset) this.worldSettleProbe().reset();
-    return this.worldSettleProbe().snapshot(radius);
+    return this.worldSettleProbe().snapshot(radius, nearGroundOnly);
   }
 
   private worldSettleProbe(): WorldSettleProbe {

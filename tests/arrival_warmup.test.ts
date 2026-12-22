@@ -213,6 +213,19 @@ describe('runBlockingArrivalWarmup', () => {
     expect(r.calls).toContain('prepareZonesAround:120,-40,999');
   });
 
+  it('tells the settle wait whether far ground may hold the screen (an instance door)', async () => {
+    const asked: unknown[] = [];
+    const waitForSettle = async (arrival: string, nearGroundOnly?: boolean) => {
+      asked.push([arrival, nearGroundOnly]);
+    };
+    await runBlockingArrivalWarmup(rig({ waitForSettle, nearGroundOnly: true }).deps);
+    await runBlockingArrivalWarmup(rig({ waitForSettle }).deps);
+    expect(asked).toEqual([
+      ['teleport', true],
+      ['teleport', undefined],
+    ]);
+  });
+
   it('releases the hold and drops the cover when the RAISE itself throws', () => {
     // The raise runs before the promise chain exists, so a synchronous throw
     // there has no `finally` behind it: it must undo itself on the spot or the

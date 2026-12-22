@@ -4,6 +4,7 @@
 // faked, so a case drives the whole wait with plain numbers.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  createWorldSettleWait,
   LOAD_SETTLE_OUTCOME_LIMIT,
   type LoadSettleRenderer,
   loadSettleEventKey,
@@ -195,6 +196,26 @@ function waitRig(over: Partial<WorldSettleWaitDeps> = {}): WaitRig {
 }
 
 describe('waitForWorldSettle (the wiring)', () => {
+  it('passes an instance door exemption to every poll, and none for a plain teleport', () => {
+    for (const nearGroundOnly of [true, undefined]) {
+      const r = waitRig();
+      const asked: unknown[] = [];
+      const wait = createWorldSettleWait({
+        ...r.deps,
+        renderer: () => ({
+          worldSettleSnapshot: (_radius, _reset, near) => {
+            asked.push(near);
+            return { settled: false, weightedRemaining: 1, blockers: [] };
+          },
+        }),
+      });
+      void wait('teleport', nearGroundOnly);
+      r.frame();
+      r.frame();
+      expect(asked).toEqual([nearGroundOnly === true, nearGroundOnly === true]);
+    }
+  });
+
   it('settles early: polls once per frame, from the next frame, and lifts on the verdict', async () => {
     const r = waitRig();
     const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });

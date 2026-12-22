@@ -20,9 +20,14 @@ export const TELEPORT_DISPLACEMENT_YD = 30;
  *  settle verdict judges: farther zones stream on after the reveal (the user's call, no
  *  curtain is held for them). */
 export const RIFT_EXIT_STREAM_RADIUS = 240;
-export function arrivalStreamRadiusYd(edge: { riftExit: boolean; instanceEdge: boolean }): number {
-  if (edge.riftExit) return RIFT_EXIT_STREAM_RADIUS;
-  return edge.instanceEdge ? LOAD_SETTLE_RADIUS_YD : ARRIVAL_NEIGHBOR_STREAM_RADIUS;
+export function arrivalReach(edge: { riftExit: boolean; instanceEdge: boolean }): {
+  neighborRadiusYd: number;
+  nearGroundOnly: boolean;
+} {
+  if (edge.riftExit) return { neighborRadiusYd: RIFT_EXIT_STREAM_RADIUS, nearGroundOnly: false };
+  return edge.instanceEdge
+    ? { neighborRadiusYd: LOAD_SETTLE_RADIUS_YD, nearGroundOnly: true }
+    : { neighborRadiusYd: ARRIVAL_NEIGHBOR_STREAM_RADIUS, nearGroundOnly: false };
 }
 
 export type ZoneWarmupMode = 'background' | 'blocking';

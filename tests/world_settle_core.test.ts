@@ -36,6 +36,7 @@ function quiet(): WorldSettleInputs {
     horizonActive: false,
     horizonRingsLeft: 0,
     horizonHoldReason: 'inactive',
+    nearGroundOnly: false,
     farVistaReady: true,
     delveInteriorsPending: 0,
     staticInteriorsInFlight: 0,
@@ -226,14 +227,26 @@ describe('world settle core: horizon rule', () => {
       i.horizonRingsLeft = rings;
     });
 
-  for (const reason of ['compile-debt', 'frame', 'stabilizing', 'advanced']) {
+  for (const reason of ['compile-debt', 'terrain', 'frame', 'stabilizing', 'advanced']) {
     it(`active with '${reason}' blocks with remaining 1`, () => {
       expect(summary(horizon(true, reason))).toEqual([['horizon', 1]]);
     });
   }
 
-  // 'terrain' waits for ground past the open ring: a far zone, never held for.
-  for (const reason of ['inactive', 'complete', 'terrain']) {
+  it('an instance door skips the terrain hold and nothing else', () => {
+    const door = (reason: string) =>
+      judge((i) => {
+        i.horizonActive = true;
+        i.horizonHoldReason = reason;
+        i.nearGroundOnly = true;
+      });
+    expect(door('terrain').settled).toBe(true);
+    for (const reason of ['compile-debt', 'frame', 'stabilizing', 'advanced', 'new']) {
+      expect(summary(door(reason)), reason).toEqual([['horizon', 1]]);
+    }
+  });
+
+  for (const reason of ['inactive', 'complete']) {
     it(`active with '${reason}' does not block`, () => {
       const v = horizon(true, reason);
       expect(v.settled).toBe(true);

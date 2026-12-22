@@ -278,7 +278,7 @@ import { openHeaderWiki } from './game/website_navigation';
 import { createWebsiteViewNavigation } from './game/website_view_navigation';
 import { attachWocMarketExchange } from './game/woc_market_wiring';
 import { telemetryZoneId } from './game/world_telemetry';
-import { arrivalStreamRadiusYd, zoneWarmupMode } from './game/zone_transition';
+import { arrivalReach, zoneWarmupMode } from './game/zone_transition';
 import { createArrivalTracker, NO_ARRIVAL } from './game/zone_warm_tracker';
 import {
   CHAR_SORT_MODES,
@@ -3775,7 +3775,7 @@ async function startGame(
       zoneX,
       zoneZ,
       waitForSettle,
-      neighborRadiusYd: arrivalStreamRadiusYd(edge),
+      ...arrivalReach(edge),
       onRevealed: () => {
         gameInputReady = resumeInput;
         last = performance.now();

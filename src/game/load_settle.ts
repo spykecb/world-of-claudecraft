@@ -53,6 +53,7 @@ export interface LoadSettleRenderer {
   worldSettleSnapshot(
     radius: number,
     reset?: boolean,
+    nearGroundOnly?: boolean,
   ): {
     settled: boolean;
     weightedRemaining: number;
@@ -138,7 +139,7 @@ function describeBlockers(blockers: readonly { kind: string; remaining: number }
  * curtain always lifts. The caller holds the arrival cover for the duration.
  */
 export function waitForWorldSettle(
-  deps: WorldSettleWaitDeps & { arrival: LoadSettleArrival },
+  deps: WorldSettleWaitDeps & { arrival: LoadSettleArrival; nearGroundOnly?: boolean },
 ): Promise<LoadSettleOutcome> {
   const now = deps.now ?? gpuPrepNow;
   const nextFrame =
@@ -228,7 +229,13 @@ export function waitForWorldSettle(
       try {
         // The first poll starts a new run in the probe: its progress peak and
         // the perf readout restart, so a teleport is not read against the boot.
-        const verdict = deps.renderer().worldSettleSnapshot(LOAD_SETTLE_RADIUS_YD, run.polls === 0);
+        const verdict = deps
+          .renderer()
+          .worldSettleSnapshot(
+            LOAD_SETTLE_RADIUS_YD,
+            run.polls === 0,
+            deps.nearGroundOnly === true,
+          );
         // The verdict is the probe's reused scratch: copy before the next poll.
         reading.settled = verdict.settled;
         reading.weightedRemaining = verdict.weightedRemaining;
@@ -269,9 +276,9 @@ export function waitForWorldSettle(
 }
 
 /** Bind the session-wide inputs once (main.ts), so each curtain only names its
- *  arrival. */
+ *  arrival, and whether it skips the wait for far ground (an instance door). */
 export function createWorldSettleWait(
   deps: WorldSettleWaitDeps,
-): (arrival: LoadSettleArrival) => Promise<LoadSettleOutcome> {
-  return (arrival) => waitForWorldSettle({ ...deps, arrival });
+): (arrival: LoadSettleArrival, nearGroundOnly?: boolean) => Promise<LoadSettleOutcome> {
+  return (arrival, nearGroundOnly) => waitForWorldSettle({ ...deps, arrival, nearGroundOnly });
 }
