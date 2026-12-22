@@ -725,7 +725,7 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   hitch rule under the same arm (`view_create_budget.ts` `covered`), lifts its count to
   `VIEW_CREATE_BUDGET_COVERED` and bounds the covered frame by a build-time slice instead
   (`viewCreateDeadlineMs`). THE STREAMING ARMS (Phase 5): under the same arm every streaming
-  system builds out to the tier's warm set around the spawn, and the verdict waits for it. How
+  system builds toward the tier's warm set around the spawn. How
   far is `warm_radius_core.ts` (a pure function of the STATIC preset; its header says which
   field each system enforces and the two laws: never past the same tier's live residency at
   that spot, and constrained profiles stop at the arrival radius); how fast is
@@ -733,12 +733,14 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   carpet's fast-refill budget, the placed-asset cover plan and its residency ledger) plus the
   view slice above, and the three covered slices SHARE half `SETTLE_COVER_FRAME_CEILING_MS` so
   the curtain keeps painting. The visible-zone lane queues the live request capped at the warm
-  zone ring and escalates every pending terrain build (`zone_streaming.ts` `warmZoneRingYd`,
-  `escalatesAllPendingZones`; escalation is sticky, as in the live vista-starved branch); the
+  zone ring and, while the entry horizon is still opening, escalates every pending terrain
+  build (`zone_streaming.ts` `warmZoneRingYd`, `escalatesAllPendingZones`; escalation is
+  sticky, so a curtain with no horizon to open never escalates an outer zone); the
   entry horizon walks its rings without the frame-headroom and shed rules
   (`entry_detail_horizon_core.ts` `covered`, then a reveal grace that waives the shed for
-  `ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS` of frame time). The verdict reads the lane's own queue
-  (`zonesQueued`), `foliage.settlePending()`, the placed ledger and the horizon's rings left
+  `ENTRY_DETAIL_HORIZON_REVEAL_GRACE_MS` of frame time). The verdict waits on zones
+  inside the probe radius only, never on that lane's outer queue (it keeps building at the idle
+  pace after the reveal), plus `foliage.settlePending()`, the placed ledger and the horizon's rings left
   (`world_settle_core.ts` `grass`, `placed-assets`, `horizon`). Water rides the zone prepare,
   decals build every pick in its frame, city clutter is one synchronous rebuild and the blade
   carpet is a fixed pool, so none of them has an input of its own. Without

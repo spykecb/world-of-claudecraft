@@ -3688,7 +3688,6 @@ export class Renderer {
       origin: () => this.sim.player.pos,
       farVistaReady: () => !this.farVista.enabled || this.vistaLive(),
       streaming: {
-        zonesQueued: () => this.visibleZonePrepareQueue.length + this.pendingZonePrepares.size,
         grassPending: () => this.foliage.settlePending(),
         placedAssetsPending: () => this.placedAssetsView?.streamSettlePending() ?? 0,
       },
@@ -11400,7 +11399,7 @@ export class Renderer {
       this.pendingZonePrepares,
       this.zoneIdAt(p.pos.x, p.pos.z),
       escalatesAllPendingZones(
-        settleCovered,
+        settleCovered && this.entryDetailHorizon.isActive(),
         this.farVista.enabled && this.fogState === 'outdoor',
         detailHorizonStarved(fogFar, this.entryDetailHorizon.demandFar()),
       ),

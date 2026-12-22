@@ -508,7 +508,6 @@ describe('the renderer hands the probe the right sources', () => {
     'zoneSettled: (zone) => this.preparedZones.has(zone.id) || !zoneAllowedByResidencyFilter(this.editor.zoneResidencyFilter, zone),',
     'origin: () => this.sim.player.pos,',
     'farVistaReady: () => !this.farVista.enabled || this.vistaLive(),',
-    'zonesQueued: () => this.visibleZonePrepareQueue.length + this.pendingZonePrepares.size,',
     'grassPending: () => this.foliage.settlePending(),',
     'placedAssetsPending: () => this.placedAssetsView?.streamSettlePending() ?? 0,',
   ])('wires %s', (wiring) => {
@@ -537,35 +536,23 @@ describe('worldSettlePerfStats', () => {
 
 describe('world settle probe: the warm-radius streaming inputs (Phase 5)', () => {
   const streaming = (over: Partial<Record<keyof StreamingSettleSources, number>> = {}) => {
-    const values = { zonesQueued: 0, grassPending: 0, placedAssetsPending: 0, ...over };
+    const values = { grassPending: 0, placedAssetsPending: 0, ...over };
     const src: StreamingSettleSources = {
-      zonesQueued: () => values.zonesQueued,
       grassPending: () => values.grassPending,
       placedAssetsPending: () => values.placedAssetsPending,
     };
     return { values, src };
   };
 
-  it('waits on the zones the streaming lane still has queued or preparing', () => {
+  it('waits on an unprepared zone in the near ring and never on a farther one', () => {
     const f = fake();
-    const { values, src } = streaming({ zonesQueued: 3 });
-    f.sources.streaming = src;
+    f.sources.streaming = streaming().src;
+    f.settledZones.delete('far');
     const probe = createWorldSettleProbe(f.sources);
-    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:3']);
-    values.zonesQueued = 0;
+    // The far zone is what the visible-zone lane is still building: it streams on after the
+    // reveal, so it must not hold the curtain.
     expect(probe.snapshot(80).settled).toBe(true);
-  });
-
-  it('takes the larger of the near ring and the lane, never their sum', () => {
-    const f = fake();
     f.settledZones.delete('near');
-    const { values, src } = streaming({ zonesQueued: 1 });
-    f.sources.streaming = src;
-    const probe = createWorldSettleProbe(f.sources);
-    // The near zone is both inside the probe radius and the one the lane is preparing.
-    expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
-    values.zonesQueued = 0;
-    // A lane that holds a zone (kit-held, indoors) never hides the near ring's own count.
     expect(kindsOf(probe.snapshot(80))).toEqual(['zones:1']);
   });
 

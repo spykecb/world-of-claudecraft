@@ -253,7 +253,7 @@ describe('settle-curtain zone arms', () => {
     expect(warmZoneRingYd(320, 0, true)).toBe(320);
   });
 
-  it('escalates every pending prepare under the cover on every tier, and keeps the live rule', () => {
+  it('escalates every pending prepare while a covered horizon waits, and keeps the live rule', () => {
     expect(escalatesAllPendingZones(true, false, false)).toBe(true);
     expect(escalatesAllPendingZones(true, true, false)).toBe(true);
     // Live: the renderer's existing vista-starved rule, verbatim.

@@ -187,8 +187,8 @@ export function zoneEntryPoint(zone: ZoneDef, x: number, z: number): { x: number
  * request capped at the tier's warm zone ring (warm_radius_core.ts `zoneRingYd`),
  * never widened: the live request IS the ring this tier keeps resident at this
  * spot (the biome's fog far, or the detail far on a vista tier), so warming past
- * it would hold zones live play there never streams, and the verdict would wait
- * on them (the Phase 5 reviews' live-parity finding). The cap is what a
+ * it would hold zones live play there never streams (the Phase 5 reviews'
+ * live-parity finding). The verdict does not wait on this queue at all. The cap is what a
  * constrained profile's memory guard needs: the curtain warms only the arrival
  * radius there, and the outer zones stream at the live idle pace after the
  * reveal, as before. On every desktop tier the warm ring is at least the live
@@ -209,19 +209,23 @@ export function warmZoneRingYd(
  * Whether every pending background zone prepare is escalated to fast terrain
  * pacing this frame (terrain.ts `escalateZone`). Live, only on the vista arm
  * while the detail horizon is starved by unbuilt ground (the renderer's
- * existing rule, see detail_horizon_core.ts). Under a settle curtain always,
- * on every tier: there is no live frame for idle-slot pacing to protect, and
- * the entry horizon's terrain gate cannot open a ring until that ground is
- * built. Escalation touches only the terrain build's yields; the prepare keeps
- * its idle pace, so its water and feature programs still link hidden before
- * they draw (see `prepareZoneAt`: a 'fast' prepare skips that compile).
+ * existing rule, see detail_horizon_core.ts). Under a settle curtain only while
+ * the entry horizon is still opening (`coveredHorizonWaits`): its terrain gate
+ * cannot open a ring until that ground is built, and there is no live frame for
+ * idle-slot pacing to protect. A curtain with no horizon to open (a teleport)
+ * does not wait for the outer zones (world_settle_core.ts STREAMING INPUTS), and
+ * escalation is sticky, so escalating one there would carry the fast terrain
+ * pace into the live frames after the reveal. Escalation touches only the
+ * terrain build's yields; the prepare keeps its idle pace, so its water and
+ * feature programs still link hidden before they draw (see `prepareZoneAt`: a
+ * 'fast' prepare skips that compile).
  */
 export function escalatesAllPendingZones(
-  covered: boolean,
+  coveredHorizonWaits: boolean,
   vistaOutdoor: boolean,
   detailHorizonStarved: boolean,
 ): boolean {
-  return covered || (vistaOutdoor && detailHorizonStarved);
+  return coveredHorizonWaits || (vistaOutdoor && detailHorizonStarved);
 }
 
 /**
@@ -235,7 +239,8 @@ export function escalatesAllPendingZones(
  * vista arm (standing-zone-only escalation left that common case unserved: the
  * mid-field collapsed to the coarse vista mesh, which carries no splat texture
  * and takes no shadows; the clamp is directional, so this fires on ground
- * actually in frame), and under a settle curtain it is always. Every pending
+ * actually in frame), and under a settle curtain it is while the entry horizon
+ * is still opening. Every pending
  * prepare rather than the one owning the binding chunk: the queue is
  * urgency-ordered nearest-first and runs one zone at a time, so that is the
  * same zone in all but a race, at no spatial-query cost. See

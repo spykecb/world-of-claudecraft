@@ -67,12 +67,15 @@
 // flight; an interior whose builds have not been scheduled yet reads 0 (Phase 7
 // owns that readiness bit, with the instance arrival curtain).
 //
-// STREAMING INPUTS (Phase 5). Behind the settle curtain every streaming system builds out to
-// the tier's warm ring (warm_radius_core.ts), so the verdict waits for each one to reach it:
-// the zones the visible-zone lane still has queued or preparing (terrain, water and zone
-// features build per zone), grass chunks inside the grass window, and placed-asset slots inside
-// an authored map's stream radius. Views keep the probe radius (the create range), and the
-// horizon weighs by the rings it still has to open. No input of their own, on purpose: decals
+// STREAMING INPUTS (Phase 5). Behind the settle curtain every streaming system builds toward
+// the tier's warm ring (warm_radius_core.ts). The verdict waits for the zones inside the probe
+// radius (terrain, water and zone features build per zone), grass chunks inside the grass
+// window, and placed-asset slots inside an authored map's stream radius. Views keep the probe
+// radius (the create range), and the horizon weighs by the rings it still has to open. It does
+// NOT wait for the farther zones the visible-zone lane still has queued: each is seconds of
+// idle-paced building, and holding a teleport for them ran every curtain to its cap without
+// removing a single visible hitch (docs/load-screen-settle/progress.md, Phase 5). No input of
+// their own, on purpose: decals
 // (every pick builds in the frame it lands), water (it rides the zone prepare), city clutter
 // (one synchronous rebuild per 5 yd of camera travel) and the blade carpets (a fixed pool whose
 // matrices fill at the fast-refill budget in a few covered frames; cosmetic, and a carpet that
@@ -201,9 +204,8 @@ export interface WorldSettleInputs {
   assetDemandPending: number;
   /** Background character-stream loads outstanding. */
   characterStreamPending: number;
-  /** Zones not yet prepared: inside the probe radius, or still queued or preparing in the
-   *  visible-zone lane (whose ring is the live request, capped at the tier's warm ring under
-   *  the curtain; world_settle_probe.ts `zonesQueued`). */
+  /** Zones inside the probe radius not yet prepared (never the visible-zone lane's outer
+   *  queue; see STREAMING INPUTS). */
   zonesPending: number;
   /** Grass chunks queued or building inside the grass warm radius (foliage settle readout). */
   grassChunksPending: number;

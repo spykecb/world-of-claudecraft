@@ -758,8 +758,8 @@ locked decision. Pinned by `tests/load_settle.test.ts`
 (the same policy online and offline, the cap per profile) and `tests/ui_effects_profile.test.ts`
 (the cap reads no online input and no governor reading).
 
-Behind that screen (load-screen settle Phase 5, 2026-12-01) every streaming system builds out
-to the tier's warm set around the spawn: the boot compile debt, the zones the visible-zone lane
+Behind that screen (load-screen settle Phase 5, 2026-12-01) every streaming system builds toward
+the tier's warm set around the spawn: the boot compile debt, the zones the visible-zone lane
 queues, the entry detail horizon's rings, grass, the blade carpet, placed assets and entity
 views. How far is a pure function of the STATIC preset (`src/render/warm_radius_core.ts`): it
 reads no governor reading, no live quality level, no frame time and no chosen cadence, and its

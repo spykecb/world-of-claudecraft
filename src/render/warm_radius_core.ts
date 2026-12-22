@@ -36,7 +36,8 @@
 //     live request capped at it (zone_streaming.ts `warmZoneRingYd`), which is
 //     what holds a constrained host to the arrival radius (law 2). On desktop it
 //     is at least the live request, so the curtain queues what live play would.
-//     The world settle verdict waits on that lane's own queue.
+//     The world settle verdict waits only on the zones inside its probe radius;
+//     the outer ones keep building at the idle pace after the reveal.
 //   - grassRadiusYd equals GFX.grassRadius on every preset (pinned), and the
 //     grass arm builds to exactly that static base (streaming_cover_core.ts
 //     `grassRadiusScale`), so law 1 holds by construction and law 2 never binds
