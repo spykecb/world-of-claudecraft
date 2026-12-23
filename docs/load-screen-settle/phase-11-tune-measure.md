@@ -4,6 +4,10 @@ Slice: use the bench data to tune the per-tier caps and budgets, fix the top res
 post-reveal hitches the bench still shows (bounded), record the results against the baseline,
 capture screenshots, and then run the final whole-feature QA with the packet teardown offer.
 
+Start here (2026-12-24): before the matrix, attribute the freeze right after a first login with
+new shaders, on a production bundle (progress.md "Phase 10 QA"). Two user decisions are waiting
+in state.md "OPEN items" (hidden-tab time, a cap above 60 s): ask, do not assume.
+
 Deliverables:
 1. A tuning pass:
    - Run the full matrix: every path, with and without look-around, desktop High and Low,
