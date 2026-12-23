@@ -125,9 +125,11 @@ describe('DelveBoardController', () => {
     expect(test.panel.innerHTML).toContain('The Test Reliquary');
     expect(test.closeOtherWindows).toHaveBeenCalledWith('#delve-board');
     expect(test.openFocusTrap).toHaveBeenCalledTimes(1);
-    // Once per board, and with the board's own delve.
-    expect(test.preloadDelve.mock.calls.every(([id]) => id === 'collapsed_reliquary')).toBe(true);
-    expect(test.preloadDelve).toHaveBeenCalled();
+    // Every open asks for the board's own delve; the preloader drops the repeat.
+    expect(test.preloadDelve.mock.calls).toEqual([
+      ['collapsed_reliquary'],
+      ['collapsed_reliquary'],
+    ]);
     expect(test.focusFirst).toHaveBeenCalledWith('.delve-enter-btn');
   });
 
