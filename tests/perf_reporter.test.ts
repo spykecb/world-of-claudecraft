@@ -1736,10 +1736,18 @@ describe('perf reporter worst-window drain', () => {
     noteReveal('login', settled);
     expect(await run(async () => ({ ok: false, status: 503, text: async () => '' }))).toBe(1);
     expect(await run(async () => Promise.reject(new Error('offline')))).toBe(1);
+    // The throttled answer: a 200 that stored nothing.
+    const dropped = { ok: true, status: 200, json: async () => ({ ok: true, stored: false }) };
+    expect(await run(async () => dropped)).toBe(1);
+    const stored = { ok: true, status: 200, json: async () => ({ ok: true }) };
+    expect(await run(async () => stored)).toBe(0);
+    // An older server, or a proxy that answers no JSON, counts as stored.
+    noteReveal('teleport', settled);
     expect(await run(async () => ({ ok: true, status: 200 }))).toBe(0);
-    expect(await run(async () => ({ ok: true, status: 200 }))).toBe(0);
-    expect(carried.slice(0, 3)).toEqual(Array(3).fill([expect.objectContaining({ reveal: 1 })]));
-    expect(carried[3]).toBeNull();
+    expect(carried.slice(0, 4)).toEqual(Array(4).fill([expect.objectContaining({ reveal: 1 })]));
+    expect(carried[4]).toEqual([expect.objectContaining({ reveal: 2 })]);
+    expect(await run(async () => stored)).toBe(0);
+    expect(carried[5]).toBeNull();
     resetPostRevealsForTest();
   });
 

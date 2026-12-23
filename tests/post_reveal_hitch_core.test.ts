@@ -59,8 +59,10 @@ describe('the post-reveal window', () => {
     expect(record).toEqual({
       reveal: 1,
       path: 'login',
+      tier: '',
       end: 'settled',
       waitedMs: 1234,
+      waitHidden: false,
       blocker: '',
       observedMs: 10_000,
       hidden: false,
@@ -88,11 +90,12 @@ describe('the post-reveal window', () => {
   it('is cut short by the next curtain, and says by how much', () => {
     const state = createPostRevealState();
     openPostReveal(state, 'dungeon-enter', outcome(), 0);
+    samplePostRevealFrame(state, 3_990);
     closePostReveal(state, 4_000);
     samplePostRevealFrame(state, 9_000); // behind the curtain
     openPostReveal(state, 'dungeon-leave', outcome(), 9_500);
     expect(pendingPostReveals(state, 9_600)).toEqual([
-      expect.objectContaining({ reveal: 1, observedMs: 4_000, frames: 0 }),
+      expect.objectContaining({ reveal: 1, observedMs: 4_000, frames: 2, maxMs: [3990, 10, 0] }),
     ]);
     expect(state.record).toMatchObject({ reveal: 2, path: 'dungeon-leave' });
   });
@@ -101,10 +104,52 @@ describe('the post-reveal window', () => {
     const state = createPostRevealState();
     openPostReveal(state, 'login', outcome(), 0);
     samplePostRevealFrame(state, 16);
-    breakPostRevealFrames(state, true);
+    breakPostRevealFrames(state, true, 20);
     samplePostRevealFrame(state, 6_000);
     samplePostRevealFrame(state, 6_016);
     expect(state.record).toMatchObject({ hidden: true, frames: 2, maxMs: [16, 0, 16] });
+  });
+
+  it('counts the freeze still running when the window closes', () => {
+    // The GPU stalls: timers run, frames do not, and the reporter asks at 10.5 s.
+    const state = createPostRevealState();
+    openPostReveal(state, 'login', outcome(), 0);
+    frames(state, 0, 7_000, 10);
+    const [record] = pendingPostReveals(state, 10_500);
+    expect(record).toMatchObject({ observedMs: 10_000, over100: [0, 0, 1], maxMs: [10, 10, 3500] });
+    expect(record.frozenMs).toBe(3_500);
+  });
+
+  it('takes no gap for a freeze while the page is hidden at the close', () => {
+    const state = createPostRevealState();
+    openPostReveal(state, 'login', outcome(), 0);
+    breakPostRevealFrames(state, true, 5);
+    expect(pendingPostReveals(state, 20_000)).toEqual([
+      expect.objectContaining({ hidden: true, frames: 0, frozenMs: 0 }),
+    ]);
+  });
+
+  it('loses only the burst to a debug pass, not the frame after it', () => {
+    const state = createPostRevealState();
+    openPostReveal(state, 'login', outcome(), 0);
+    breakPostRevealFrames(state, false, 900);
+    samplePostRevealFrame(state, 1_000);
+    expect(state.record).toMatchObject({ hidden: false, frames: 1, maxMs: [100, 0, 0] });
+  });
+
+  it('says when the page was hidden during the wait itself: its length is not the wait', () => {
+    const state = createPostRevealState();
+    breakPostRevealFrames(state, true, 5_000);
+    openPostReveal(state, 'login', outcome({ waitedMs: 8_000 }), 12_000);
+    expect(state.record).toMatchObject({ waitHidden: true, hidden: false });
+    openPostReveal(state, 'teleport', outcome({ waitedMs: 1_000 }), 30_000);
+    expect(state.record?.waitHidden).toBe(false);
+  });
+
+  it('keeps the tier the player saw it on, not the one the report leaves with', () => {
+    const state = createPostRevealState();
+    openPostReveal(state, 'login', outcome(), 0, 'high');
+    expect(state.record?.tier).toBe('high');
   });
 
   it('takes long tasks by when they started, even just after the window closed', () => {
@@ -112,7 +157,8 @@ describe('the post-reveal window', () => {
     notePostRevealLongTask(state, 5, 80);
     openPostReveal(state, 'login', outcome(), 1_000);
     notePostRevealLongTask(state, 900, 80);
-    notePostRevealLongTask(state, 1_000, 60);
+    // Already running at the lift: the player waits for its end.
+    notePostRevealLongTask(state, 990, 60);
     samplePostRevealFrame(state, 11_100);
     notePostRevealLongTask(state, 10_999, 90.4);
     notePostRevealLongTask(state, 11_000, 90);
@@ -129,8 +175,12 @@ describe('how the wait ended', () => {
     expect(revealEndOf(undefined)).toBe('unknown');
   });
 
-  it('names the blocker with the most work left', () => {
+  it('names shader work before anything else: the rest waits on it', () => {
     expect(topBlocker('compile-debt:1,reveal-keys:12,horizon:3')).toBe('reveal-keys');
+    // The debt reads 1 for hundreds of units, and the far rings wait for it.
+    expect(topBlocker('compile-debt:1,horizon:3')).toBe('compile-debt');
+    expect(topBlocker('horizon:3,boot-links:1')).toBe('boot-links');
+    expect(topBlocker('grass:2,horizon:3')).toBe('horizon');
     expect(topBlocker('')).toBe('');
   });
 });
@@ -168,6 +218,7 @@ describe('the server side of the record', () => {
         'dungeon-leave',
         outcome({ end: 'probe-error', waitedMs: 60_004, blockersAtLift: 'static-interior:999' }),
         0,
+        'medium',
       );
       frames(state, 0, 9_900, 110);
       notePostRevealLongTask(state, 5, 9_999);
@@ -184,10 +235,10 @@ describe('the server side of the record', () => {
     expect(SERVER_WINDOW_MS).toBe(POST_REVEAL_WINDOW_MS);
   });
 
-  it('stores what the client sent, unchanged, in about a kilobyte', () => {
+  it('stores what the client sent, unchanged, in under a kilobyte and a half', () => {
     const sent = JSON.parse(JSON.stringify(full()));
     expect(sanitizePostRevealHitches(sent)).toEqual(sent);
-    expect(JSON.stringify(sent).length).toBeLessThan(1_250);
+    expect(JSON.stringify(sent).length).toBeLessThan(1_400);
   });
 
   it('bounds a hostile record and drops one of no known path', () => {
@@ -196,7 +247,8 @@ describe('the server side of the record', () => {
       {
         path: 'login',
         end: 'nope',
-        reveal: -4,
+        tier: 'cinematic',
+        reveal: 3,
         waitedMs: 1e12,
         blocker: 'DROP TABLE; ',
         observedMs: 1e9,
@@ -211,16 +263,18 @@ describe('the server side of the record', () => {
     ]);
     expect(stored).toEqual([
       {
-        reveal: 0,
+        reveal: 3,
         path: 'login',
+        tier: '',
         end: 'unknown',
-        waitedMs: 600_000,
+        waitedMs: 120_000,
+        waitHidden: false,
         blocker: '',
         observedMs: 10_000,
         hidden: false,
         frames: 0,
         over50: [0, 0, 0],
-        over100: [10_000, 0, 2],
+        over100: [0, 0, 0],
         maxMs: [60_000, 0, 0],
         frozenMs: 60_000,
         longTasks: 0,
@@ -230,7 +284,19 @@ describe('the server side of the record', () => {
     for (const nothing of [null, {}, [], [null], [{ path: 'login2' }]]) {
       expect(sanitizePostRevealHitches(nothing)).toBeUndefined();
     }
-    expect(sanitizePostRevealHitches(Array(50).fill({ path: 'login' }))).toHaveLength(4);
+    const many = Array.from({ length: 50 }, (_, reveal) => ({ path: 'login', reveal }));
+    expect(sanitizePostRevealHitches(many)).toHaveLength(4);
+    // One loading screen is one record, however often a report repeats it.
+    expect(sanitizePostRevealHitches(Array(4).fill({ path: 'login', reveal: 1 }))).toHaveLength(1);
+  });
+
+  it('takes no more slow frames than a span has room for', () => {
+    const all = [10_000, 10_000, 10_000];
+    const [record] = sanitizePostRevealHitches([{ path: 'login', over50: all, over100: all }])!;
+    expect(record.over50).toEqual([41, 61, 101]);
+    expect(record.over100).toEqual([21, 31, 51]);
+    const [odd] = sanitizePostRevealHitches([{ path: 'login', over50: [1], over100: [9] }])!;
+    expect(odd.over100[0]).toBe(1);
   });
 });
 
@@ -238,7 +304,7 @@ describe('the overlay line', () => {
   it('says how the latest reveal went', () => {
     expect(postRevealOverlayLine(null)).toBeNull();
     const state = createPostRevealState();
-    openPostReveal(state, 'login', outcome({ end: 'cap', blockersAtLift: 'horizon:2' }), 0);
+    openPostReveal(state, 'login', outcome({ end: 'cap', blockersAtLift: 'horizon:2' }), 0, 'low');
     samplePostRevealFrame(state, 300);
     expect(postRevealOverlayLine(state.record)).toBe(
       'reveal login stalled 1.2s horizon  >50 1/0/0  max 300/0/0ms  frozen 300ms',

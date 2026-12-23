@@ -104,6 +104,10 @@ export const POST_REVEAL_RECORDS_MAX = 4;
 /** The client watches 10 s after each lift, in three spans. */
 export const POST_REVEAL_WINDOW_MS = 10_000;
 export const POST_REVEAL_SPANS = 3;
+const REVEAL_SPAN_MS = [2_000, 3_000, 5_000] as const;
+// Twice the longest wait a client makes; a longer one is a page left hidden.
+const REVEAL_WAIT_MS_MAX = 120_000;
+const REVEAL_TIERS = ['low', 'medium', 'high', 'ultra', 'insane'];
 // A freeze that starts inside the window can end long past it.
 const REVEAL_FRAME_MS_MAX = 60_000;
 const REVEAL_FRAMES_MAX = 10_000;
@@ -112,8 +116,11 @@ const REVEAL_BLOCKER_RE = /^[a-z-]{1,32}$/;
 export interface PostRevealHitchBlock {
   reveal: number;
   path: RevealPath;
+  /** '' from a client whose tier this server does not know. */
+  tier: string;
   end: RevealEnd;
   waitedMs: number;
+  waitHidden: boolean;
   blocker: string;
   observedMs: number;
   hidden: boolean;
@@ -126,9 +133,15 @@ export interface PostRevealHitchBlock {
   longTaskMs: number;
 }
 
-function boundedSpans(value: unknown, max: number): number[] {
-  const list = Array.isArray(value) ? value : [];
-  return Array.from({ length: POST_REVEAL_SPANS }, (_, i) => boundedInt(list[i], max));
+const spanAt = (value: unknown, span: number): unknown =>
+  Array.isArray(value) ? value[span] : undefined;
+
+/** Frames over `thresholdMs` per span, at most as many as fit in one: these feed counters,
+ *  so one forged report must not weigh more than its loading screens can. */
+function slowFrames(value: unknown, thresholdMs: number): number[] {
+  return REVEAL_SPAN_MS.map((spanMs, i) =>
+    boundedInt(spanAt(value, i), Math.floor(spanMs / thresholdMs) + 1),
+  );
 }
 
 /** The loading screens a report carries. A record of no known path is dropped, not
@@ -136,23 +149,29 @@ function boundedSpans(value: unknown, max: number): number[] {
 export function sanitizePostRevealHitches(value: unknown): PostRevealHitchBlock[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const records: PostRevealHitchBlock[] = [];
+  const seen = new Set<number>();
   for (const raw of value.slice(0, POST_REVEAL_RECORDS_MAX)) {
     if (!isRecord(raw)) continue;
     const path = REVEAL_PATHS.find((known) => known === raw.path);
-    if (!path) continue;
+    const reveal = boundedInt(raw.reveal, REVEALS_MAX);
+    if (!path || seen.has(reveal)) continue;
+    seen.add(reveal);
+    const over50 = slowFrames(raw.over50, 50);
     records.push({
-      reveal: boundedInt(raw.reveal, REVEALS_MAX),
+      reveal,
       path,
+      tier: REVEAL_TIERS.find((known) => known === raw.tier) ?? '',
       end: REVEAL_ENDS.find((known) => known === raw.end) ?? 'unknown',
-      waitedMs: boundedInt(raw.waitedMs, WINDOW_MS_MAX),
+      waitedMs: boundedInt(raw.waitedMs, REVEAL_WAIT_MS_MAX),
+      waitHidden: raw.waitHidden === true,
       blocker:
         typeof raw.blocker === 'string' && REVEAL_BLOCKER_RE.test(raw.blocker) ? raw.blocker : '',
       observedMs: boundedInt(raw.observedMs, POST_REVEAL_WINDOW_MS),
       hidden: raw.hidden === true,
       frames: boundedInt(raw.frames, REVEAL_FRAMES_MAX),
-      over50: boundedSpans(raw.over50, REVEAL_FRAMES_MAX),
-      over100: boundedSpans(raw.over100, REVEAL_FRAMES_MAX),
-      maxMs: boundedSpans(raw.maxMs, REVEAL_FRAME_MS_MAX),
+      over50,
+      over100: slowFrames(raw.over100, 100).map((n, i) => Math.min(n, over50[i])),
+      maxMs: REVEAL_SPAN_MS.map((_, i) => boundedInt(spanAt(raw.maxMs, i), REVEAL_FRAME_MS_MAX)),
       frozenMs: boundedInt(raw.frozenMs, REVEAL_FRAME_MS_MAX),
       longTasks: boundedInt(raw.longTasks, REVEAL_FRAMES_MAX),
       longTaskMs: boundedInt(raw.longTaskMs, REVEAL_FRAME_MS_MAX),

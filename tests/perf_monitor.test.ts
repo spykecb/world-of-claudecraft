@@ -608,7 +608,7 @@ describe('perf monitor scene census wiring', () => {
     perf.frame(0.016, 1316);
     perf.frame(0.016, 1332);
     expect(perf.snapshot(1340).postRevealHitches.last).toMatchObject({
-      frames: 2,
+      frames: 3,
       maxMs: [16, 0, 0],
       hidden: false,
     });

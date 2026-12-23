@@ -232,8 +232,8 @@ describe('POST /api/perf-report (public perf beacon)', () => {
   it('swallows a repeat beacon with a 200 (throttle never 429s), inserting once', async () => {
     // Two POSTs with the SAME sessionId: the first stores (200 { ok: true }, one
     // insert); the second, inside the per-session throttle window, is swallowed by
-    // shouldStorePerfReport to a 200 { ok: true } with NO second insert. This proves
-    // the beacon is swallowed with a 200 (never a 429/error) on the throttle path,
+    // shouldStorePerfReport to a 200 { ok: true, stored: false } with NO second insert.
+    // This proves the beacon is swallowed with a 200 (never a 429/error) on the throttle path,
     // delegated unchanged from handlePerfReport (whose full throttle behavior is
     // unit-tested in tests/perf_report.test.ts and pinned by the perfReport200NotThrottle
     // known deviation).
@@ -242,7 +242,7 @@ describe('POST /api/perf-report (public perf beacon)', () => {
     expect(first.body).toEqual({ ok: true });
     const second = await runRoute('POST', '/api/perf-report', { body: { sessionId: 's-dup' } });
     expect(second.status).toBe(200);
-    expect(second.body).toEqual({ ok: true });
+    expect(second.body).toEqual({ ok: true, stored: false });
     expect(vi.mocked(insertClientPerfReport)).toHaveBeenCalledTimes(1);
   });
 });

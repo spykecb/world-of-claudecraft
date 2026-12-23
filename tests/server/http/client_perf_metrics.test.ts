@@ -419,6 +419,28 @@ describe('registerClientPerfMetrics', () => {
       expect(at(`woc_client_reveal_slow_frames_total{${LOGIN},span="0-2",over_ms="50"}`)).toBe(3);
     });
 
+    it('count under the tier the player saw them on, not the one the report left with', async () => {
+      const at = await read(reveal({ tier: 'low' }));
+      expect(at('woc_client_reveals_total{path="login",gfx_tier="low",end="settled"}')).toBe(1);
+      expect(at(`woc_client_reveals_total{${LOGIN},end="settled"}`)).toBe(0);
+    });
+
+    it('leave out a wait the player was away for, not the loading screen itself', async () => {
+      const at = await read(reveal({ waitHidden: true, waitedMs: 120_000 }));
+      expect(at(`woc_client_reveals_total{${LOGIN},end="settled"}`)).toBe(1);
+      expect(at(`woc_client_reveal_settle_seconds_count{${LOGIN}}`)).toBe(0);
+    });
+
+    it('never cost the report its other series', async () => {
+      const registry = new Registry();
+      const sink = registerClientPerfMetrics(registry);
+      const rawSummary = { postRevealHitches: [null, reveal({ maxMs: undefined }), reveal()] };
+      sink.perfReportStored(sample({ rawSummary, suggestionIds: ['context-loss'] }));
+      const text = await registry.metrics();
+      expect(text).toContain('woc_client_suggestions_total{suggestion="context-loss"} 1');
+      expect(text).toContain(`woc_client_reveals_total{${LOGIN},end="settled"} 2`);
+    });
+
     it('never mint a series, whatever a report holds', async () => {
       const lines = async (records: unknown) => {
         const registry = new Registry();

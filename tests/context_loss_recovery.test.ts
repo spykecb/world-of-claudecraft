@@ -3,6 +3,11 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { buildContextRecoveryCallbacks } from '../src/game/context_loss_diagnostics';
 import {
+  noteReveal,
+  postRevealSnapshot,
+  resetPostRevealsForTest,
+} from '../src/game/post_reveal_hitches';
+import {
   attachContextRecoveryHandlers,
   CONTEXT_LOSS_ESCALATE_MS,
   type ContextLossScheduler,
@@ -487,6 +492,23 @@ describe('wiring pins (source scans, anchor style per docs/qa-gate.md)', () => {
 });
 
 describe('buildContextRecoveryCallbacks', () => {
+  it('ends the post-reveal window at a loss: frames that draw nothing are not smooth ones', () => {
+    resetPostRevealsForTest();
+    noteReveal('login', null);
+    buildContextRecoveryCallbacks({
+      entryDiagnostics: { checkpoint: () => {} },
+      renderEntryDiagnostics: () => ({}) as never,
+      ktx2MipsOnContextLost: () => {},
+      contextLostCount: () => 0,
+      showFatalOverlay: () => {},
+      stuckMessage: '',
+    }).onLost();
+    expect(postRevealSnapshot().pending).toEqual([
+      expect.objectContaining({ reveal: 1, path: 'login' }),
+    ]);
+    resetPostRevealsForTest();
+  });
+
   function harness(overrides: Partial<Record<string, unknown>> = {}) {
     const checkpoints: Array<[string, unknown]> = [];
     const entryDiagnostics = {

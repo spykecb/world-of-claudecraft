@@ -737,6 +737,9 @@ describe('perf report ingestion', () => {
     expect(first.statusCode).toBe(200);
     expect(second.statusCode).toBe(200);
     expect(insertClientPerfReport).toHaveBeenCalledTimes(1);
+    // The client keeps what it sends only once when the answer says nothing was stored.
+    expect(first.body).toEqual({ ok: true });
+    expect(second.body).toEqual({ ok: true, stored: false });
   });
 
   it('rate-limits per IP through the shared injected clock (200 by design, no insert over cap)', async () => {
@@ -2479,7 +2482,7 @@ describe('world-entry raw summary blocks', () => {
       { path: 'elsewhere' },
     ]);
     expect(raw.postRevealHitches).toEqual([
-      expect.objectContaining({ path: 'login', end: 'cap', waitedMs: 600_000 }),
+      expect.objectContaining({ path: 'login', end: 'cap', waitedMs: 120_000 }),
     ]);
     expect(JSON.stringify(raw)).not.toContain('planted');
     expect('postRevealHitches' in (await post('public-reveals-none', null))).toBe(false);

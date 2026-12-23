@@ -3,6 +3,7 @@
 // arrival_warmup.ts opens and closes the window, PerfMonitor feeds the frames and
 // survives a reset() in the middle of it, perf_reporter.ts sends the records.
 
+import { GFX } from '../render/gfx';
 import {
   breakPostRevealFrames,
   closePostReveal,
@@ -35,16 +36,17 @@ export function noteReveal(
   now = clock(),
 ): void {
   try {
-    openPostReveal(state, path, outcome, now);
+    openPostReveal(state, path, outcome, now, GFX.tier);
   } catch (err) {
     console.warn('Post-reveal record failed', err);
   }
 }
 
-/** A curtain is going up, or the renderer is being swapped. */
+/** A curtain is going up, the renderer is being swapped, or its context was lost. */
 export const noteRevealWindowOver = (now = clock()): void => closePostReveal(state, now);
 export const noteRevealFrame = (now: number): void => samplePostRevealFrame(state, now);
-export const noteRevealFrameBreak = (hidden: boolean): void => breakPostRevealFrames(state, hidden);
+export const noteRevealFrameBreak = (hidden: boolean, now: number): void =>
+  breakPostRevealFrames(state, hidden, now);
 export const noteRevealLongTask = (startedAt: number, duration: number): void =>
   notePostRevealLongTask(state, startedAt, duration);
 

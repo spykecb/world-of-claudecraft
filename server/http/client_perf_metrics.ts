@@ -47,14 +47,13 @@ import { Counter, Histogram, type Registry } from 'prom-client';
 // suggestion-id catalog (which would cycle perf_report <-> this module) the
 // real vocabulary can be the one source here.
 import { GL_BACKEND_LABELS, type GlBackend } from '../gl_backend';
-// Same rule: perf_report_shed.ts imports nothing, so the rung vocabulary is
-// imported rather than copied.
 import {
   POST_REVEAL_WINDOW_MS,
   type PostRevealHitchBlock,
   REVEAL_ENDS,
   REVEAL_PATHS,
 } from '../perf_report_entry_blocks';
+// Same rule for both: neither imports anything of this module.
 import { RAW_SUMMARY_SHED_RUNG_IDS } from '../perf_report_shed';
 
 /** The five graphics tiers the ingest allowlist admits (perf_report.ts gfxTier). */
@@ -644,16 +643,22 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
   // `rawSummary` is the server's own rebuilt copy; the vocabulary check is for a direct caller.
   const observeReveals = (gfxTier: ClientPerfGfxTier, value: unknown): void => {
     if (!Array.isArray(value)) return;
-    for (const record of value as PostRevealHitchBlock[]) {
-      if (!REVEAL_PATHS.includes(record.path) || !REVEAL_ENDS.includes(record.end)) continue;
-      const labels = { path: record.path, gfx_tier: gfxTier };
+    for (const record of value as (PostRevealHitchBlock | null)[]) {
+      if (!record || !REVEAL_PATHS.includes(record.path) || !REVEAL_ENDS.includes(record.end))
+        continue;
+      // The record's own tier: the player may have changed it since.
+      const tier = record.tier ? tierIn(record.tier) : gfxTier;
+      const labels = { path: record.path, gfx_tier: tier };
       reveals.inc({ ...labels, end: record.end });
-      revealSettle.observe(labels, observedOrZero(record.waitedMs) / MS_PER_SECOND);
+      if (!record.waitHidden) {
+        revealSettle.observe(labels, observedOrZero(record.waitedMs) / MS_PER_SECOND);
+      }
       // A window cut short by the next loading screen, one the player tabbed away from, or
       // one with no frame at all (the page never came back) would read as smooth.
       if (record.hidden || !(record.frames > 0) || record.observedMs < POST_REVEAL_WINDOW_MS) {
         continue;
       }
+      if (!Array.isArray(record.maxMs)) continue;
       const worst = Math.max(...record.maxMs.map(observedOrZero));
       revealWorstFrame.observe(labels, worst / MS_PER_SECOND);
       CLIENT_PERF_REVEAL_SPANS.forEach((span, i) => {
@@ -710,7 +715,6 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
         const lost = Math.floor(observedOrZero(sample.contextLostCount));
         if (lost > 0) contextLosses.inc({ os: osIn(sample.osFamily), backend }, lost);
         shed.inc({ rung: shedRungLabel(sample.rawSummary) });
-        observeReveals(gfxTier, sample.rawSummary.postRevealHitches);
         for (const id of sample.suggestionIds) {
           // The ingest allowlist already filtered these; membership is re-checked
           // so a direct caller cannot mint a label value.
@@ -718,6 +722,7 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
             suggestions.inc({ suggestion: id });
           }
         }
+        observeReveals(gfxTier, sample.rawSummary.postRevealHitches);
       } catch {
         // Deliberately silent, matching the sibling sinks: the observation is
         // lost, the beacon and its stored row are not.

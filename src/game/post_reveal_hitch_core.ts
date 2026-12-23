@@ -9,8 +9,8 @@
 // here is the CLOCK distance between two sampled frames.
 //
 // THE WINDOW opens as the curtain lifts and closes 10 s later, or earlier when
-// the next curtain goes up or the renderer is swapped: frames behind a curtain
-// are nobody's hitch. `observedMs` says how much of it was watched. A tab hidden
+// the next curtain goes up, the renderer is swapped or its context is lost: frames
+// behind a curtain are nobody's hitch. `observedMs` says how much of it was watched. A tab hidden
 // inside it marks the record `hidden`, and the hidden gap is no frame. A reader
 // that compares arrivals uses only full, never-hidden windows.
 //
@@ -19,11 +19,13 @@
 //
 // SENT ONCE. A beacon repeats every few minutes and the server counts what it
 // stores, so a record leaves with one report: `takePostReveals` puts it in
-// flight, a stored report settles it, a failed one gives it back.
+// flight, a stored report settles it, a failed or throttled one gives it back.
 //
 // Registered in UI_PURE_CORES (tests/architecture.test.ts); tested by
 // tests/post_reveal_hitch_core.test.ts. The server's copies of the two
 // vocabularies (server/perf_report_entry_blocks.ts) are pinned equal there.
+
+import { BOOT_LINKS_KIND, LOAD_SETTLE_SHADER_KINDS } from './load_settle_core';
 
 export const REVEAL_PATHS = [
   'login',
@@ -53,9 +55,13 @@ export interface PostRevealRecord {
   /** 1 for the session's first reveal (the login), counting up. */
   reveal: number;
   path: RevealPath;
+  /** The graphics tier it was seen on: the player may change it before the record is sent. */
+  tier: string;
   end: RevealEnd;
   waitedMs: number;
-  /** The kind with the most work left at the lift, '' when nothing was. */
+  /** The page was hidden during the wait, so `waitedMs` is mostly the player being away. */
+  waitHidden: boolean;
+  /** What the lift was still waiting for (`topBlocker`), '' for nothing. */
   blocker: string;
   observedMs: number;
   hidden: boolean;
@@ -85,6 +91,8 @@ export interface PostRevealState {
   openedAtMs: number;
   /** The last sampled frame, or NaN when the next one starts a new gap. */
   lastFrameAtMs: number;
+  /** The last time the page went hidden or came back. */
+  hiddenAtMs: number;
   waiting: PostRevealRecord[];
 }
 
@@ -95,6 +103,7 @@ export function createPostRevealState(): PostRevealState {
     open: false,
     openedAtMs: 0,
     lastFrameAtMs: Number.NaN,
+    hiddenAtMs: Number.NEGATIVE_INFINITY,
     waiting: [],
   };
 }
@@ -105,17 +114,25 @@ export function revealEndOf(outcome: RevealWaitOutcome | null | undefined): Reve
   return outcome.end === 'settled' || outcome.end === 'probe-error' ? outcome.end : 'unknown';
 }
 
-/** The kind with the most work left in `kind:remaining,...` (load_settle.ts). */
+const isShaderKind = (kind: string): boolean =>
+  kind === BOOT_LINKS_KIND || LOAD_SETTLE_SHADER_KINDS.includes(kind);
+
+/** What a lift was waiting for, from `kind:remaining,...` (load_settle.ts): the kind with
+ *  the most left, shader work before any other. The counts are in different units: the
+ *  boot debt reads 1 for hundreds of units while the far rings, which wait for it, read 3. */
 export function topBlocker(blockersAtLift: string): string {
   let top = '';
   let most = 0;
+  let shader = false;
   for (const part of blockersAtLift.split(',')) {
     const [kind, remaining] = part.split(':');
     const n = Number(remaining);
-    if (n > most) {
-      most = n;
-      top = kind;
-    }
+    if (!(n > 0)) continue;
+    const isShader = isShaderKind(kind);
+    if (isShader === shader ? n <= most : shader) continue;
+    top = kind;
+    most = n;
+    shader = isShader;
   }
   return top;
 }
@@ -125,14 +142,18 @@ export function openPostReveal(
   path: RevealPath,
   outcome: RevealWaitOutcome | null | undefined,
   nowMs: number,
+  tier = '',
 ): void {
   closePostReveal(state, nowMs);
   state.reveals++;
+  const waitedMs = outcome?.waitedMs ?? 0;
   state.record = {
     reveal: state.reveals,
     path,
+    tier,
     end: revealEndOf(outcome),
-    waitedMs: Math.round(outcome?.waitedMs ?? 0),
+    waitedMs: Math.round(waitedMs),
+    waitHidden: state.hiddenAtMs >= nowMs - waitedMs,
     blocker: topBlocker(outcome?.blockersAtLift ?? ''),
     observedMs: 0,
     hidden: false,
@@ -149,10 +170,28 @@ export function openPostReveal(
   state.lastFrameAtMs = nowMs;
 }
 
-/** End the open window now: a curtain is going up, or its time has passed. */
+/** Count the gap since the last frame. NaN after a break: there is no gap to count. */
+function countGap(state: PostRevealState, record: PostRevealRecord, nowMs: number): void {
+  const startedAt = state.lastFrameAtMs - state.openedAtMs;
+  const ms = nowMs - state.lastFrameAtMs;
+  state.lastFrameAtMs = nowMs;
+  if (!(ms > 0 && startedAt < POST_REVEAL_WINDOW_MS)) return;
+  let span = 0;
+  while (startedAt >= POST_REVEAL_SPAN_ENDS_MS[span]) span++;
+  record.frames++;
+  if (ms > 50) record.over50[span]++;
+  if (ms > 100) record.over100[span]++;
+  if (ms > record.maxMs[span]) record.maxMs[span] = Math.round(ms);
+  if (ms >= POST_REVEAL_FREEZE_MS) record.frozenMs += Math.round(ms);
+}
+
+/** End the open window now: a curtain is going up, the picture is gone, or its time has
+ *  passed. The gap still running counts: a stalled GPU stops the frames, not the timers,
+ *  and a window closed by one of those would otherwise read as smooth. */
 export function closePostReveal(state: PostRevealState, nowMs: number): void {
   const record = state.record;
   if (!state.open || !record) return;
+  countGap(state, record, nowMs);
   state.open = false;
   record.observedMs = Math.round(
     Math.min(POST_REVEAL_WINDOW_MS, Math.max(0, nowMs - state.openedAtMs)),
@@ -163,29 +202,21 @@ export function closePostReveal(state: PostRevealState, nowMs: number): void {
 
 /** One frame that counts. Runs every frame: allocates only as a window closes. */
 export function samplePostRevealFrame(state: PostRevealState, nowMs: number): void {
-  const record = state.record;
-  if (!state.open || !record) return;
-  const startedAt = state.lastFrameAtMs - state.openedAtMs;
-  const ms = nowMs - state.lastFrameAtMs;
-  state.lastFrameAtMs = nowMs;
-  // NaN after a break: this frame only starts the next gap.
-  if (ms >= 0 && startedAt < POST_REVEAL_WINDOW_MS) {
-    let span = 0;
-    while (startedAt >= POST_REVEAL_SPAN_ENDS_MS[span]) span++;
-    record.frames++;
-    if (ms > 50) record.over50[span]++;
-    if (ms > 100) record.over100[span]++;
-    if (ms > record.maxMs[span]) record.maxMs[span] = Math.round(ms);
-    if (ms >= POST_REVEAL_FREEZE_MS) record.frozenMs += Math.round(ms);
-  }
+  if (!state.open || !state.record) return;
+  countGap(state, state.record, nowMs);
   if (nowMs - state.openedAtMs >= POST_REVEAL_WINDOW_MS) closePostReveal(state, nowMs);
 }
 
-/** The next gap is not a frame: the page was hidden (`hidden`), or a debug pass
- *  stole the time. */
-export function breakPostRevealFrames(state: PostRevealState, hidden: boolean): void {
+/** The gap up to now is not a frame: the page was hidden (`hidden`, and what follows is
+ *  no frame either), or a debug pass stole the time. */
+export function breakPostRevealFrames(
+  state: PostRevealState,
+  hidden: boolean,
+  nowMs: number,
+): void {
+  if (hidden) state.hiddenAtMs = nowMs;
   if (!state.open || !state.record) return;
-  state.lastFrameAtMs = Number.NaN;
+  state.lastFrameAtMs = hidden ? Number.NaN : nowMs;
   if (hidden) state.record.hidden = true;
 }
 
@@ -198,7 +229,9 @@ export function notePostRevealLongTask(
   const record = state.record;
   if (!record) return;
   const at = startedAtMs - state.openedAtMs;
-  if (at < 0 || at >= (state.open ? POST_REVEAL_WINDOW_MS : record.observedMs)) return;
+  // One already running at the lift counts: the player waits for its end.
+  if (at + durationMs <= 0 || at >= (state.open ? POST_REVEAL_WINDOW_MS : record.observedMs))
+    return;
   record.longTasks++;
   record.longTaskMs += Math.round(durationMs);
 }

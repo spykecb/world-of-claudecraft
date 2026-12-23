@@ -553,7 +553,7 @@ export class PerfMonitor {
   frame(dt: number, now = performance.now()): void {
     if (this.skipNextFrameSample) {
       this.skipNextFrameSample = false;
-      noteRevealFrameBreak(false);
+      noteRevealFrameBreak(false, now);
       return;
     }
     // A frame that arrives while the ledger has the page hidden (a captured
@@ -669,7 +669,7 @@ export class PerfMonitor {
     if (on === this.frameSampling) return;
     this.frameSampling = on;
     // Both edges: a curtain can lift while the page is hidden.
-    noteRevealFrameBreak(true);
+    noteRevealFrameBreak(true, now);
     if (!on) {
       this.hiddenSince = now;
       return;

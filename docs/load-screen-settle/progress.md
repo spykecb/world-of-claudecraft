@@ -22,7 +22,7 @@
 | 9 | Server ack + wire + client | SKIPPED (user, 2026-12-23) | | |
 | 9 QA | | NOT NEEDED | | |
 | 10 | Post-reveal telemetry | DONE | see git log (`feat(game)` + `feat(server)`) | every loading screen's first 10 s reaches the fleet metrics, by path and tier |
-| 10 QA | | NOT STARTED | | |
+| 10 QA | | PASS-WITH-FOLLOWUPS | see git log (`fix(perf)`) | lost, smoothed and misbooked records fixed; forged counts bounded |
 | 11 | Tune + measure + close | NOT STARTED | | |
 | 11 QA (final) | packet close + teardown offer | NOT STARTED | | |
 
@@ -1136,17 +1136,41 @@ tasks. `src/game/post_reveal_hitch_core.ts` (pure) and `post_reveal_hitches.ts`;
 - A login that gave up on stuck shaders reads `stalled`, apart from a real `cap` (both read `cap` before).
 - It does not live in `PerfMonitor`: `perf.reset()` runs at the end of the login fade, inside the window.
 - A hidden page marks the record and its gap is never counted; the next curtain, or a lost renderer, ends the window
-  early (`observedMs`). The frame series use only whole, visible windows; the counts and the wait use all.
-- Each record is sent once, with the first report after its window closed, and goes back in the queue if that fails.
-  Closing the game before the first report (about 75 s) loses it.
+  early (`observedMs`). The frame series use only whole, visible windows; the counts use all.
+- Each record is sent once, with the first report after its window closed, and goes back in the queue if that fails
+  or the server throttles it. Quitting within 10 s of the lift loses it.
+- A graphics rebuild raises a screen of its own and leaves no record.
 
 **The local run** (offline Low login on the dev client, then into the Hollow Crypt; one run, a check of the pipe and
 not a measurement of the game): one report, 200, both records, and `/metrics` showed both in all four families. It
 also showed the login freezing 2.2 s in total in its first 5 s, which nobody has looked into: the dev client compiles
 modules live, so it says nothing about a shipped build.
 
-**Cost.** 1080 more series at boot, always the same number. About 240 bytes per loading screen in the report. On that
+**Cost.** 1080 more series at boot, always the same number, on about 2320 in the family before. About 260 bytes per loading screen in the report. On that
 run's report the 16 KB limit dropped the same blocks with and without it; two older local reports that sat within 700
 bytes of the limit lost one more detail list (`rendererGpuQueue.rankings`), one of them only with four records.
 
 **Not in it.** Constrained devices wait up to 15 s and are not a label (split on `mobile_touch` in SQL).
+
+### Phase 10 QA (2026-12-24): PASS-WITH-FOLLOWUPS
+Reviewers: render-performance, privacy-security, server-hot-path, by reading only. No blocker.
+
+**Fixed.**
+- *Records could be lost.* A throttled report is answered 200 and stored nowhere, so alt-tabbing soon after a door
+  lost its record. The answer says `stored: false` now and the record goes back. Two reports in flight shared one
+  status field and could do the same.
+- *Bad moments could read as smooth.* A freeze still running as the window closed was never counted (a stalled GPU
+  stops frames, not timers), and a lost graphics context left cheap empty frames being sampled.
+- *Records could be booked wrongly.* On the tier of the moment they were sent, not seen; with a wait of minutes when
+  the player was in another tab (`waitHidden`, left out of the wait series); and under `horizon` when the horizon was
+  only waiting for shaders (`blocker` names shader work first, the boot's own links included).
+- *One forged report could swamp the slow-frame counter.* Each span is clamped to the frames that fit in it, and a
+  report counts each loading screen once.
+- *The login's question at the cap* (Phase 4's longer wait) is asked of the last second of POLLED time: one driver
+  stall across the cap could still lift too early.
+
+**Left.**
+- The worst 10 s window and the prewarm lists still take a throttled 200 for stored (older than this program).
+- A stored report whose answer is lost is sent again and counted twice.
+- A view's link tail counts as arrival progress, so a busy hub can hold a stuck login toward the 60 s cap (accepted).
+- Not measured: how often any of these happen, scrape time on a production host.

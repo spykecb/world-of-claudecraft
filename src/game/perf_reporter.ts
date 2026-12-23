@@ -772,6 +772,16 @@ function payloadFromSnapshot(
   };
 }
 
+/** A throttled report is answered 200 and stored nowhere. No readable answer (an older
+ *  server, a proxy) counts as stored: a record sent twice would be counted twice. */
+async function reportWasDropped(res: Response): Promise<boolean> {
+  try {
+    return ((await res.json()) as { stored?: unknown } | null)?.stored === false;
+  } catch {
+    return false;
+  }
+}
+
 export function startPerfReporter(options: PerfReporterOptions): () => void {
   const params = new URLSearchParams(location.search);
   const devTrace = localDevPerfTraceEnabled();
@@ -864,6 +874,8 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
     // beside a report still in flight, and the server counts every record it stores.
     const carriedReveals = snapshot.postRevealHitches.pending;
     takeReveals(carriedReveals);
+    // Per request, not `status`: a final flush can be answered while this one hangs.
+    let answered = false;
     status.lastAttemptAt = Date.now();
     status.lastSkipReason = null;
     status.lastError = null;
@@ -891,6 +903,7 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
     })
       .then(async (res) => {
         status.lastHttpStatus = res.status;
+        answered = true;
         if (!res.ok) {
           returnReveals(carriedReveals);
           const responseText = (await res.text().catch(() => '')).slice(0, 160);
@@ -913,9 +926,10 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
         // of stamping `prewarmListsUnchanged` over a row that never existed.
         if (carriedPrewarmLists !== null) prewarmHeavyListGate.commit(carriedPrewarmLists);
         devTraceLog(status, 'debug', `posted ${status.lastBodyBytes} bytes`);
+        if (await reportWasDropped(res)) returnReveals(carriedReveals);
       })
       .catch((err: unknown) => {
-        if (status.lastHttpStatus === null) returnReveals(carriedReveals);
+        if (!answered) returnReveals(carriedReveals);
         status.failCount++;
         status.lastError = errorText(err);
         devTraceLog(status, 'warn', `post failed: ${status.lastError}`);

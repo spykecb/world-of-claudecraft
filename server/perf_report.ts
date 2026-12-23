@@ -848,7 +848,8 @@ export async function handlePerfReport(
   res: http.ServerResponse,
 ): Promise<void> {
   if (req.method !== 'POST') return json(res, 405, { ok: false });
-  if (!rateLimitedPerfReport(req).allowed) return json(res, 200, { ok: true });
+  // `stored: false` on both throttles: the client keeps what it sends only once.
+  if (!rateLimitedPerfReport(req).allowed) return json(res, 200, { ok: true, stored: false });
 
   const devTraceAllowed = allowDevTrace(req);
   const body = (await readBody(
@@ -856,7 +857,7 @@ export async function handlePerfReport(
     devTraceAllowed ? PERF_REPORT_DEV_TRACE_MAX_BODY_BYTES : PERF_REPORT_MAX_BODY_BYTES,
   )) as Record<string, unknown>;
   const sessionId = textIn(body.sessionId, 64);
-  if (!shouldStorePerfReport(req, sessionId)) return json(res, 200, { ok: true });
+  if (!shouldStorePerfReport(req, sessionId)) return json(res, 200, { ok: true, stored: false });
 
   const accountId = await authenticatedAccountId(req);
   const userAgent = String(req.headers['user-agent'] ?? '');

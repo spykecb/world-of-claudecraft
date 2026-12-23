@@ -8,6 +8,7 @@
 import { ktx2MipsOnContextRestored } from '../render/assets/ktx2_mip_release';
 import type { ContextRecoveryCallbacks } from '../render/context_loss_recovery';
 import type { EntryCheckpoint, EntryDiagnostics } from './entry_crash_guard';
+import { noteRevealWindowOver } from './post_reveal_hitches';
 
 export interface ContextRecoveryDiagnosticsDeps {
   entryDiagnostics: {
@@ -32,6 +33,8 @@ export function buildContextRecoveryCallbacks(
   return {
     onLost: () => {
       deps.ktx2MipsOnContextLost();
+      // From here frames are cheap and draw nothing: they must not read as smooth.
+      noteRevealWindowOver();
       deps.entryDiagnostics.checkpoint('webgl-context-lost', {
         ...deps.renderEntryDiagnostics(),
         contextLost: deps.contextLostCount() + 1,
