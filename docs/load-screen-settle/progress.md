@@ -13,10 +13,10 @@
 | 4 QA | | PASS-WITH-FOLLOWUPS | `08db0bd6ee` `843d0b437d` `a16a6e37ec` `0b8eed6dcc` `bcccf14297` `eb6e424799` `09108d3fa7` + docs | the tail-piece blocker identified (debt tails, now compile-debt); end reason on the entry-wait event; a teleport inside the login curtain replayed; pad Cancel gated; the wait always lifts once; look-around cells captured (login hitches 35 to 2); login still caps on the horizon (Phase 5) |
 | 5 | Warm radius: streaming drain | DONE (login still caps) | `1fe38364b7` to `41b58763ee`, `33af037cb4` `9cdc1d47b9` `a086d33289` | the teleport settle wait is about 2 s (the whole curtain about 15 s) and the curtain paints in under 0.1 s; High login hitches 3 to 0 median after the QA fixes; login still reaches its cap |
 | 5 QA | | PASS-WITH-FOLLOWUPS | `b6954b7664` `29b4fd9940` `f45f7a1cc3` `16e1a350d3` `fcba72ca83` `d2efb0d123` `cf7c56e751` + docs | the prop fix had kept the login horizon shut, now fixed; High login beats the phase-start build; Low waits about 2 s longer; login still caps; two teleport freezes unattributed |
-| 6 | Warm radius: all headings + archetypes | NOT STARTED | | |
-| 6 QA | | NOT STARTED | | |
+| 6 | Warm radius: all headings + archetypes | CLOSED, no code (measured, rejected) | docs only | the look-around bar is already met on High login and teleport at `961018f3c5`; the archetype prewarm made the first seconds after the reveal worse and was dropped; the all-heading pass was not built |
+| 6 QA | | NOT NEEDED (no code landed) | | |
 | 7 | Instance arrival curtain (client) | DONE (High, online only) | `0b450091b5` `9185a6da24` `b0840e6c18` `21c7c247fb` `854b4da6df` | every dungeon and delve door raises a settle curtain; Litany enter 3.5 to 0 visible frames over 50 ms behind about 3 s of curtain, leaves 4 to 5 down to 0 behind about 1 s; dungeon enter curtain 16 to 5 s |
-| 7 QA | | NOT STARTED | | |
+| 7 QA | | PASS-WITH-FOLLOWUPS | `1ae8cef8b1` `9bccf56abf` `9fd8f7fd15` `f5a58768e6` + docs | the door rule narrowed to a return to seen ground, a late curtain and unbounded waits fixed; door freezes of 200 to 450 ms gone; no teleport regression found |
 | 8 | Sim transfer-pending | NOT STARTED | | |
 | 8 QA | | NOT STARTED | | |
 | 9 | Server ack + wire + client | NOT STARTED | | |
@@ -62,8 +62,8 @@
 - [ ] the bench beats the phase-start build by the comparison rule: High login PASSES (QA); Low login does not (hitches tie, curtain about 2 s longer); teleport was only benched against it on 3 runs, before the QA fixes
 
 ### Phase 6
-- [ ] all-heading compile/upload pass under the cover; zero new `live-program` events during the look-around scenario
-- [ ] spawn-zone mob/NPC archetype + common VFX prewarm
+- [x] zero new `live-program` events during the look-around scenario, no High look-around frame over 100 ms (met without new code; the all-heading pass was NOT built)
+- [ ] spawn-zone mob/NPC archetype prewarm: built, measured worse, dropped (see the Phase 6 notes); class VFX not attempted
 
 ### Phase 7
 - [x] delve arm in arrival readiness; delve enter raises the settle curtain (offline + online after `delveRun`; benched online only)
@@ -852,6 +852,53 @@ adding any. No constrained or phone profile was measured.
 
 **Handoff to Phase 7.** The delve and dungeon arrivals are untouched and are the original report.
 Bench them against `bbeda9f747` or later, never against the frozen baseline.
+
+### Phase 6 (all headings and archetypes, 2026-12-23): closed without code
+**Decision (user, 2026-12-23).** Drop the change. It made the lag worse, and the High look-around bar is
+already met without it.
+
+**What was tried.** The boot manifest waits 4 to 7 s on `views.landmarks`, past its hard deadline, so the
+player, mob, NPC and quest-object archetype entries after it are dropped. The change moved that wait to
+after the manifest loop, so those entries ran, and recovered a roster that was still dropped in the
+BACKGROUND lane. Both worked as built: every archetype entry ran, and on a slowed boot the roster was
+ready 6 to 15 s after the check began.
+
+**Same-session A/B** (online, look-around, warm profiles swapped between bundles halfway; K =
+`961018f3c5`, N = K plus the change; median and range; all 30 look-around runs valid, zero
+`live-program` events in both):
+
+| Path | n | Metric | K | N | p |
+|---|---|---|---|---|---|
+| High login | 6 + 6 | visible frames over 50 ms | 0 (0 to 1) | 2.5 (1 to 6) | 0.006 |
+| High login | 6 + 6 | longest frame, first turn, ms | 29 (26 to 47) | 90 (42 to 113) | 0.009 |
+| High login | 6 + 6 | longest visible frame, ms | 46 (44 to 141) | 107 (82 to 261) | 0.065 |
+| High login | 6 + 6 | look-around FPS, uncapped | 92 | 83 | 0.002 |
+| High login | 6 + 6 | busy ms per s | 847 | 823 | 0.004 |
+| High login | 6 + 6 | curtain, s | 34.7 | 32.7 | 0.13 |
+| High login | 6 + 6 | settled before the cap | 4/6 | 5/6 | |
+| Low login | 3 + 3 | longest frame, first turn, ms | 79 (78 to 440) | 1175 (94 to 1884) | 0.2 |
+| Low login | 3 + 3 | settled before the cap | 3/3 | 1/3 | |
+| High teleport | 3 + 3 | longest visible frame, ms | 54 (48 to 60) | 65 (51 to 71) | 0.4 |
+
+Reading it:
+- The p values are two-sided and not corrected for the number of metrics. Low and teleport have too few
+  runs to separate; Low was judged on the size of the freezes, which the N warm-ups share (1865 ms High,
+  1800 ms Low).
+- Likely cause, NOT proven: the entries that now run leave link debt that drains in the first live
+  seconds.
+- An earlier benchmark was thrown away: a code review ran on the same PC during its first runs, and its
+  script hid three failed runs.
+
+**The all-heading pass (options a and b) was not built, and its cost was not measured.** On K the worst
+High look-around frame was 64 ms at login and 60 ms on teleport, with zero live programs, so there was
+nothing for the pass to remove. Only the login spot and one teleport spot were measured.
+
+**Still open.**
+- Low login: the first camera turn froze for 440 ms and 608 ms in 2 of 4 K logins (one a warm-up).
+- One of six K High logins had a 141 ms frame on the reveal itself (`revealFrameMs`), and one an 84 ms
+  frame 0.5 s later, before the turn. 2 of 6 reached the 10 s cap on `compile-debt`.
+- The archetype entries are still dropped at boot. Their views link behind the live gates.
+- NOT measured: a fresh browser profile, offline, a constrained or phone profile.
 
 ### Phase 7 (instance arrival curtain, 2026-12-22)
 **What changed.**
