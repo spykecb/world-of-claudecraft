@@ -3647,7 +3647,7 @@ async function startGame(
     renderer: () => renderer,
     online: online !== null,
     tier: { constrainedMemory: GFX.constrainedMemory, tightMemory: GFX.tightMemory },
-    setPercent: (percent) => setLoadingPercent(percent, t('loading.enteringWorld')),
+    setPercent: (percent, status) => setLoadingPercent(percent, t(status)),
   });
 
   // Rift exits and every dungeon or delve door block, however ready the destination is.

@@ -6160,6 +6160,7 @@ export const zh_TW: Partial<Record<TranslationKey, string>> = {
   'loading.world': '正在載入世界...',
   'loading.worldProgress': '正在載入世界... {done}/{total}',
   'loading.enteringWorld': '正在進入世界...',
+  'loading.preparingGraphics': '正在準備圖形。首次進入或更新後，這可能需要一兩分鐘。',
   'loading.connectingRealm': '正在連線至世界...',
   'loading.assetsFailed': '資源載入失敗：請嘗試重新整理。{error}',
   'loading.rendererFailed': '無法啟動渲染器：請嘗試重新整理。{error}',

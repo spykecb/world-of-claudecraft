@@ -47,6 +47,9 @@ export const shellStrings = {
       world: 'Loading world...',
       worldProgress: 'Loading world... {done}/{total}',
       enteringWorld: 'Entering the world...',
+      // Shown while a login waits past the usual cap for the driver to build shaders.
+      preparingGraphics:
+        'Preparing graphics. This can take a minute or two the first time or after an update.',
       connectingRealm: 'Connecting to world...',
       assetsFailed: 'Asset loading failed: try reloading. {error}',
       rendererFailed: 'Could not start the renderer: try reloading. {error}',

@@ -15252,6 +15252,7 @@ export const tr_TR: EnTranslations = {
     "world": "Dünya yükleniyor...",
     "worldProgress": "Dünya yükleniyor... {done}/{total}",
     "enteringWorld": "Dünyaya giriliyor...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Dünyaya bağlanılıyor...",
     "assetsFailed": "Varlık yüklemesi başarısız oldu: yeniden yüklemeyi deneyin. {error}",
     "rendererFailed": "Görüntüleyici başlatılamadı: yeniden yüklemeyi deneyin. {error}",

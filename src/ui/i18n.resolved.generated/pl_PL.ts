@@ -15252,6 +15252,7 @@ export const pl_PL: EnTranslations = {
     "world": "Wczytywanie świata...",
     "worldProgress": "Wczytywanie świata... {done}/{total}",
     "enteringWorld": "Wchodzenie do świata...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Łączenie ze światem...",
     "assetsFailed": "Wczytywanie zasobów nie powiodło się: spróbuj odświeżyć. {error}",
     "rendererFailed": "Nie udało się uruchomić renderera: spróbuj odświeżyć. {error}",

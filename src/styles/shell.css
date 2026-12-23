@@ -2171,9 +2171,12 @@
     }
   }
   #ls-status {
+    max-width: min(560px, 80vw);
     color: var(--color-text-light);
     font-family: var(--font-heading);
     font-size: 13px;
+    text-align: center;
+    text-wrap: balance;
     text-shadow: 1px 1px 2px #000;
   }
   #ls-tip {

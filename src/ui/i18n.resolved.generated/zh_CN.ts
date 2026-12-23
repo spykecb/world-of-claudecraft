@@ -15252,6 +15252,7 @@ export const zh_CN: EnTranslations = {
     "world": "正在加载世界...",
     "worldProgress": "正在加载世界... {done}/{total}",
     "enteringWorld": "正在进入世界...",
+    "preparingGraphics": "正在准备图形。首次进入或更新后，这可能需要一两分钟。",
     "connectingRealm": "正在连接服务器...",
     "assetsFailed": "资源加载失败：请尝试刷新。{error}",
     "rendererFailed": "无法启动渲染器：请尝试刷新。{error}",

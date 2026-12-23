@@ -19443,6 +19443,7 @@ export type TranslationKeyFlat =
   | 'loading.incompatibleWorldVersion'
   | 'loading.kickedByModerator'
   | 'loading.messageRateExceeded'
+  | 'loading.preparingGraphics'
   | 'loading.realmFull'
   | 'loading.reconnectingAttempt'
   | 'loading.reconnectingNow'

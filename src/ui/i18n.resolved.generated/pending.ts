@@ -9,25 +9,55 @@
 // Reproducibility is checked by tests/i18n_resolved_equivalence.test.ts.
 
 export const pending: Record<string, readonly string[]> = {
-  "es": [],
-  "es_ES": [],
-  "fr_FR": [],
-  "fr_CA": [],
+  "es": [
+    "loading.preparingGraphics"
+  ],
+  "es_ES": [
+    "loading.preparingGraphics"
+  ],
+  "fr_FR": [
+    "loading.preparingGraphics"
+  ],
+  "fr_CA": [
+    "loading.preparingGraphics"
+  ],
   "en_CA": [],
-  "it_IT": [],
-  "de_DE": [],
+  "it_IT": [
+    "loading.preparingGraphics"
+  ],
+  "de_DE": [
+    "loading.preparingGraphics"
+  ],
   "zh_CN": [],
   "zh_TW": [],
   "ko_KR": [],
   "ja_JP": [],
-  "pt_BR": [],
+  "pt_BR": [
+    "loading.preparingGraphics"
+  ],
   "ru_RU": [],
-  "cs_CZ": [],
-  "nl_NL": [],
-  "pl_PL": [],
-  "id_ID": [],
-  "tr_TR": [],
-  "sv_SE": [],
-  "vi_VN": [],
-  "da_DK": []
+  "cs_CZ": [
+    "loading.preparingGraphics"
+  ],
+  "nl_NL": [
+    "loading.preparingGraphics"
+  ],
+  "pl_PL": [
+    "loading.preparingGraphics"
+  ],
+  "id_ID": [
+    "loading.preparingGraphics"
+  ],
+  "tr_TR": [
+    "loading.preparingGraphics"
+  ],
+  "sv_SE": [
+    "loading.preparingGraphics"
+  ],
+  "vi_VN": [
+    "loading.preparingGraphics"
+  ],
+  "da_DK": [
+    "loading.preparingGraphics"
+  ]
 };

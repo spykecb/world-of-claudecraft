@@ -15252,6 +15252,7 @@ export const de_DE: EnTranslations = {
     "world": "Welt wird geladen...",
     "worldProgress": "Welt wird geladen... {done}/{total}",
     "enteringWorld": "Welt wird betreten...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Verbindung zur Welt...",
     "assetsFailed": "Ressourcen konnten nicht geladen werden: bitte neu laden. {error}",
     "rendererFailed": "Renderer konnte nicht gestartet werden: bitte neu laden. {error}",

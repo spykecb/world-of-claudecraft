@@ -15252,6 +15252,7 @@ export const da_DK: EnTranslations = {
     "world": "Indlæser verden...",
     "worldProgress": "Indlæser verden... {done}/{total}",
     "enteringWorld": "Træder ind i verdenen...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Forbinder til verdenen...",
     "assetsFailed": "Indlæsning af aktiver mislykkedes: prøv at genindlæse. {error}",
     "rendererFailed": "Kunne ikke starte gengiveren: prøv at genindlæse. {error}",

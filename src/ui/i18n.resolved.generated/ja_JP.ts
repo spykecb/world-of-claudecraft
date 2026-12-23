@@ -15252,6 +15252,7 @@ export const ja_JP: EnTranslations = {
     "world": "世界を読み込み中...",
     "worldProgress": "世界を読み込み中... {done}/{total}",
     "enteringWorld": "世界に入っています...",
+    "preparingGraphics": "グラフィックを準備しています。初回やアップデート後は、1、2分かかることがあります。",
     "connectingRealm": "ワールドに接続中...",
     "assetsFailed": "アセットの読み込みに失敗しました。再読み込みしてください。{error}",
     "rendererFailed": "レンダラーを開始できません。再読み込みしてください。{error}",

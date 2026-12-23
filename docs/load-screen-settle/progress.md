@@ -972,7 +972,11 @@ forced High in the final round, a real first install, another GPU, teleports and
 - A first login with new shaders is better, not clean: all three final runs used the whole 60 s with 112 to 165 of
   655 resume units started by the end of the run, and froze for 0.9 to 4.6 s afterwards. S1's two clean runs were luck.
   A longer cap is a user decision.
-- That login shows about 94 s of loading with no message that explains it.
+- RESOLVED (2026-12-23): that login showed about 94 s of loading with no message that explains it. From the cap on,
+  the status line now reads `loading.preparingGraphics` ("Preparing graphics. This can take a minute or two the first
+  time or after an update."), and "Entering the world..." again at the lift. Seen in one offline Low login with new
+  shaders on the dev client: up 10 s into the settle wait, for 46 s. The text is worded to hold for any longer wait,
+  because nothing on that path can tell a new driver from a slow one.
 - Low froze in 2 of 6 ordinary logins (0.4 and 0.8 s).
 - The preview draw behind the curtain draws nothing, silently, when the body's files are not in yet; its draws
   do not go through the GPU queue. A stall lift and a real cap both read `cap` in the telemetry (`waitedMs` against

@@ -15252,6 +15252,7 @@ export const ko_KR: EnTranslations = {
     "world": "세계 불러오는 중...",
     "worldProgress": "세계 불러오는 중... {done}/{total}",
     "enteringWorld": "세계에 입장하는 중...",
+    "preparingGraphics": "그래픽을 준비하는 중입니다. 처음 접속하거나 업데이트한 후에는 1~2분 정도 걸릴 수 있습니다.",
     "connectingRealm": "월드에 연결하는 중...",
     "assetsFailed": "리소스 불러오기에 실패했습니다. 새로고침해 보세요. {error}",
     "rendererFailed": "렌더러를 시작할 수 없습니다. 새로고침해 보세요. {error}",

@@ -15252,6 +15252,7 @@ export const cs_CZ: EnTranslations = {
     "world": "Načítá se svět...",
     "worldProgress": "Načítá se svět... {done}/{total}",
     "enteringWorld": "Vstupuje se do světa...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Připojuje se ke světu...",
     "assetsFailed": "Načítání assetů selhalo: zkus stránku obnovit. {error}",
     "rendererFailed": "Renderer se nepodařilo spustit: zkus stránku obnovit. {error}",

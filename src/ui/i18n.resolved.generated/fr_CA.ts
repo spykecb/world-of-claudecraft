@@ -15252,6 +15252,7 @@ export const fr_CA: EnTranslations = {
     "world": "Chargement du monde...",
     "worldProgress": "Chargement du monde... {done}/{total}",
     "enteringWorld": "Entrée dans le monde...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Connexion au monde...",
     "assetsFailed": "Le chargement des ressources a échoué: rechargez la page. {error}",
     "rendererFailed": "Impossible de démarrer le rendu: rechargez la page. {error}",

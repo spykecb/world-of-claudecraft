@@ -41,6 +41,7 @@ import {
 } from '../src/render/arrival_cover';
 import { gpuPrepEventsSnapshot, resetGpuPrepEventsForTest } from '../src/render/gpu_prep_events';
 import { WORLD_SETTLE_KINDS } from '../src/render/world_settle_core';
+import { ensureLocaleLoaded, setLanguage, t } from '../src/ui/i18n';
 
 afterEach(() => {
   resetLoadSettleOutcomesForTest();
@@ -268,6 +269,8 @@ interface WaitRig {
   frames: (() => void)[];
   snapshots: { radius: number; reset: boolean }[];
   percents: number[];
+  /** The status key painted with each entry of `percents`. */
+  statuses: string[];
   logs: string[];
   settleCalls: boolean[];
   clock: { t: number };
@@ -286,6 +289,7 @@ function waitRig(over: Partial<WorldSettleWaitDeps> = {}): WaitRig {
   const frames: (() => void)[] = [];
   const snapshots: { radius: number; reset: boolean }[] = [];
   const percents: number[] = [];
+  const statuses: string[] = [];
   const logs: string[] = [];
   const settleCalls: boolean[] = [];
   const clock = { t: 0 };
@@ -305,7 +309,10 @@ function waitRig(over: Partial<WorldSettleWaitDeps> = {}): WaitRig {
     renderer: () => renderer,
     online: false,
     tier: { constrainedMemory: false, tightMemory: false },
-    setPercent: (percent) => percents.push(percent),
+    setPercent: (percent, status) => {
+      percents.push(percent);
+      statuses.push(status);
+    },
     now: () => clock.t,
     nextFrame: (callback) => frames.push(callback),
     setSettle: (active) => settleCalls.push(active),
@@ -316,6 +323,7 @@ function waitRig(over: Partial<WorldSettleWaitDeps> = {}): WaitRig {
     frames,
     snapshots,
     percents,
+    statuses,
     logs,
     settleCalls,
     clock,
@@ -643,6 +651,72 @@ describe('waitForWorldSettle (the wiring)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(lifted).toBe(true);
+  });
+});
+
+describe('waitForWorldSettle: the status line of the longer wait', () => {
+  const ENTERING = 'loading.enteringWorld';
+  const PREPARING = 'loading.preparingGraphics';
+  // One shader fewer per frame out of many: the rounded percent stands still, so
+  // only the change of status can cause the repaint at the cap.
+  const slowRig = () => {
+    const r = waitRig();
+    r.verdict.weightedRemaining = r.verdict.blockers[0].remaining = 100_000;
+    const step = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        r.verdict.weightedRemaining = --r.verdict.blockers[0].remaining;
+        r.frame(1, 100);
+      }
+    };
+    return { r, step };
+  };
+
+  it('a login says why it waits from the cap on, and enters the world at the lift', async () => {
+    const { r, step } = slowRig();
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });
+    step(WORLD_SETTLE_CAP_MS / 100 - 1);
+    expect(new Set(r.statuses)).toEqual(new Set([ENTERING]));
+    const before = r.statuses.length;
+    step(1);
+    expect(r.statuses.slice(before)).toEqual([PREPARING]);
+    // Painted once: the status is a DOM write, and the wait polls every frame.
+    step(20);
+    expect(r.statuses).toHaveLength(before + 1);
+    r.verdict.settled = true;
+    r.frame(1, 100);
+    expect((await wait).end).toBe('settled');
+    expect(r.statuses.at(-1)).toBe(ENTERING);
+    expect(r.percents.at(-1)).toBe(LOGIN_SETTLE_BAND.to);
+  });
+
+  it('a login that lifts within the cap, and a teleport, never show it', async () => {
+    const { r, step } = slowRig();
+    const login = waitForWorldSettle({ ...r.deps, arrival: 'login' });
+    step(20);
+    r.verdict.settled = true;
+    r.frame(1, 100);
+    await login;
+    expect(new Set(r.statuses)).toEqual(new Set([ENTERING]));
+
+    const door = slowRig();
+    const teleport = waitForWorldSettle({ ...door.r.deps, arrival: 'teleport' });
+    door.step(200);
+    expect((await teleport).end).toBe('cap');
+    expect(new Set(door.r.statuses)).toEqual(new Set([ENTERING]));
+  });
+
+  it('the text exists, and no non-Latin locale shows it in English (M16)', async () => {
+    const english = t(PREPARING);
+    expect(english).toContain('Preparing graphics');
+    try {
+      for (const lang of ['zh_CN', 'zh_TW', 'ja_JP', 'ko_KR', 'ru_RU'] as const) {
+        await ensureLocaleLoaded(lang);
+        setLanguage(lang);
+        expect(t(PREPARING), lang).not.toBe(english);
+      }
+    } finally {
+      setLanguage('en');
+    }
   });
 });
 

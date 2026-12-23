@@ -15252,6 +15252,7 @@ export const id_ID: EnTranslations = {
     "world": "Memuat dunia...",
     "worldProgress": "Memuat dunia... {done}/{total}",
     "enteringWorld": "Memasuki dunia...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Menyambung ke dunia...",
     "assetsFailed": "Pemuatan aset gagal: coba muat ulang. {error}",
     "rendererFailed": "Tidak bisa memulai perender: coba muat ulang. {error}",

@@ -4723,6 +4723,8 @@ export const ja_JP: Partial<Record<TranslationKey, string>> = {
   'loading.world': '世界を読み込み中...',
   'loading.worldProgress': '世界を読み込み中... {done}/{total}',
   'loading.enteringWorld': '世界に入っています...',
+  'loading.preparingGraphics':
+    'グラフィックを準備しています。初回やアップデート後は、1、2分かかることがあります。',
   'loading.connectingRealm': 'ワールドに接続中...',
   'loading.assetsFailed': 'アセットの読み込みに失敗しました。再読み込みしてください。{error}',
   'loading.rendererFailed': 'レンダラーを開始できません。再読み込みしてください。{error}',

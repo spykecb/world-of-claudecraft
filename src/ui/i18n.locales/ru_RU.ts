@@ -6536,6 +6536,7 @@ export const ru_RU: Partial<Record<TranslationKey, string>> = {
   'loading.world': 'Загрузка мира...',
   'loading.worldProgress': 'Загрузка мира... {done}/{total}',
   'loading.enteringWorld': 'Вход в мир...',
+  'loading.preparingGraphics': 'Подготовка графики. При первом входе или после обновления это может занять одну-две минуты.',
   'loading.connectingRealm': 'Подключение к миру...',
   'loading.assetsFailed': 'Не удалось загрузить ресурсы: попробуйте обновить страницу. {error}',
   'loading.rendererFailed': 'Не удалось запустить рендерер: попробуйте обновить страницу. {error}',

@@ -49,6 +49,12 @@ import { worldSettleCapMs, worldSettleShaderCapMs } from './ui_effects_profile';
 /** Which curtain is waiting: the world entry or a blocking teleport. */
 export type LoadSettleArrival = 'login' | 'teleport';
 
+/** The loading screen's line during the wait. `preparingGraphics` while a login waits
+ *  on past the cap for shaders (load_settle_core.ts THE LONGER WAIT): a minute with
+ *  no reason given reads as a hang. Its text holds for any such wait, not only a
+ *  first one: nothing here can tell a new driver from a slow one. */
+export type LoadSettleStatus = 'loading.enteringWorld' | 'loading.preparingGraphics';
+
 /** The renderer slice the wait reads (Renderer.worldSettleSnapshot). */
 export interface LoadSettleRenderer {
   worldSettleSnapshot(
@@ -82,8 +88,8 @@ export interface WorldSettleWaitDeps {
   /** The STATIC device profile (GFX.constrainedMemory / GFX.tightMemory),
    *  never the governor: it picks the cap. */
   tier: { constrainedMemory: boolean; tightMemory: boolean };
-  /** Paints the loading-bar percent (main.ts setLoadingPercent). */
-  setPercent: (percent: number) => void;
+  /** Paints the loading-bar percent and the status line (main.ts setLoadingPercent). */
+  setPercent: (percent: number, status: LoadSettleStatus) => void;
   /** Injected by tests; default to the GPU-prep clock, requestAnimationFrame,
    *  the real settle arm and the dev console. */
   now?: () => number;
@@ -172,14 +178,18 @@ export function waitForWorldSettle(
   // scratch, so the description is built before any later poll could reuse it).
   let blocked: readonly { kind: string; remaining: number }[] = [];
   let warned = false;
-  // The bar repaints only when its rounded percent moves: the loading screen
+  // The bar repaints only when its rounded percent or its status moves: the loading screen
   // writes the DOM on every call, and the wait polls once per frame.
   let paintedPercent = Number.NaN;
+  let paintedStatus: LoadSettleStatus | null = null;
   const paint = (percent: number): void => {
     const rounded = Math.round(percent);
-    if (rounded === paintedPercent) return;
+    const status: LoadSettleStatus =
+      run.extended && run.end === null ? 'loading.preparingGraphics' : 'loading.enteringWorld';
+    if (rounded === paintedPercent && status === paintedStatus) return;
     paintedPercent = rounded;
-    deps.setPercent(percent);
+    paintedStatus = status;
+    deps.setPercent(percent, status);
   };
   // While the run is open the painted bar stays below full: the loading screen
   // rounds the percent, and 99.6 painted as 100 is the full bar under a screen

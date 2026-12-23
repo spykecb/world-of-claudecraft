@@ -6160,6 +6160,7 @@ export const zh_CN: Partial<Record<TranslationKey, string>> = {
   'loading.world': '正在加载世界...',
   'loading.worldProgress': '正在加载世界... {done}/{total}',
   'loading.enteringWorld': '正在进入世界...',
+  'loading.preparingGraphics': '正在准备图形。首次进入或更新后，这可能需要一两分钟。',
   'loading.connectingRealm': '正在连接服务器...',
   'loading.assetsFailed': '资源加载失败：请尝试刷新。{error}',
   'loading.rendererFailed': '无法启动渲染器：请尝试刷新。{error}',

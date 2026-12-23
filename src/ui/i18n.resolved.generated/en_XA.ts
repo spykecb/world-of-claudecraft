@@ -15252,6 +15252,7 @@ export const en_XA: EnTranslations = {
     "world": "[Ļóáðíñĝ ŵóŕļð...]",
     "worldProgress": "[Ļóáðíñĝ ŵóŕļð... {done}/{total}]",
     "enteringWorld": "[Éñţéŕíñĝ ţĥé ŵóŕļð...]",
+    "preparingGraphics": "[Þŕéþáŕíñĝ ĝŕáþĥíçš. Ţĥíš çáñ ţáķé á ɱíñúţé óŕ ţŵó ţĥé ƒíŕšţ ţíɱé óŕ áƒţéŕ áñ úþðáţé.]",
     "connectingRealm": "[Çóññéçţíñĝ ţó ŵóŕļð...]",
     "assetsFailed": "[Áššéţ ļóáðíñĝ ƒáíļéð: ţŕý ŕéļóáðíñĝ. {error}]",
     "rendererFailed": "[Çóúļð ñóţ šţáŕţ ţĥé ŕéñðéŕéŕ: ţŕý ŕéļóáðíñĝ. {error}]",

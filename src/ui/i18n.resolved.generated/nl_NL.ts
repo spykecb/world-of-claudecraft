@@ -15252,6 +15252,7 @@ export const nl_NL: EnTranslations = {
     "world": "Wereld laden...",
     "worldProgress": "Wereld laden... {done}/{total}",
     "enteringWorld": "De wereld betreden...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Verbinden met wereld...",
     "assetsFailed": "Laden van assets mislukt: probeer opnieuw te laden. {error}",
     "rendererFailed": "Kon de renderer niet starten: probeer opnieuw te laden. {error}",

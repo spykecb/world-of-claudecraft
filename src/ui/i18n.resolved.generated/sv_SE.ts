@@ -15252,6 +15252,7 @@ export const sv_SE: EnTranslations = {
     "world": "Läser in världen...",
     "worldProgress": "Läser in världen... {done}/{total}",
     "enteringWorld": "Går in i världen...",
+    "preparingGraphics": "Preparing graphics. This can take a minute or two the first time or after an update.",
     "connectingRealm": "Ansluter till världen...",
     "assetsFailed": "Inläsning av tillgångar misslyckades: försök läsa om sidan. {error}",
     "rendererFailed": "Kunde inte starta renderaren: försök läsa om sidan. {error}",
