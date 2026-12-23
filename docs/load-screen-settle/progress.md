@@ -1174,3 +1174,15 @@ Reviewers: render-performance, privacy-security, server-hot-path, by reading onl
 - A stored report whose answer is lost is sent again and counted twice.
 - A view's link tail counts as arrival progress, so a busy hub can hold a stuck login toward the 60 s cap (accepted).
 - Not measured: how often any of these happen, scrape time on a production host.
+
+**After the fixes** (offline Low on the dev client, one run each: a check, not a measurement):
+- Login, then the Hollow Crypt, to `/metrics`: both records arrived. The login froze 0.9 s in total (longest frame
+  612 ms); the dungeon had no frame over 22 ms.
+- A first login with new shaders: `settled` after 53 s, inside the 60 s cap, with nothing left on the verdict. The
+  picture then froze for 6.6 s at once, and for 0.6 s later. The long tasks add up to 0.7 s, so for most of it the
+  page's own thread was not the one working. **OPEN for Phase 11:** something is still being prepared, or is first
+  prepared, at the lift, and the verdict does not count it. Not attributed, and not seen on a shipped build yet.
+
+**Checks:** every test related to the changed sources: 3223 passed, 1 failed (`static_sfx_serving`, which fails on
+unmodified code on this PC too). `tsc`, the changed-files lint, and the server and client builds: green. The browser
+suite and the full gate were NOT run.
