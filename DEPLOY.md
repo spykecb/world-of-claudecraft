@@ -909,9 +909,9 @@ For off-box safety, sync the directory to S3 occasionally:
   absence means an older client. The whole family follows the exporter's
   zero-backfill design above: every counter cross product registers at zero and
   every histogram series is pre-seeded at boot (roughly 600 always-present
-  samples), so the jank-share ratio reads 0% rather than "no data" for a
-  healthy cohort and first post-deploy increments are visible to rate(). The
-  values are
+  samples, plus about 1080 for the reveal series below), so the jank-share ratio
+  reads 0% rather than "no data" for a healthy cohort and first post-deploy
+  increments are visible to rate(). The values are
   CLIENT-ATTESTED (the beacon is unauthenticated; the ingest clamps, per-IP
   rate limit, and per-session insert throttle bound the write rate), so
   corroborate a surprising shift against the client_perf_reports table before
@@ -964,12 +964,30 @@ For off-box safety, sync the directory to S3 occasionally:
   (the ceiling's own rate while it is active): its meaning changes at this
   release with no marker in the column, so split any window that straddles it
   on `release_version`.
+  The `woc_client_reveal*` series (same module, same stored gameplay reports) say what
+  the first 10 s after a LOADING SCREEN felt like, by `path` (`login`, `teleport`,
+  `delve-enter`, `delve-leave`, `dungeon-enter`, `dungeon-leave`) and `gfx_tier`. Unlike
+  the rest of the family they count loading screens, not reports: a client sends each one
+  once, up to four per report. `woc_client_reveals_total` adds how the settle wait `end`ed
+  (`settled`, `cap`, `stalled` for a login that gave up on stuck shaders, `probe-error`,
+  `unknown`), and `woc_client_reveal_settle_seconds` is how long it waited: buckets are
+  placed so the caps (10 s desktop, 15 s constrained, 60 s for a login still preparing
+  shaders) each fall in a bucket of their own. `woc_client_reveal_worst_frame_seconds`
+  and `woc_client_reveal_slow_frames_total` (by `span`, seconds since the lift, and
+  `over_ms`, cumulative) come only from windows watched to the end in a visible tab, so
+  divide slow frames by the worst-frame `_count`, never by `woc_client_reveals_total`.
+  Two readings to avoid: a player who closes the game before the next report (the first
+  one is sent after about 75 s) is missing, which biases every series toward sessions
+  that went well enough to stay; and a constrained device's longer cap is not a label,
+  so split phones out in SQL (`mobile_touch`). The drill-down is
+  `raw_summary.postRevealHitches`, with the blocker left at the lift, the total time in
+  frames of 200 ms and more (`frozenMs`) and the long tasks (always 0 in a browser without the API).
   `raw_summary` itself is capped in bytes by a priority shed ladder
   (`server/perf_report_shed.ts`): an oversized report loses its biggest,
   least diagnostic blocks one rung at a time and records them under
   `raw_summary.dropped`, so a key that is absent AND unlisted there was never
   sent, and the small diagnostic keys (`windows`, `bootPhases`, `shaderWarm`,
-  `postRevealLinks`, `rendererDrawingBuffer`, `browser`) survive on every row.
+  `postRevealLinks`, `postRevealHitches`, `rendererDrawingBuffer`, `browser`) survive on every row.
   `woc_client_raw_summary_shed_total{rung}` counts stored reports by the
   deepest rung reached (`none` when the blob fit), the readout for "did a
   client shape start blowing the cap" and for sizing a cap change. Size the

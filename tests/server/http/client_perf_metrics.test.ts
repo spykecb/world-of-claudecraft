@@ -33,6 +33,9 @@ import {
   CLIENT_PERF_LONG_TASK_BUCKETS_SECONDS,
   CLIENT_PERF_OS_FAMILIES,
   CLIENT_PERF_RENDER_SCALE_BUCKETS,
+  CLIENT_PERF_REVEAL_SETTLE_BUCKETS_SECONDS,
+  CLIENT_PERF_REVEAL_SPANS,
+  CLIENT_PERF_REVEAL_WORST_FRAME_BUCKETS_SECONDS,
   CLIENT_PERF_RUNTIMES,
   CLIENT_PERF_SCENE_CLASSES,
   CLIENT_PERF_SHADER_WARM_REFUSALS,
@@ -355,6 +358,95 @@ describe('registerClientPerfMetrics', () => {
     expect(() =>
       sink.perfReportStored({ ...sample(), suggestionIds: null as unknown as string[] }),
     ).not.toThrow();
+  });
+
+  describe('the loading screens a report carries', () => {
+    const reveal = (over: Record<string, unknown> = {}) => ({
+      reveal: 1,
+      path: 'login',
+      end: 'settled',
+      waitedMs: 12_000,
+      blocker: '',
+      observedMs: 10_000,
+      hidden: false,
+      frames: 600,
+      over50: [3, 1, 0],
+      over100: [2, 0, 0],
+      maxMs: [1500, 60, 20],
+      frozenMs: 1500,
+      longTasks: 2,
+      longTaskMs: 1700,
+      ...over,
+    });
+    const read = async (...records: unknown[]) => {
+      const registry = new Registry();
+      const sink = registerClientPerfMetrics(registry);
+      sink.perfReportStored(sample({ rawSummary: { postRevealHitches: records } }));
+      const text = await registry.metrics();
+      return (series: string) =>
+        Number(
+          text
+            .split('\n')
+            .find((line) => line.startsWith(`${series} `))
+            ?.split(' ')[1],
+        );
+    };
+    const LOGIN = 'path="login",gfx_tier="high"';
+
+    it('count by path, tier and end, with the wait and the worst frame in seconds', async () => {
+      const at = await read(reveal(), reveal({ path: 'delve-enter', end: 'cap' }));
+      expect(at(`woc_client_reveals_total{${LOGIN},end="settled"}`)).toBe(1);
+      expect(at(`woc_client_reveals_total{path="delve-enter",gfx_tier="high",end="cap"}`)).toBe(1);
+      expect(at(`woc_client_reveals_total{${LOGIN},end="stalled"}`)).toBe(0);
+      expect(at(`woc_client_reveal_settle_seconds_sum{${LOGIN}}`)).toBe(12);
+      expect(at(`woc_client_reveal_worst_frame_seconds_sum{${LOGIN}}`)).toBe(1.5);
+      const slow = (span: string, over: string) =>
+        at(`woc_client_reveal_slow_frames_total{${LOGIN},span="${span}",over_ms="${over}"}`);
+      expect([slow('0-2', '50'), slow('2-5', '50'), slow('5-10', '50')]).toEqual([3, 1, 0]);
+      expect([slow('0-2', '100'), slow('2-5', '100'), slow('5-10', '100')]).toEqual([2, 0, 0]);
+    });
+
+    it('leave the frame series alone when the window was cut short or the tab hidden', async () => {
+      const at = await read(
+        reveal({ observedMs: 9_999 }),
+        reveal({ hidden: true }),
+        reveal({ frames: 0, maxMs: [0, 0, 0] }),
+        reveal(),
+      );
+      expect(at(`woc_client_reveals_total{${LOGIN},end="settled"}`)).toBe(4);
+      expect(at(`woc_client_reveal_settle_seconds_count{${LOGIN}}`)).toBe(4);
+      expect(at(`woc_client_reveal_worst_frame_seconds_count{${LOGIN}}`)).toBe(1);
+      expect(at(`woc_client_reveal_slow_frames_total{${LOGIN},span="0-2",over_ms="50"}`)).toBe(3);
+    });
+
+    it('never mint a series, whatever a report holds', async () => {
+      const lines = async (records: unknown) => {
+        const registry = new Registry();
+        const sink = registerClientPerfMetrics(registry);
+        sink.perfReportStored(sample({ rawSummary: { postRevealHitches: records } }));
+        return (await registry.metrics()).split('\n').length;
+      };
+      const quiet = await lines([]);
+      for (const hostile of [
+        [reveal({ path: 'player-1' })],
+        [reveal({ end: 'x' })],
+        [null],
+        'x',
+        [reveal({ maxMs: [Number.NaN, -5, Number.POSITIVE_INFINITY] })],
+      ]) {
+        expect(await lines(hostile)).toBe(quiet);
+      }
+    });
+
+    it('pins the names, spans and bucket edges', () => {
+      expect(CLIENT_PERF_REVEAL_SPANS).toEqual(['0-2', '2-5', '5-10']);
+      expect(CLIENT_PERF_REVEAL_SETTLE_BUCKETS_SECONDS).toEqual([
+        0.5, 1, 2.5, 5, 10, 11, 16, 30, 45, 61,
+      ]);
+      expect(CLIENT_PERF_REVEAL_WORST_FRAME_BUCKETS_SECONDS).toEqual([
+        0.0334, 0.05, 0.1, 0.2, 0.5, 1, 2.5, 5, 10,
+      ]);
+    });
   });
 
   it('zero-backfills the whole family at registration', async () => {

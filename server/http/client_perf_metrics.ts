@@ -49,6 +49,12 @@ import { Counter, Histogram, type Registry } from 'prom-client';
 import { GL_BACKEND_LABELS, type GlBackend } from '../gl_backend';
 // Same rule: perf_report_shed.ts imports nothing, so the rung vocabulary is
 // imported rather than copied.
+import {
+  POST_REVEAL_WINDOW_MS,
+  type PostRevealHitchBlock,
+  REVEAL_ENDS,
+  REVEAL_PATHS,
+} from '../perf_report_entry_blocks';
 import { RAW_SUMMARY_SHED_RUNG_IDS } from '../perf_report_shed';
 
 /** The five graphics tiers the ingest allowlist admits (perf_report.ts gfxTier). */
@@ -234,6 +240,17 @@ export type ClientPerfFrameCap = (typeof CLIENT_PERF_FRAME_CAPS)[number];
 export const CLIENT_PERF_CADENCES = ['full', 'reduced'] as const;
 export type ClientPerfCadence = (typeof CLIENT_PERF_CADENCES)[number];
 
+// What the first 10 s after a loading screen felt like, per way of arriving. Unlike every
+// series above, one report feeds these 0 to 4 times: a client sends each loading screen
+// once, with the first report after its window closed.
+export const WOC_CLIENT_REVEALS_TOTAL = 'woc_client_reveals_total';
+export const WOC_CLIENT_REVEAL_SETTLE_SECONDS = 'woc_client_reveal_settle_seconds';
+export const WOC_CLIENT_REVEAL_WORST_FRAME_SECONDS = 'woc_client_reveal_worst_frame_seconds';
+export const WOC_CLIENT_REVEAL_SLOW_FRAMES_TOTAL = 'woc_client_reveal_slow_frames_total';
+/** The three spans of the watched window, in seconds after the lift. */
+export const CLIENT_PERF_REVEAL_SPANS = ['0-2', '2-5', '5-10'] as const;
+export const CLIENT_PERF_REVEAL_SLOW_MS = ['50', '100'] as const;
+
 // Bucket edges are part of the exporter's public contract (a bucket edit
 // silently rewrites every dashboard quantile), so they are exported and pinned
 // by the tests like the RED exporter's duration buckets.
@@ -255,6 +272,16 @@ export const CLIENT_PERF_FPS_AVG_BUCKETS = [10, 15, 20, 25, 30, 40, 50, 60, 90, 
 export const CLIENT_PERF_LONG_TASK_BUCKETS_SECONDS = [0.05, 0.1, 0.2, 0.35, 0.5, 1] as const;
 // The governor's floor is 0.3 (perf_report numberIn bound); 1.0 is native.
 export const CLIENT_PERF_RENDER_SCALE_BUCKETS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] as const;
+
+// The caps are edges: 10 s on a desktop, 15 s on a phone, 60 s for a login that goes on
+// waiting for shaders. A wait past an edge by a poll or two lands in the next bucket.
+export const CLIENT_PERF_REVEAL_SETTLE_BUCKETS_SECONDS = [
+  0.5, 1, 2.5, 5, 10, 11, 16, 30, 45, 61,
+] as const;
+// From one missed 60 Hz frame pair to the multi-second freeze the settle curtain is for.
+export const CLIENT_PERF_REVEAL_WORST_FRAME_BUCKETS_SECONDS = [
+  0.0334, 0.05, 0.1, 0.2, 0.5, 1, 2.5, 5, 10,
+] as const;
 
 const MS_PER_SECOND = 1000;
 
@@ -516,6 +543,34 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
     registers: [registry],
   });
 
+  const pathTier = ['path', 'gfx_tier'] as const;
+  const reveals = new Counter({
+    name: WOC_CLIENT_REVEALS_TOTAL,
+    help: 'Loading screens lifted, by way of arriving, graphics tier, and how the settle wait ended (stalled is a login that gave up on stuck shaders before its cap).',
+    labelNames: [...pathTier, 'end'] as const,
+    registers: [registry],
+  });
+  const revealSettle = new Histogram({
+    name: WOC_CLIENT_REVEAL_SETTLE_SECONDS,
+    help: 'How long a loading screen waited for the world to settle, by way of arriving and graphics tier.',
+    labelNames: pathTier,
+    buckets: [...CLIENT_PERF_REVEAL_SETTLE_BUCKETS_SECONDS],
+    registers: [registry],
+  });
+  const revealWorstFrame = new Histogram({
+    name: WOC_CLIENT_REVEAL_WORST_FRAME_SECONDS,
+    help: 'Longest frame in the 10 s after a loading screen, by way of arriving and graphics tier. Only fully watched windows, so its _count is the denominator of woc_client_reveal_slow_frames_total.',
+    labelNames: pathTier,
+    buckets: [...CLIENT_PERF_REVEAL_WORST_FRAME_BUCKETS_SECONDS],
+    registers: [registry],
+  });
+  const revealSlowFrames = new Counter({
+    name: WOC_CLIENT_REVEAL_SLOW_FRAMES_TOTAL,
+    help: 'Frames over 50 ms and over 100 ms (over_ms, cumulative) in the 10 s after a loading screen, by seconds since the lift. Only fully watched windows.',
+    labelNames: [...pathTier, 'span', 'over_ms'] as const,
+    registers: [registry],
+  });
+
   // The exporter's zero-backfill design, whole family (game_metrics.ts: "Prom
   // counters cannot backfill a scrape", histograms pre-seeded with .zero()):
   // every counter cross product registers at zero and every histogram series
@@ -529,7 +584,8 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
   // series families and the runtime label the same two plus the reports
   // counter. frame_p95 is 5 tiers x 2 devices x 7 backends x 2 runtimes = 140
   // label sets (a histogram exports its buckets, sum and count per label set,
-  // so about twelve lines each), reports is 5 x 2 x 6 families x 2 runtimes
+  // so about twelve lines each), the reveal families are 6 paths x 5 tiers (30
+  // sets in each histogram, x 5 ends, x 3 spans x 2 thresholds), reports is 5 x 2 x 6 families x 2 runtimes
   // = 120, context_losses is 6 os x 7 backends = 42, and the shed counter is
   // one series per rung. Every vocabulary is closed and none grows with fleet
   // size, players, or hardware; adding a backend value is a source edit in
@@ -552,6 +608,19 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
     longTask.zero({ gfx_tier: gfxTier });
     renderScale.zero({ gfx_tier: gfxTier });
   }
+  for (const path of REVEAL_PATHS) {
+    for (const gfxTier of CLIENT_PERF_GFX_TIERS) {
+      const labels = { path, gfx_tier: gfxTier };
+      for (const end of REVEAL_ENDS) reveals.inc({ ...labels, end }, 0);
+      revealSettle.zero(labels);
+      revealWorstFrame.zero(labels);
+      for (const span of CLIENT_PERF_REVEAL_SPANS) {
+        for (const over of CLIENT_PERF_REVEAL_SLOW_MS) {
+          revealSlowFrames.inc({ ...labels, span, over_ms: over }, 0);
+        }
+      }
+    }
+  }
   for (const scene of CLIENT_PERF_SCENE_CLASSES) {
     for (const device of CLIENT_PERF_DEVICE_CLASSES) worst10s.zero({ scene, device });
   }
@@ -570,6 +639,30 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
   }
   for (const suggestion of CLIENT_PERF_SUGGESTION_IDS) suggestions.inc({ suggestion }, 0);
   for (const rung of CLIENT_PERF_SHED_RUNGS) shed.inc({ rung }, 0);
+
+  // The records were bounded and allowlisted at ingest (sanitizePostRevealHitches), and
+  // `rawSummary` is the server's own rebuilt copy; the vocabulary check is for a direct caller.
+  const observeReveals = (gfxTier: ClientPerfGfxTier, value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    for (const record of value as PostRevealHitchBlock[]) {
+      if (!REVEAL_PATHS.includes(record.path) || !REVEAL_ENDS.includes(record.end)) continue;
+      const labels = { path: record.path, gfx_tier: gfxTier };
+      reveals.inc({ ...labels, end: record.end });
+      revealSettle.observe(labels, observedOrZero(record.waitedMs) / MS_PER_SECOND);
+      // A window cut short by the next loading screen, one the player tabbed away from, or
+      // one with no frame at all (the page never came back) would read as smooth.
+      if (record.hidden || !(record.frames > 0) || record.observedMs < POST_REVEAL_WINDOW_MS) {
+        continue;
+      }
+      const worst = Math.max(...record.maxMs.map(observedOrZero));
+      revealWorstFrame.observe(labels, worst / MS_PER_SECOND);
+      CLIENT_PERF_REVEAL_SPANS.forEach((span, i) => {
+        const slow = { ...labels, span };
+        revealSlowFrames.inc({ ...slow, over_ms: '50' }, observedOrZero(record.over50[i]));
+        revealSlowFrames.inc({ ...slow, over_ms: '100' }, observedOrZero(record.over100[i]));
+      });
+    }
+  };
 
   return {
     perfReportStored(sample: ClientPerfSample): void {
@@ -617,6 +710,7 @@ export function registerClientPerfMetrics(registry: Registry): ClientPerfMetrics
         const lost = Math.floor(observedOrZero(sample.contextLostCount));
         if (lost > 0) contextLosses.inc({ os: osIn(sample.osFamily), backend }, lost);
         shed.inc({ rung: shedRungLabel(sample.rawSummary) });
+        observeReveals(gfxTier, sample.rawSummary.postRevealHitches);
         for (const id of sample.suggestionIds) {
           // The ingest allowlist already filtered these; membership is re-checked
           // so a direct caller cannot mint a label value.

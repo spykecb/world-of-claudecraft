@@ -17,11 +17,11 @@
 | 6 QA | | NOT NEEDED (no code landed) | | |
 | 7 | Instance arrival curtain (client) | DONE (High, online only) | `0b450091b5` `9185a6da24` `b0840e6c18` `21c7c247fb` `854b4da6df` | every dungeon and delve door raises a settle curtain; Litany enter 3.5 to 0 visible frames over 50 ms behind about 3 s of curtain, leaves 4 to 5 down to 0 behind about 1 s; dungeon enter curtain 16 to 5 s |
 | 7 QA | | PASS-WITH-FOLLOWUPS | `1ae8cef8b1` `9bccf56abf` `9fd8f7fd15` `f5a58768e6` + docs | the door rule narrowed to a return to seen ground, a late curtain and unbounded waits fixed; door freezes of 200 to 450 ms gone; no teleport regression found |
-| 8 | Sim transfer-pending | NOT STARTED | | |
-| 8 QA | | NOT STARTED | | |
-| 9 | Server ack + wire + client | NOT STARTED | | |
-| 9 QA | | NOT STARTED | | |
-| 10 | Post-reveal telemetry | NOT STARTED | | |
+| 8 | Sim transfer-pending | SKIPPED (user, 2026-12-23) | | |
+| 8 QA | | NOT NEEDED | | |
+| 9 | Server ack + wire + client | SKIPPED (user, 2026-12-23) | | |
+| 9 QA | | NOT NEEDED | | |
+| 10 | Post-reveal telemetry | DONE | see git log (`feat(game)` + `feat(server)`) | every loading screen's first 10 s reaches the fleet metrics, by path and tier |
 | 10 QA | | NOT STARTED | | |
 | 11 | Tune + measure + close | NOT STARTED | | |
 | 11 QA (final) | packet close + teardown offer | NOT STARTED | | |
@@ -81,7 +81,9 @@
 - [ ] client sends the ack when the instance curtain lifts; abuse tests
 
 ### Phase 10
-- [ ] post-reveal metrics per entry path in the beacon; Prometheus series; tests
+- [x] the client core is tested; the beacon carries it once per loading screen, with its size pinned
+- [x] the server copy is bounded and allowlisted; Prometheus series by path x tier; tested
+- [x] a local run shows the series (login and dungeon enter, below)
 
 ### Phase 11
 - [ ] per-tier tuning recorded; results doc vs baseline; screenshots under `docs/screenshots`
@@ -1123,3 +1125,28 @@ Reading it:
 - The full gate was NOT run.
 - Bench trap: the server ignores `HOST` and listens on every interface. With dev commands on, pin it to
   loopback.
+
+### Phase 10 (post-reveal telemetry, 2026-12-23)
+**What it records**, for every loading screen (login, teleport, each side of a dungeon and delve door): how the settle
+wait ended and how long it took, the blocker with the most work left, then for 10 s after the lift the frames over 50
+and 100 ms and the longest frame in 0-2, 2-5 and 5-10 s, the total time in frames of 200 ms and more, and the long
+tasks. `src/game/post_reveal_hitch_core.ts` (pure) and `post_reveal_hitches.ts`; the `?perf` overlay shows the latest.
+
+**Choices worth knowing.**
+- A login that gave up on stuck shaders reads `stalled`, apart from a real `cap` (both read `cap` before).
+- It does not live in `PerfMonitor`: `perf.reset()` runs at the end of the login fade, inside the window.
+- A hidden page marks the record and its gap is never counted; the next curtain, or a lost renderer, ends the window
+  early (`observedMs`). The frame series use only whole, visible windows; the counts and the wait use all.
+- Each record is sent once, with the first report after its window closed, and goes back in the queue if that fails.
+  Closing the game before the first report (about 75 s) loses it.
+
+**The local run** (offline Low login on the dev client, then into the Hollow Crypt; one run, a check of the pipe and
+not a measurement of the game): one report, 200, both records, and `/metrics` showed both in all four families. It
+also showed the login freezing 2.2 s in total in its first 5 s, which nobody has looked into: the dev client compiles
+modules live, so it says nothing about a shipped build.
+
+**Cost.** 1080 more series at boot, always the same number. About 240 bytes per loading screen in the report. On that
+run's report the 16 KB limit dropped the same blocks with and without it; two older local reports that sat within 700
+bytes of the limit lost one more detail list (`rendererGpuQueue.rankings`), one of them only with four records.
+
+**Not in it.** Constrained devices wait up to 15 s and are not a label (split on `mobile_touch` in SQL).
