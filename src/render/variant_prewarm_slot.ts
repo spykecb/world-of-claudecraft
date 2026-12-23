@@ -142,6 +142,19 @@ export function createPrewarmGroupSlot<T>(
           const root = linkTarget();
           return root ? [root] : [];
         },
+        // A group's twins one link at a time, for a slot the lane runs as DEBT: as
+        // one unit it would hold the queue until every twin had linked, live gates
+        // included. Undefined before the stage, so run() reports a missing artifact.
+        get pieces() {
+          const group = options.link ? null : groupNow();
+          return group?.children.map((twin, index) => ({
+            id: `${stageId}:compile:${index}`,
+            root: twin,
+            run: async () => {
+              await host.compileColorPrograms(twin);
+            },
+          }));
+        },
       };
       if (!options.units) return [{ id: `${stageId}:group`, run: stageHidden }, compile];
       const stageUnit = { id: `${stageId}:stage`, run: stageHidden };

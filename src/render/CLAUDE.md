@@ -666,7 +666,8 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   SETTLE (`src/game/load_settle.ts` over `renderer.worldSettleSnapshot`, the
   `world_settle_core.ts` verdict, until settled or the cap in
   `ui_effects_profile.ts` `worldSettleCapMs`: about 10 s, 15 s on a constrained
-  device), online and offline alike: the WoW model, a loading screen holds until
+  device; a desktop LOGIN with shader work left at the cap goes on, up to
+  `worldSettleShaderCapMs`), online and offline alike: the WoW model, a loading screen holds until
   the client has the world it lands in while the character is live on the
   server, with no server change. A settled reading is trusted from the SECOND
   poll at the new origin only (the landing frame). The world entry that opens on
@@ -784,7 +785,7 @@ NEW subsystem's warm-up must land as a manifest entry, in the right lane:
   a pooled transparent stand-in (`instanced_occluder_ghosts.ts`), and three
   keys a SECOND program on that flip. The boot manifest stages one hidden twin
   per fade program (`props.ghost-fade-variants`, `foliage.materials`), but both
-  entries are droppable and resume in the lowest lane, while the player's
+  entries are droppable and resume only as boot debt, while the player's
   first camera turn after the curtain is exactly when a house or a tree
   crosses the segment: on a boot that dropped them the flip linked inside that
   live frame. So the flip consults a reveal gate whose key is the program

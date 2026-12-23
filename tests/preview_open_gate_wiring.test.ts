@@ -356,6 +356,27 @@ describe('CharacterPreview cold-open gate', () => {
     expect(drawSite(h)).toBe(true);
   });
 
+  it('two overlapping prewarms hand back the real buffer size and an active preview', async () => {
+    vi.stubGlobal('window', { setTimeout: (fn: () => void) => setTimeout(fn, 0) });
+    const h = harness();
+    let size = [300, 400];
+    Object.assign(h.state.renderer as object, {
+      setSize: (x: number, y: number) => {
+        size = [x, y];
+      },
+      getSize: (v: { x: number; y: number }) => Object.assign(v, { x: size[0], y: size[1] }),
+    });
+    const first = h.preview.prewarm([0]);
+    const second = h.preview.prewarm([0]);
+    // Mid-warm: the borrowed 320 by 400 buffer, and the live loop paused.
+    expect(size).toEqual([320, 400]);
+    expect(h.state.renderActive).toBe(false);
+    h.resolveCompile();
+    await Promise.all([first, second]);
+    expect(size).toEqual([300, 400]);
+    expect(h.state.renderActive).toBe(true);
+  });
+
   it('prewarm records the signature only once its OWN touch tail has run', async () => {
     vi.stubGlobal('window', { setTimeout: (fn: () => void) => setTimeout(fn, 0) });
     const h = harness({ programs: 3 });

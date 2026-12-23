@@ -2549,6 +2549,34 @@ describe('createBackgroundGpuQueue pendingByLane', () => {
     expect(queue.pendingByLane(createGpuLanePending())).toEqual(createGpuLanePending());
   });
 
+  it('counts finished boot-debt units, held or released, failed or not, and no other lane', async () => {
+    const queue = createBackgroundGpuQueue();
+    expect(queue.settledDebtUnits()).toBe(0);
+    let settleTail!: () => void;
+    const tail = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          settleTail = resolve;
+        }),
+      GPU_WORK_PRIORITY.BOOT_DEBT,
+      'scene:1',
+      { releaseTail: true },
+    );
+    await settle();
+    // Started is not finished: a stuck link must not read as progress.
+    expect(queue.settledDebtUnits()).toBe(0);
+    settleTail();
+    await tail;
+    expect(queue.settledDebtUnits()).toBe(1);
+    await queue.run(() => {}, GPU_WORK_PRIORITY.BOOT_DEBT, 'scene:2');
+    const failing = queue.run(() => Promise.reject(new Error('x')), GPU_WORK_PRIORITY.BOOT_DEBT);
+    await expect(failing).rejects.toThrow('x');
+    expect(queue.settledDebtUnits()).toBe(3);
+    await queue.run(() => {}, GPU_WORK_PRIORITY.VISIBLE_PREWARM, 'reveal');
+    await queue.run(() => {}, GPU_WORK_PRIORITY.BACKGROUND, 'cosmetic');
+    expect(queue.settledDebtUnits()).toBe(3);
+  });
+
   it('leaves the released tails of the cosmetic lanes out of waitingTails', async () => {
     const queue = createBackgroundGpuQueue();
     const settlers: (() => void)[] = [];

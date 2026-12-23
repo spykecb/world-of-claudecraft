@@ -54,7 +54,10 @@ export interface SettleView {
 
 /** `Z` is the host's own zone record, so `zoneSettled` reads it with its real type, no cast. */
 export interface WorldSettleSources<Z extends SettleZone = SettleZone> {
-  gpuQueue: { pendingByLane(out: GpuLanePending): GpuLanePending };
+  gpuQueue: {
+    pendingByLane(out: GpuLanePending): GpuLanePending;
+    settledDebtUnits(): number;
+  };
   farBakeLane: { readonly pending: number };
   horizon: {
     isActive(): boolean;
@@ -261,6 +264,7 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     inputs.farVistaReady = sources.farVistaReady();
     inputs.delveInteriorsPending = sources.delveInteriors.owedAt(origin.x, origin.z);
     inputs.staticInteriorsInFlight = sources.staticInteriors.owedAt(origin.x, origin.z);
+    into.debtSettled = sources.gpuQueue.settledDebtUnits();
     return judgeWorldSettle(inputs, into);
   };
   return {

@@ -21,6 +21,14 @@ export const GPU_ADAPTER_DESCRIPTION_MAX = 160;
  */
 export const GPU_ADAPTER_PROBE_TIMEOUT_MS = 2000;
 
+/**
+ * The entry probe's own time: it runs behind the loading screen, beside the shader
+ * links, where a cold driver answers nothing for seconds (7.5 s measured). At 2 s the
+ * slow machines would be the ones to lose their answer. Still well before the first
+ * report at 75 s.
+ */
+export const GPU_ADAPTER_ENTRY_PROBE_TIMEOUT_MS = 30_000;
+
 // Structural stand-ins for the WebGPU types, declared locally so this module
 // needs no lib.dom WebGPU typings and so a test can hand it a fake.
 export interface GpuAdapterInfoLike {
@@ -168,8 +176,8 @@ export async function probeGpuHighPerformanceAdapter(
 }
 
 /**
- * The one-shot probe the perf reporter owns: started once at reporter start
- * (which is itself post-entry), read by every beacon built afterwards.
+ * A one-shot probe: the first start() asks the browser, every later one is a
+ * no-op, and every beacon built afterwards reads the cached answer.
  */
 export function createGpuAdapterProbe(deps: GpuAdapterProbeDeps = {}): GpuAdapterProbe {
   let started = false;
@@ -193,3 +201,9 @@ export function createGpuAdapterProbe(deps: GpuAdapterProbeDeps = {}): GpuAdapte
     value: () => description,
   };
 }
+
+/** The page's one probe: started behind the entry loading screen (entry_cover_chores.ts),
+ *  read by the perf reporter. */
+export const entryGpuAdapterProbe: GpuAdapterProbe = createGpuAdapterProbe({
+  timeoutMs: GPU_ADAPTER_ENTRY_PROBE_TIMEOUT_MS,
+});

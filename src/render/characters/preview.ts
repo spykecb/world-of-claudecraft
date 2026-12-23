@@ -1227,7 +1227,18 @@ export class CharacterPreview {
   /** Compile and upload the current preview while a loading screen is visible.
    *  The hidden character window has no layout size, so use a temporary small
    *  drawing buffer and restore it without ever exposing the warmup frame. */
-  async prewarm(skinIndices: readonly number[] = [this.currentSkin]): Promise<void> {
+  prewarm(skinIndices?: readonly number[]): Promise<void> {
+    // One at a time: a second warm would save the first one's borrowed buffer size
+    // and inactive state as the ones to restore, and leave an open sheet dark.
+    const warm = () => this.runPrewarm(skinIndices ?? [this.currentSkin]);
+    const run = this.prewarmTail ? this.prewarmTail.then(warm) : warm();
+    this.prewarmTail = run.catch(() => {});
+    return run;
+  }
+
+  private prewarmTail: Promise<void> | undefined;
+
+  private async runPrewarm(skinIndices: readonly number[]): Promise<void> {
     if (this.destroyed || !this.currentVisual) return;
     const previousSize = new THREE.Vector2();
     this.renderer.getSize(previousSize);

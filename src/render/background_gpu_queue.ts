@@ -550,6 +550,10 @@ export interface BackgroundGpuQueue {
    *  may call it every frame. A unit the admission refused stays counted: it is
    *  still pending. A lane outside the known ones is ignored. */
   pendingByLane(out: GpuLanePending): GpuLanePending;
+  /** BOOT_DEBT units finished so far, released tails when their tail settles. The debt
+   *  lane runs mostly one held unit at a time, so its pending count stands at 1 while the
+   *  work goes on; this is what says it moves. Monotone, and finite like the debt itself. */
+  settledDebtUnits(): number;
   /** Reject queued work, stop accepting more, and await the active unit plus
    *  any released tails still settling. */
   shutdown(reason?: Error): Promise<void>;
@@ -652,6 +656,7 @@ export function createBackgroundGpuQueue(opts?: {
     sampleLimit: opts?.recentSampleLimit,
   });
   let units = 0;
+  let settledDebt = 0;
   let totalSyncMs = 0;
   let worstSyncMs = 0;
   let worstWaitMs = 0;
@@ -757,6 +762,7 @@ export function createBackgroundGpuQueue(opts?: {
 
   const recordUnit = (unit: RunningGpuWork, syncMs: number): void => {
     units++;
+    if (unit.entry.settleLane === GPU_WORK_PRIORITY.BOOT_DEBT) settledDebt++;
     totalSyncMs += syncMs;
     if (syncMs > worstSyncMs) worstSyncMs = syncMs;
     const settledAt = now();
@@ -1303,6 +1309,7 @@ export function createBackgroundGpuQueue(opts?: {
       };
     },
     pendingByLane: fillPendingByLane,
+    settledDebtUnits: () => settledDebt,
     setPaused(next: boolean): void {
       if (paused === next) return;
       paused = next;

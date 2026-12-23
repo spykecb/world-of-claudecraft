@@ -6,7 +6,7 @@
 // its program cache on that flip, so the first fade of each program links it
 // cold. The boot manifest stages one hidden twin per program for exactly that
 // (props.ghost-fade-variants, foliage.materials), but both entries are
-// droppable under the entry deadline and resume in the lowest lane, while the
+// droppable under the entry deadline and resume only as boot debt, while the
 // player's first camera turn after the curtain is the moment a tree or a house
 // crosses the eye-to-camera segment. On a boot that dropped them the flip
 // still linked inside that live frame.

@@ -6349,7 +6349,7 @@ export class Renderer {
         category: 'props',
         priority: 48,
         required: false,
-        // Cosmetic resume, the ghost-fade-variants shape: stage the clone
+        // Cosmetic resume, in the ghost-fade-variants slot shape: stage the clone
         // HIDDEN (it stands right in front of the live player), then link it.
         resumeUnits: landmarkSlot.resumeUnits,
         run: landmarkSlot.run,

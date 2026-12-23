@@ -13,9 +13,27 @@
 //   - 'cap': the cap (ui_effects_profile.ts worldSettleCapMs, about 10 s, or 15 s
 //     on constrained devices) has passed. The backstop for a world that never
 //     settles; a non-finite clock reading ends the wait the same way.
+//     A LOGIN that still has shaders to prepare at the cap goes on (THE LONGER
+//     WAIT below).
 //   - 'probe-error': the reading could not be taken (the probe threw). The
 //     curtain fails OPEN: a broken readiness signal must never hold a loading
 //     screen to its cap on every arrival.
+//
+// THE LONGER WAIT. A driver that has never seen the game's shaders cannot prepare
+// them in 10 s, and what the curtain leaves over freezes the first seconds of play
+// (docs/load-screen-settle/progress.md, "Low login freeze, attribution"). So a run
+// given a `shaderCapMs` above its cap, with shader work left at the cap, waits on
+// until the world settles, that second cap passes, or the shader work has made no
+// progress for LOAD_SETTLE_STALL_MS: a stuck link must not hold the screen a minute.
+// Progress is a new LOW of the shader work, or a boot-debt unit finished (`debtSettled`):
+// the debt runs mostly one unit at a time, so its count reads 1 from the first of some
+// hundred units to the last. Far ground ticking down is not progress, nor is a count bouncing as players walk past in a busy hub; a jump of
+// LOAD_SETTLE_NEW_BATCH or more is a new ring's shaders and starts the count again.
+// The stall is measured in POLLED time: a hidden tab polls nothing and prepares
+// little, so its gap counts as one short poll, never as a stall.
+// Whether shader work is left is asked ONCE, at the cap: the last rings open only
+// after the debt is paid and bring shaders of their own, so a moment without any
+// is not the end of them. A login held only by far ground still lifts at the cap.
 //
 // THE BAR. The verdict's own progress is against a peak the probe keeps; the
 // curtain keeps its own peak of `weightedRemaining` for this run instead, so a
@@ -36,19 +54,66 @@ export const LOAD_SETTLE_RADIUS_YD = 80;
 /** The first poll a 'settled' reading is trusted on (see THE RULE). */
 export const LOAD_SETTLE_FIRST_TRUSTED_POLL = 2;
 
+/** How long the remaining work may stand still in the longer wait. Twice the
+ *  longest single driver stall measured with cold shaders (7.5 s). */
+export const LOAD_SETTLE_STALL_MS = 15_000;
+
+/** A rise this far above the low is new shader work, not a neighbour's bounce. */
+export const LOAD_SETTLE_NEW_BATCH = 8;
+
+/** The most one gap between polls may add to the stall. */
+export const LOAD_SETTLE_POLL_CREDIT_MS = 1_000;
+
+/** The verdict's blockers that are shaders waiting for the driver
+ *  (world_settle_core.ts WORLD_SETTLE_KINDS). */
+export const LOAD_SETTLE_SHADER_KINDS: readonly string[] = [
+  'actionable-view',
+  'live-view-gate',
+  'reveal-keys',
+  'visible-prewarm',
+  'tail-piece',
+  'compile-debt',
+];
+
+const finiteNonNegative = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
+
+export function loadSettleShaderWork(
+  blockers: readonly { kind: string; remaining: number }[],
+): number {
+  let work = 0;
+  for (const b of blockers) {
+    if (LOAD_SETTLE_SHADER_KINDS.includes(b.kind)) work += finiteNonNegative(b.remaining);
+  }
+  return work;
+}
+
 export type LoadSettleEnd = 'settled' | 'cap' | 'probe-error';
 
-/** The two numbers the core reads off a verdict, copied by the caller (the
+/** The numbers the core reads off a verdict, copied by the caller (the
  *  verdict is the probe's reused scratch). */
 export interface LoadSettleReading {
   settled: boolean;
   weightedRemaining: number;
+  /** Shader items still waiting for the driver (`loadSettleShaderWork`). */
+  shaderWork?: number;
+  /** Boot-debt units finished so far (WorldSettleVerdict.debtSettled). */
+  debtSettled?: number;
 }
 
 /** One curtain's running state, owned by the caller. */
 export interface LoadSettleRun {
   readonly startedAtMs: number;
-  readonly capMs: number;
+  /** The cap in force: raised once, to `shaderCapMs`, by the longer wait. */
+  capMs: number;
+  /** 0 when this run may not wait longer. */
+  readonly shaderCapMs: number;
+  extended: boolean;
+  /** The lowest shader work seen, the debt units finished, and the polled time since
+   *  either last moved. */
+  shaderLow: number;
+  debtSettled: number;
+  stalledMs: number;
+  polledAtMs: number;
   polls: number;
   peakWeighted: number;
   /** 0..1, monotone, 1 once ended. */
@@ -58,12 +123,20 @@ export interface LoadSettleRun {
   endedAtMs: number;
 }
 
-const finiteNonNegative = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
-
-export function createLoadSettleRun(startedAtMs: number, capMs: number): LoadSettleRun {
+export function createLoadSettleRun(
+  startedAtMs: number,
+  capMs: number,
+  shaderCapMs = 0,
+): LoadSettleRun {
   return {
     startedAtMs,
-    capMs: Number.isFinite(capMs) && capMs > 0 ? capMs : 0,
+    capMs: finiteNonNegative(capMs),
+    shaderCapMs: finiteNonNegative(shaderCapMs),
+    extended: false,
+    shaderLow: Number.POSITIVE_INFINITY,
+    debtSettled: 0,
+    stalledMs: 0,
+    polledAtMs: startedAtMs,
     polls: 0,
     peakWeighted: 0,
     progress: 0,
@@ -102,9 +175,25 @@ export function stepLoadSettle(
   if (reading.settled === true && run.polls >= LOAD_SETTLE_FIRST_TRUSTED_POLL) {
     return finish(run, 'settled', nowMs);
   }
+  const shaderWork = finiteNonNegative(reading.shaderWork ?? 0);
+  const gap = finiteNonNegative(nowMs - run.polledAtMs);
+  run.polledAtMs = nowMs;
+  const debtSettled = finiteNonNegative(reading.debtSettled ?? 0);
+  const workMoved =
+    shaderWork < run.shaderLow || shaderWork >= run.shaderLow + LOAD_SETTLE_NEW_BATCH;
+  if (workMoved) run.shaderLow = shaderWork;
+  if (workMoved || debtSettled !== run.debtSettled) run.stalledMs = 0;
+  else run.stalledMs += Math.min(gap, LOAD_SETTLE_POLL_CREDIT_MS);
+  run.debtSettled = debtSettled;
   const elapsed = nowMs - run.startedAtMs;
-  if (!(elapsed < run.capMs)) return finish(run, 'cap', nowMs);
-  return null;
+  const moving = run.stalledMs < LOAD_SETTLE_STALL_MS;
+  if (elapsed < run.capMs) return run.extended && !moving ? finish(run, 'cap', nowMs) : null;
+  if (!run.extended && moving && shaderWork > 0 && elapsed < run.shaderCapMs) {
+    run.extended = true;
+    run.capMs = run.shaderCapMs;
+    return null;
+  }
+  return finish(run, 'cap', nowMs);
 }
 
 /** The loading-bar percent for `progress` inside the band [from, to]. */

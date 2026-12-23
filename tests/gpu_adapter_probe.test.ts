@@ -343,28 +343,24 @@ describe('createGpuAdapterProbe', () => {
 describe('boot-path wiring', () => {
   // Source pins, not behavior: the defect this guards against is a future edit
   // that makes the entry chain WAIT on a GPU driver, which no unit test of this
-  // module could observe. The probe is started from startPerfReporter, which
-  // main.ts already calls after the loading curtain has faded, so the probe can
-  // never sit between the player and the first frame.
+  // module could observe. The probe is started behind the loading curtain and
+  // never awaited, so it can neither hold the curtain nor freeze a live frame.
   const REPORTER = readFileSync('src/game/perf_reporter.ts', 'utf8');
   const MAIN = readFileSync('src/main.ts', 'utf8');
+  const CHORES = readFileSync('src/game/entry_cover_chores.ts', 'utf8');
 
-  it('starts the probe from the reporter, fire-and-forget, and never awaits it', () => {
-    expect(REPORTER).toContain('const gpuAdapterProbe = createGpuAdapterProbe();');
-    expect(REPORTER).toContain('gpuAdapterProbe.start();');
-    // No await, no then, no promise handed to the caller: any of those would
-    // put a driver round-trip on whatever path started the reporter.
+  it('reads the cached answer in the reporter, which never starts or awaits the probe', () => {
+    expect(REPORTER).toContain('const gpuAdapterProbe = entryGpuAdapterProbe;');
+    expect(REPORTER).not.toContain('gpuAdapterProbe.start(');
     expect(REPORTER).not.toContain('await gpuAdapterProbe');
-    expect(REPORTER).not.toContain('gpuAdapterProbe.start().');
-    // The payload reads the CACHED value; it never re-probes per beacon.
     expect(REPORTER).toContain('gpuAdapterProbe.value()');
   });
 
-  it('keeps main.ts out of the probe entirely, so the entry chain cannot wait on it', () => {
-    // main.ts is a firewall: the probe has exactly one owner, and the entry
-    // chain reaches it only through startPerfReporter's post-curtain call.
+  it('keeps main.ts out of the probe itself: it only starts the chores behind the curtain', () => {
     expect(MAIN).not.toContain('gpu_adapter_probe');
-    expect(MAIN).not.toContain('createGpuAdapterProbe');
+    expect(MAIN).not.toContain('AdapterProbe');
     expect(MAIN).toContain('startPerfReporter({');
+    expect(CHORES).toContain('entryGpuAdapterProbe.start()');
+    expect(CHORES).not.toMatch(/\bawait\b/);
   });
 });

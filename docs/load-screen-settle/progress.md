@@ -927,9 +927,56 @@ for three logins in a row. Freezes over 200 ms after the reveal, whole capture (
 about 0.36 s after the reveal): with WebGPU hidden 1 of 6 logins still froze, against 2 of 6. It does hold the
 GPU process for about 90 ms per login, 890 ms in one frozen one, for a report not due until 75 s.
 
-**Separate hitch, nearly every Low login (65 to 104 ms, about 2.7 s after the reveal).** The first portrait of
-the post-entry preview prewarm draws on its own WebGL context, and ANGLE recompiles two skinned vertex
-shaders at that draw (about 30 to 40 ms each) on the GPU main thread that all contexts share.
+**Separate hitch, nearly every Low login (65 to 104 ms, about 2.7 s after the reveal).** A hidden canvas is
+drawn for the first time, and ANGLE recompiles two skinned vertex shaders at that draw (about 30 to 40 ms
+each) on the GPU main thread that all contexts share. (First blamed on the portrait canvas; tagging each
+canvas showed it is the character window's preview, 320 by 400.)
+
+### Low login freeze, the fix (2026-12-23)
+**What changed.**
+- *A login waits longer for shaders* (`load_settle_core.ts` "THE LONGER WAIT"): with shader work left at the
+  cap it goes on, up to `WORLD_SETTLE_SHADER_CAP_MS` (60 s), and gives up once the shader work has made
+  no progress for `LOAD_SETTLE_STALL_MS`. Progress is a new low of the count or a boot-debt unit finished: the
+  debt runs mostly one unit at a time, so its count reads 1 for hundreds of units (without the second signal two
+  of two first logins lifted at 52 and 56 s, and one froze for 2.7 s). Teleports, doors and constrained or tight-memory devices keep their cap.
+- *`props.ghost-fade-variants` is debt* (`prewarm_policy.ts`), still last in the debt order. As the first
+  cosmetic entry, its 29 to 36 programs were submitted as the verdict settled, about 0.1 s before the reveal:
+  3 to 7 frames of 50 to 170 ms in the first second. Found by the first bench of the longer wait. High and
+  up only: below that the fade is a dither and the group is empty.
+- *Three one-off jobs moved behind the curtain* (`entry_cover_chores.ts`): the WebGPU adapter probe, the
+  character preview's first draw, and the class's default portrait.
+
+**Same-session A/B** (online, uncapped, alternating builds; before = `961018f3c5`; one value per login, warmup
+logins left out). "Auto" is the preset this PC gets with none forced. "Frozen" sums frames over 200 ms. Two
+sessions: S1 before the review fixes, S2 after them. S3 is the final build alone, first and second logins only.
+
+| Logins | Frozen s, before | after | Longest frame ms, before | after | Curtain s, before | after |
+|---|---|---|---|---|---|---|
+| Low, S1 | 2.9, 2.0, 5.3 | 0, 0.4, 0.8 | 1816, 1570, 2900 | 27, 364, 520 | 25.0, 24.8, 25.8 | 21.1, 30.0, 27.6 |
+| Low, S2 | 0.5, 0.3 | 0, 0, 0 | 513, 97 | 26, 26, 33 | 25.0, 25.2 | 21.5, 20.7, 22.2 |
+| Auto, S1 | 0, 0, 0 | 0, 0, 0 | 44, 106, 62 | 41, 41, 47 | 37.9, 38.3, 38.4 | 46.3, 42.2, 44.9 |
+| Auto, S2 | 0, 0 | 0, 0, 0 | 41, 137 | 32, 41, 42 | 39.2, 38.4 | 41.4, 42.4, 42.8 |
+| Low, new shaders, 1st, S1 | 12.7 | 0, 0 | 3020 | 23, 136 | 42.8 | 94.9, 93.5 |
+| Low, new shaders, 1st, S2 and S3 | 16.9 (invalid) | S3: 4.6, 3.1, 0.9 | 4193 | S3: 2538, 661, 37 | 44.2 | S3: 93.9, 93.5, 94.6 |
+| Low, new shaders, 2nd, S1 | 10.1 (walk blocked) | 0, 0.9 | 2807 | 34, 27 | 26.2 | 30.8, 31.8 |
+| Low, new shaders, 2nd, S2 and S3 | 11.6 (invalid) | S2: 0, 0; S3: 0, 0.4, 0 | 2046 | S2: 29, 23; S3: 25, 350, 69 | 26.0 | S2: 30.6, 36.3; S3: 32.4, 30.3, 31.8 |
+
+"Longest frame" covers the harness's visible window; some freezes fall after it. S2's normal logins ran the build
+before the second progress signal; all of them settled, so neither rule ended one.
+
+**Read with care.** Small samples, one PC and GPU. Switching builds makes freezes likelier, so the "before" Low
+figures may overstate an ordinary day. Auto pays about 3 to 8 s of loading for a small gain. NOT measured: a
+forced High in the final round, a real first install, another GPU, teleports and doors with cold shaders.
+
+**Left open.**
+- A first login with new shaders is better, not clean: all three final runs used the whole 60 s with 112 to 165 of
+  655 resume units started by the end of the run, and froze for 0.9 to 4.6 s afterwards. S1's two clean runs were luck.
+  A longer cap is a user decision.
+- That login shows about 94 s of loading with no message that explains it.
+- Low froze in 2 of 6 ordinary logins (0.4 and 0.8 s).
+- The preview draw behind the curtain draws nothing, silently, when the body's files are not in yet; its draws
+  do not go through the GPU queue. A stall lift and a real cap both read `cap` in the telemetry (`waitedMs` against
+  `capMs` tells them apart).
 
 ### Phase 7 (instance arrival curtain, 2026-12-22)
 **What changed.**

@@ -92,6 +92,7 @@ import {
 import { desktopPresenceOnFrame } from './game/discord_presence';
 import { cycleHudFocus } from './game/dpad_focus_nav';
 import { mountPlaytestReturnButton, takeEditorPlaytestRequest } from './game/editor_playtest';
+import { startEntryCoverChores } from './game/entry_cover_chores';
 import {
   clearEntryProbe,
   ENTRY_PROBE_STABLE_MS,
@@ -4855,7 +4856,7 @@ async function startGame(
   // no longer in that set at all and is warmed nowhere ahead of time: it
   // builds per inspected card, on the click that opens it
   // (docs/design/armory-preview-warming.md).
-  // Only the paperdoll SHELL still builds here (~700 ms): it is the one coarse
+  // The paperdoll SHELL still builds here (~700 ms): it is the one coarse
   // step the paced lane cannot split, and behind the curtain it costs nothing
   // a player can feel. The tight profile keeps skipping every secondary
   // context and retains the documented lazy first-open path.
@@ -4925,11 +4926,9 @@ async function startGame(
           // the assembler polls the same PerfMonitor the reporter reads.
           initPerfNudge({ perf, desktopShell: DESKTOP_APP });
           // Post-entry preview prewarm (paperdoll and portrait caches; the
-          // armory catalog is NOT warmed, it builds per inspected card): one
-          // bounded unit per idle slot on the renderer's background GPU queue,
-          // paused while the owning window is open. The
-          // 4 GB-class tight profile still skips the secondary contexts
-          // entirely and keeps their documented lazy first-open path.
+          // armory catalog is NOT warmed, it builds per inspected card): one bounded
+          // unit per idle slot on the background GPU queue, paused while the owning
+          // window is open. The 4 GB-class tight profile keeps the lazy first-open path.
           if (!GFX.tightMemory) hud.startPostEntryPreviewPrewarm();
           (
             window as Window &
@@ -4991,6 +4990,7 @@ async function startGame(
         // Resume gate, character stream, far vista: drained behind the curtain.
         startUnderCover: () => {
           initialPrewarmResumeStartGate.release();
+          startEntryCoverChores({ playerClass: world.cfg.playerClass, hud });
           kickCharacterPreloadStream({
             startCharacterPreloads: startStreamedCharacterPreloads,
             onCharacterPreloadsStarted: (count) => {

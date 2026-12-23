@@ -16,15 +16,20 @@ import {
 import {
   createLoadSettleRun,
   LOAD_SETTLE_FIRST_TRUSTED_POLL,
+  LOAD_SETTLE_NEW_BATCH,
+  LOAD_SETTLE_POLL_CREDIT_MS,
   LOAD_SETTLE_RADIUS_YD,
+  LOAD_SETTLE_STALL_MS,
   LOGIN_SETTLE_BAND,
   loadSettleBandPercent,
+  loadSettleShaderWork,
   stepLoadSettle,
   TELEPORT_SETTLE_BAND,
 } from '../src/game/load_settle_core';
 import {
   WORLD_SETTLE_CAP_CONSTRAINED_MS,
   WORLD_SETTLE_CAP_MS,
+  WORLD_SETTLE_SHADER_CAP_MS,
 } from '../src/game/ui_effects_profile';
 import {
   arrivalSettleActive,
@@ -35,6 +40,7 @@ import {
   setArrivalEstablishingShot,
 } from '../src/render/arrival_cover';
 import { gpuPrepEventsSnapshot, resetGpuPrepEventsForTest } from '../src/render/gpu_prep_events';
+import { WORLD_SETTLE_KINDS } from '../src/render/world_settle_core';
 
 afterEach(() => {
   resetLoadSettleOutcomesForTest();
@@ -129,6 +135,135 @@ describe('stepLoadSettle (the decision core)', () => {
   });
 });
 
+describe('stepLoadSettle: the longer wait for shaders', () => {
+  /** `other` is work that is not shaders: far ground, streaming files. */
+  const left = (shaderWork: number, other = 0) => ({
+    settled: false,
+    weightedRemaining: shaderWork + other,
+    shaderWork,
+  });
+  /** Poll every 500 ms from `t` until the run ends; `work` is asked per poll. */
+  const endOf = (run: ReturnType<typeof createLoadSettleRun>, t: number, work: () => number) => {
+    let n = 0;
+    while (stepLoadSettle(run, t, left(work(), 1000 - n++)) === null) t += 500;
+    return t;
+  };
+
+  it('waits past the cap while shader work moves, and lifts when the world settles', () => {
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    let work = 200;
+    for (let t = 1_000; t <= 40_000; t += 1_000) {
+      expect(stepLoadSettle(run, t, left(work--)), `at ${t}`).toBeNull();
+    }
+    expect(run.extended).toBe(true);
+    expect(stepLoadSettle(run, 41_000, reading(true, 0))).toBe('settled');
+  });
+
+  it('ends at the second cap, however busy the world still is', () => {
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    let work = 500;
+    let t = 500;
+    while (stepLoadSettle(run, t, left(work--)) === null) {
+      expect(t).toBeLessThan(60_000);
+      t += 500;
+    }
+    expect(run.end).toBe('cap');
+    expect(t).toBe(60_000);
+    expect(run.capMs).toBe(60_000);
+  });
+
+  it('ends early once the shader work has stood still, whatever else moves', () => {
+    expect(LOAD_SETTLE_STALL_MS).toBe(15_000);
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 1_000, left(50));
+    stepLoadSettle(run, 9_000, left(49));
+    expect(endOf(run, 9_500, () => 49)).toBe(9_000 + LOAD_SETTLE_STALL_MS);
+    expect(run.end).toBe('cap');
+  });
+
+  it('takes a finished debt unit for progress while the count stands at one', () => {
+    // The lane runs the boot debt one held unit at a time: `compile-debt` reads 1
+    // from the first unit to the last (a cold login lifted at 81 of 655).
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    const at = (debtSettled: number) => ({ ...left(1), debtSettled });
+    let t = 9_000;
+    for (; t < 40_000; t += 500) {
+      expect(stepLoadSettle(run, t, at(Math.floor(t / 10_000)))).toBeNull();
+    }
+    // The unit in flight sticks: the last one finished at the 30 s poll.
+    while (stepLoadSettle(run, t, at(3)) === null) t += 500;
+    expect(t).toBe(30_000 + LOAD_SETTLE_STALL_MS);
+  });
+
+  it('does not take a bouncing count for progress', () => {
+    // A neighbour walking in and out of range in a busy hub.
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    let n = 0;
+    expect(endOf(run, 9_000, () => 5 + (n++ % 2))).toBe(9_000 + LOAD_SETTLE_STALL_MS);
+  });
+
+  it('gives a new ring of shaders its own time, and no more once they are done', () => {
+    expect(LOAD_SETTLE_NEW_BATCH).toBe(8);
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    let t = 9_000;
+    for (; t <= 20_000; t += 500) expect(stepLoadSettle(run, t, left(3))).toBeNull();
+    for (let work = 40; work > 0; work--, t += 500) {
+      expect(stepLoadSettle(run, t, left(work))).toBeNull();
+    }
+    // The shaders are done at `t`; only far ground is left, still ticking down.
+    expect(endOf(run, t, () => 0)).toBe(t + LOAD_SETTLE_STALL_MS);
+  });
+
+  it('does not take a hidden tab for a stall', () => {
+    expect(LOAD_SETTLE_POLL_CREDIT_MS).toBe(1_000);
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 5_000, left(50));
+    expect(stepLoadSettle(run, 30_000, left(50))).toBeNull();
+    expect(stepLoadSettle(run, 55_000, left(50))).toBeNull();
+    // The second cap is wall time: the character is live the whole while.
+    expect(stepLoadSettle(run, 60_000, left(49))).toBe('cap');
+  });
+
+  it('still lifts at the first cap when only far ground is left', () => {
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 9_000, left(0, 3));
+    stepLoadSettle(run, 9_500, left(0, 2));
+    expect(stepLoadSettle(run, 10_000, left(0, 2))).toBe('cap');
+    expect(run.extended).toBe(false);
+  });
+
+  it('asks for shader work once: a moment without any does not end the wait', () => {
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 9_000, left(5));
+    stepLoadSettle(run, 9_500, left(4));
+    expect(stepLoadSettle(run, 10_000, left(4))).toBeNull();
+    expect(stepLoadSettle(run, 11_000, left(0, 1))).toBeNull();
+    expect(stepLoadSettle(run, 12_000, left(9))).toBeNull();
+  });
+
+  it('counts every shader blocker and no other kind', () => {
+    const shader = WORLD_SETTLE_KINDS.filter(
+      (kind) => loadSettleShaderWork([{ kind, remaining: 1 }]) > 0,
+    );
+    expect(shader).toEqual([
+      'actionable-view',
+      'live-view-gate',
+      'reveal-keys',
+      'visible-prewarm',
+      'tail-piece',
+      'compile-debt',
+    ]);
+    expect(
+      loadSettleShaderWork([
+        { kind: 'compile-debt', remaining: 2 },
+        { kind: 'far-bake', remaining: 9 },
+        { kind: 'reveal-keys', remaining: 5 },
+        { kind: 'tail-piece', remaining: Number.NaN },
+      ]),
+    ).toBe(7);
+  });
+});
+
 interface WaitRig {
   frames: (() => void)[];
   snapshots: { radius: number; reset: boolean }[];
@@ -141,6 +276,7 @@ interface WaitRig {
   verdict: {
     settled: boolean;
     weightedRemaining: number;
+    debtSettled: number;
     blockers: { kind: string; remaining: number }[];
   };
   deps: WorldSettleWaitDeps;
@@ -156,6 +292,7 @@ function waitRig(over: Partial<WorldSettleWaitDeps> = {}): WaitRig {
   const verdict = {
     settled: false,
     weightedRemaining: 10,
+    debtSettled: 0,
     blockers: [{ kind: 'compile-debt', remaining: 10 }],
   };
   const renderer: LoadSettleRenderer = {
@@ -205,7 +342,7 @@ describe('waitForWorldSettle (the wiring)', () => {
         renderer: () => ({
           worldSettleSnapshot: (_radius, _reset, near) => {
             asked.push(near);
-            return { settled: false, weightedRemaining: 1, blockers: [] };
+            return { settled: false, weightedRemaining: 1, debtSettled: 0, blockers: [] };
           },
         }),
       });
@@ -255,6 +392,42 @@ describe('waitForWorldSettle (the wiring)', () => {
     // The teleport band: 96 to 100.
     expect(Math.min(...r.percents)).toBeGreaterThanOrEqual(TELEPORT_SETTLE_BAND.from);
     expect(r.percents.at(-1)).toBe(TELEPORT_SETTLE_BAND.to);
+  });
+
+  it('a login waits on for shaders, a teleport and a constrained device do not', async () => {
+    const outcomeOf = async (
+      arrival: 'login' | 'teleport',
+      tier = { constrainedMemory: false, tightMemory: false },
+    ) => {
+      const r = waitRig({ tier });
+      r.verdict.weightedRemaining = r.verdict.blockers[0].remaining = 1000;
+      const wait = waitForWorldSettle({ ...r.deps, arrival });
+      for (let i = 0; i < 700; i++) {
+        r.verdict.weightedRemaining = --r.verdict.blockers[0].remaining;
+        r.frame(1, 100);
+      }
+      return wait;
+    };
+    const login = await outcomeOf('login');
+    expect(login).toMatchObject({
+      end: 'cap',
+      waitedMs: WORLD_SETTLE_SHADER_CAP_MS,
+      capMs: WORLD_SETTLE_SHADER_CAP_MS,
+    });
+    expect((await outcomeOf('teleport')).waitedMs).toBe(WORLD_SETTLE_CAP_MS);
+    const phone = await outcomeOf('login', { constrainedMemory: true, tightMemory: false });
+    expect(phone.waitedMs).toBe(WORLD_SETTLE_CAP_CONSTRAINED_MS);
+  });
+
+  it('a login whose debt runs one unit at a time is not lifted as stuck', async () => {
+    const r = waitRig();
+    r.verdict.weightedRemaining = r.verdict.blockers[0].remaining = 1;
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });
+    for (let i = 0; i < 700; i++) {
+      if (i % 50 === 0) r.verdict.debtSettled++;
+      r.frame(1, 100);
+    }
+    expect((await wait).waitedMs).toBe(WORLD_SETTLE_SHADER_CAP_MS);
   });
 
   it('repaints the bar only when its rounded percent moves', async () => {
@@ -377,11 +550,21 @@ describe('waitForWorldSettle (the wiring)', () => {
     const live = {
       worldSettleSnapshot: () => {
         calls++;
-        return { settled: calls >= 2, weightedRemaining: calls >= 2 ? 0 : 5, blockers: [] };
+        return {
+          settled: calls >= 2,
+          weightedRemaining: calls >= 2 ? 0 : 5,
+          debtSettled: 0,
+          blockers: [],
+        };
       },
     };
     let current: LoadSettleRenderer = {
-      worldSettleSnapshot: () => ({ settled: false, weightedRemaining: 9, blockers: [] }),
+      worldSettleSnapshot: () => ({
+        settled: false,
+        weightedRemaining: 9,
+        debtSettled: 0,
+        blockers: [],
+      }),
     };
     const r = waitRig({ renderer: () => current });
     const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });
@@ -448,7 +631,7 @@ describe('waitForWorldSettle (the wiring)', () => {
   it('a hidden tab keeps the curtain up: no frame, no poll, no lift', async () => {
     const r = waitRig();
     let lifted = false;
-    void waitForWorldSettle({ ...r.deps, arrival: 'login' }).then(() => {
+    void waitForWorldSettle({ ...r.deps, arrival: 'teleport' }).then(() => {
       lifted = true;
     });
     // Time passes far beyond the cap with no animation frame.
@@ -474,7 +657,7 @@ describe('waitForWorldSettle: Phase 4 QA', () => {
   it('never paints a full bar while the screen is still up', async () => {
     for (const arrival of ['login', 'teleport'] as const) {
       const r = waitRig();
-      r.verdict.weightedRemaining = 1000;
+      r.verdict.weightedRemaining = r.verdict.blockers[0].remaining = 1000;
       const wait = waitForWorldSettle({ ...r.deps, arrival });
       r.frame();
       // Nearly done: the core holds progress at 0.99, which the bar would
@@ -529,11 +712,13 @@ describe('waitForWorldSettle: Phase 4 QA', () => {
 
   it('lifts even when a blocker list cannot be described', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const r = waitRig();
-    (r.verdict as { blockers: unknown }).blockers = 7;
-    const wait = waitForWorldSettle({ ...r.deps, arrival: 'teleport' });
-    r.frame(1000, 100);
-    expect((await wait).end).toBe('cap');
+    for (const arrival of ['teleport', 'login'] as const) {
+      const r = waitRig();
+      (r.verdict as { blockers: unknown }).blockers = 7;
+      const wait = waitForWorldSettle({ ...r.deps, arrival });
+      r.frame(1000, 100);
+      expect(await wait).toMatchObject({ end: 'cap', waitedMs: WORLD_SETTLE_CAP_MS });
+    }
   });
 
   it('publishes the outcome record at module load, before any curtain ends', async () => {

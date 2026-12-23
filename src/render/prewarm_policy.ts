@@ -339,6 +339,8 @@ export function prewarmSubmitShouldStop(
   return nowMs >= gpuSubmitDeadlineMs;
 }
 
+const GHOST_FADE_ENTRY_ID = 'props.ghost-fade-variants';
+
 /**
  * Manifest entries whose dropped remainder is the BULK link/upload debt of
  * the INITIAL SCENE: hundreds of programs and whole-scene textures that,
@@ -349,7 +351,7 @@ export function prewarmSubmitShouldStop(
  * measured as minutes of unpaid debt after the reveal.
  *
  * Deliberately NOT in the set: the per-family VFX warmers
- * (props.ghost-fade-variants, vfx.weapon-skins, vfx.ability-primitives).
+ * (vfx.weapon-skins, vfx.ability-primitives).
  * They also carry compile/upload units, but a handful per family whose first
  * use is a specific event (a school's first impact, a skin's first draw),
  * not the ambient scene: they stay on the cosmetic BOOT_RESUME arm below
@@ -361,6 +363,10 @@ export function prewarmSubmitShouldStop(
  * `programs.compile-submit` here names the SYNTHETIC dropped entry the
  * deferred-submit hand-off pushes (the manifest entry of that id declares no
  * resumeUnits, so no other resume entry can carry it).
+ * `props.ghost-fade-variants` IS debt: about 36 programs in one unit, and the
+ * first camera turn in a town needs them. As the first cosmetic entry it was let
+ * go the moment the settle verdict's counted work ran out, so the whole unit
+ * landed on the driver as the curtain lifted (0.5 s of 50 to 140 ms frames).
  * `foliage.materials` IS ambient-scene debt: the species it links stream in
  * with every step of travel (the distant-only pines and far impostors), not on
  * a specific event, so its dropped units pay on the debt arm too.
@@ -372,6 +378,7 @@ const PREWARM_DEBT_RESUME_IDS: ReadonlySet<string> = new Set([
   'textures.scene',
   'surface-detail.textures',
   'foliage.materials',
+  GHOST_FADE_ENTRY_ID,
 ]);
 
 /** True when a dropped entry's resume units are hitch-causing debt. */
@@ -403,13 +410,17 @@ export function orderPrewarmResumeEntries<T extends { id: string }>(entries: rea
   // programs.compile-submit units, so the town's unique materials linked cold.
   const programDebt: T[] = [];
   const otherDebt: T[] = [];
+  // Last of the debt: the ambient scene's own textures are drawn before any prop
+  // fades, and a curtain that lifts at its cap should have spent its time on them.
+  const ghostFade: T[] = [];
   const cosmetic: T[] = [];
   for (const entry of entries) {
     if (!prewarmResumeIsDebt(entry.id)) cosmetic.push(entry);
     else if (entry.id.startsWith('programs.')) programDebt.push(entry);
+    else if (entry.id === GHOST_FADE_ENTRY_ID) ghostFade.push(entry);
     else otherDebt.push(entry);
   }
-  return [...programDebt, ...otherDebt, ...cosmetic];
+  return [...programDebt, ...otherDebt, ...ghostFade, ...cosmetic];
 }
 
 /** The mesh-shape bits three folds into a program's cache key, structurally

@@ -40,10 +40,11 @@ import {
   type LoadSettleEnd,
   type LoadSettleReading,
   loadSettleBandPercent,
+  loadSettleShaderWork,
   stepLoadSettle,
   TELEPORT_SETTLE_BAND,
 } from './load_settle_core';
-import { worldSettleCapMs } from './ui_effects_profile';
+import { worldSettleCapMs, worldSettleShaderCapMs } from './ui_effects_profile';
 
 /** Which curtain is waiting: the world entry or a blocking teleport. */
 export type LoadSettleArrival = 'login' | 'teleport';
@@ -57,6 +58,7 @@ export interface LoadSettleRenderer {
   ): {
     settled: boolean;
     weightedRemaining: number;
+    debtSettled: number;
     blockers: readonly { kind: string; remaining: number }[];
   };
 }
@@ -65,6 +67,7 @@ export interface LoadSettleOutcome {
   arrival: LoadSettleArrival;
   end: LoadSettleEnd;
   waitedMs: number;
+  /** The cap in force at the lift: the longer one when the wait was extended. */
   capMs: number;
   polls: number;
   /** The blockers still up when the curtain lifted (`kind:remaining`, comma
@@ -133,6 +136,15 @@ function describeBlockers(blockers: readonly { kind: string; remaining: number }
   return out;
 }
 
+/** A list that cannot be read is no reason to wait longer, nor a broken probe. */
+function readShaderWork(blockers: readonly { kind: string; remaining: number }[]): number {
+  try {
+    return loadSettleShaderWork(blockers);
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Wait for the world around the player to settle, or for the cap. Never
  * rejects: a probe that throws ends the wait at once ('probe-error'), so the
@@ -152,8 +164,10 @@ export function waitForWorldSettle(
   const band = deps.arrival === 'login' ? LOGIN_SETTLE_BAND : TELEPORT_SETTLE_BAND;
   const capMs = worldSettleCapMs(deps.tier);
   const establishingShot = arrivalEstablishingShotActive();
-  const run = createLoadSettleRun(now(), capMs);
-  const reading: LoadSettleReading = { settled: false, weightedRemaining: 0 };
+  // Only a login may wait longer for shaders: a teleport or a door is mid-play.
+  const shaderCapMs = deps.arrival === 'login' ? worldSettleShaderCapMs(deps.tier) : 0;
+  const run = createLoadSettleRun(now(), capMs, shaderCapMs);
+  const reading: LoadSettleReading = { settled: false, weightedRemaining: 0, shaderWork: 0 };
   // The last poll's blockers, described only at the lift (the verdict is reused
   // scratch, so the description is built before any later poll could reuse it).
   let blocked: readonly { kind: string; remaining: number }[] = [];
@@ -183,7 +197,7 @@ export function waitForWorldSettle(
         arrival: deps.arrival,
         end,
         waitedMs: waitedMs(run.endedAtMs - run.startedAtMs),
-        capMs,
+        capMs: run.capMs,
         polls: run.polls,
         blockersAtLift: '',
       };
@@ -208,14 +222,14 @@ export function waitForWorldSettle(
           kind: 'arrival',
           key: loadSettleEventKey(deps.arrival, establishingShot),
           ageMs: outcome.waitedMs,
-          units: capMs,
+          units: run.capMs,
           totalRoots: arrivalHeldImminentKeys(),
           detail: end,
         });
         // Dev channel, English on purpose (like [load-profile]).
         log(
           `[load-settle] ${deps.arrival} ${end} ${Math.round(outcome.waitedMs)}ms ` +
-            `cap=${capMs} polls=${run.polls} online=${deps.online}` +
+            `cap=${run.capMs} polls=${run.polls} online=${deps.online}` +
             (outcome.blockersAtLift ? ` blockers=${outcome.blockersAtLift}` : ''),
         );
       } catch (err) {
@@ -239,7 +253,9 @@ export function waitForWorldSettle(
         // The verdict is the probe's reused scratch: copy before the next poll.
         reading.settled = verdict.settled;
         reading.weightedRemaining = verdict.weightedRemaining;
+        reading.debtSettled = verdict.debtSettled;
         blocked = verdict.blockers;
+        reading.shaderWork = shaderCapMs > 0 ? readShaderWork(blocked) : 0;
       } catch (err) {
         ok = false;
         if (!warned) {

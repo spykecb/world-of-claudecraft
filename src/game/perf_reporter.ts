@@ -9,7 +9,7 @@ import {
   hostEssentialsPayloadFields,
 } from './desktop_host_essentials';
 import { frameCadenceBeaconBlock, frameCadenceBeaconFields } from './frame_cadence_wiring';
-import { createGpuAdapterProbe } from './gpu_adapter_probe';
+import { entryGpuAdapterProbe } from './gpu_adapter_probe';
 import { collectLoadSpans } from './load_profiler';
 import { localDevPerfTraceEnabled, type PerfMonitor, type PerfSnapshot } from './perf';
 import { type BootPhaseDurations, bootPhaseDurations } from './perf_boot_phases_core';
@@ -784,12 +784,10 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
 
   const sessionId = storedSessionId();
   const status = makeStatus(true, devTrace, sessionId);
-  // Started here rather than in main.ts on purpose: startPerfReporter already
-  // runs after world entry, and start() is fire-and-forget, so the probe can
-  // never delay a frame or the entry chain. The first beacon is 75s out; a
-  // report built before it settles just carries null.
-  const gpuAdapterProbe = createGpuAdapterProbe();
-  gpuAdapterProbe.start();
+  // Already started behind the loading screen (entry_cover_chores.ts), because
+  // the browser's answer holds the GPU process and froze the first live second
+  // from here. A report built before it settles just carries null.
+  const gpuAdapterProbe = entryGpuAdapterProbe;
   // Owned HERE rather than in main.ts (which is a firewall pinned at its exact
   // line count): the probe only exists to feed this payload. It is a no-op
   // without the shell bridge, its first fetch is seconds out, and its refresh

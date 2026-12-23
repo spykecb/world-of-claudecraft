@@ -735,7 +735,7 @@ cap passes (`src/game/ui_effects_profile.ts` `WORLD_SETTLE_CAP_MS`, and
 `WORLD_SETTLE_CAP_CONSTRAINED_MS` on a constrained or tight-memory device). Before, an online
 character never waited for cosmetic readiness; the maintainer chose the WoW model instead (a
 loading screen holds until the client has the world it lands in, while the character is live on
-the server, with no server change), with the two caps as locked program decisions
+the server, with no server change), with the caps as locked program decisions
 (`docs/load-screen-settle/state.md`, decisions 1 and 2).
 
 Why it is fair: the curtain delays the reveal and never hides actionable information AFTER it.
@@ -751,7 +751,10 @@ leaves the target alone too; movement is suspended as well), so the player becom
 when it lifts. One known split: on a blocking teleport movement returns at the start of the
 350 ms fade and gameplay keys at its end; at login both return at the end. A teleport into a
 hostile spot can take hits the player cannot answer, for up to the cap, and a constrained
-device's cap is the longer one. The instance transfers are planned to get a server-side
+device's cap is the longer one. A desktop LOGIN that still has shaders to prepare at the cap
+holds longer, up to `WORLD_SETTLE_SHADER_CAP_MS` (2026-12-23): in practice the first login after
+an install, a driver update or a patch that changed many shaders, where lifting at the cap froze
+the world for seconds while the same live character stood in it. The instance transfers are planned to get a server-side
 transfer-pending state (program Phases 8 and 9, not built yet); until then a delve or dungeon
 arrival shares the same exposure. That covers both directions since load-screen settle Phase 7:
 every dungeon and delve door raises the screen going in and coming out, on every preset, so a

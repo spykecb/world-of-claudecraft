@@ -93,6 +93,7 @@ function fake(): Fake {
         for (const lane of LANES) out[lane] = f.lanes[lane] ?? 0;
         return out;
       },
+      settledDebtUnits: () => 41,
     },
     farBakeLane: f.farBake,
     horizon: { isActive: () => f.horizon.active, currentHoldReason: () => f.horizon.reason },
@@ -142,6 +143,7 @@ describe('createWorldSettleProbe', () => {
     expect(verdict.settled).toBe(true);
     expect(verdict.progress).toBe(1);
     expect(verdict.blockers).toEqual([]);
+    expect(verdict.debtSettled).toBe(41);
   });
 
   it.each([

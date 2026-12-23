@@ -209,7 +209,7 @@ describe('Armory preview lifecycle', () => {
       'this.pendingActive = this.container.clientWidth > 0 && this.container.clientHeight > 0;',
     );
 
-    const prewarmStart = characterPreview.indexOf('async prewarm(skinIndices');
+    const prewarmStart = characterPreview.indexOf('async runPrewarm(skinIndices');
     const prewarmEnd = characterPreview.indexOf('async prewarmCloseupPoses(', prewarmStart);
     const prewarm = characterPreview.slice(prewarmStart, prewarmEnd);
     expect(prewarm).toContain('this.prewarming = true;');

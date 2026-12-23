@@ -15736,10 +15736,9 @@ export class Hud {
   /** The ordered post-entry preview prewarm plan; the composition lives in
    *  preview_prewarm_wiring.ts, and the Hud supplies only its own thunks. */
   private postEntryPreviewPrewarmUnits(includeCharFamily: boolean): PreviewPrewarmUnit[] {
-    // Login trims the schedule to what the local player hits unprompted or
-    // cheaply: skins only for a fixed rig (a modular body ignores the char-skin
-    // setSkin), no card poses (rare, lazy on Player Card open), headshots only
-    // (body is Inspect-only, lazy on open). See each flag's doc on the plan.
+    // Login trims the schedule: skins only for a fixed rig (a modular body ignores
+    // setSkin), no card poses (lazy on Player Card open), headshots only (body is
+    // Inspect-only, lazy on open). See each flag's doc on the plan.
     const self = this.sim.player;
     const looksModular = !isMechWearer(self) && modularLookFor(self) != null;
     return buildHudPreviewPrewarmUnits<(typeof CARD_POSES)[number]>({
@@ -15757,12 +15756,13 @@ export class Hud {
     });
   }
 
-  /** Build the paperdoll window shell + its preview context behind the loading
-   *  curtain: the one coarse step (a measured ~700 ms DOM + WebGL context
-   *  build) the paced post-entry lane cannot split into acceptable units. */
+  /** Build the paperdoll shell + its preview context behind the loading curtain: the one
+   *  coarse step (~700 ms) the paced post-entry lane cannot split into acceptable units. */
   prewarmCharPreviewShell(): void {
     if (!this.charPreview) this.charWindow.render();
   }
+  /** Draw that preview once, still behind the curtain (entry_cover_chores.ts). */
+  drawCharPreviewOnce = (): Promise<void> | undefined => this.charPreview?.prewarm();
 
   private previewPrewarmHandle: PreviewPrewarmHandle | null = null;
   private restartPreviewPrewarmAfterGraphicsRebuild = false;

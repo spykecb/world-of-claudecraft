@@ -245,6 +245,9 @@ export interface WorldSettleVerdict {
   weightedRemaining: number;
   /** Running peak of weightedRemaining since the last reset (caller-owned state). */
   peakWeighted: number;
+  /** Boot-debt units finished so far (the queue's settledDebtUnits), written by the probe:
+   *  not judged, it tells a caller that a standing compile-debt count is moving. */
+  debtSettled: number;
   /** One reusable blocker object per kind, indexed like WORLD_SETTLE_KINDS. Internal. */
   pool: WorldSettleBlocker[];
 }
@@ -281,6 +284,7 @@ export function createWorldSettleVerdict(): WorldSettleVerdict {
     blockers: [],
     weightedRemaining: 0,
     peakWeighted: 0,
+    debtSettled: 0,
     pool,
   };
 }

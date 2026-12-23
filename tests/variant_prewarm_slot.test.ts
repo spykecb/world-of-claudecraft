@@ -62,6 +62,25 @@ describe('createVariantPrewarmSlot', () => {
     expect(twin.parent).toBe(h.scene);
   });
 
+  it('links the twins one piece each when the lane runs the slot as debt', async () => {
+    const h = host();
+    const twin = new THREE.Group();
+    const [a, b] = [new THREE.Group(), new THREE.Group()];
+    twin.add(a, b);
+    const slot = createVariantPrewarmSlot(h.api, 'ghost-fade-variants', () => twin);
+    const units = slot.resumeUnits();
+    // Nothing staged: no pieces, so the unit's own run() reports the failure.
+    expect(units[1].pieces).toBeUndefined();
+    await units[0].run();
+    const pieces = units[1].pieces ?? [];
+    expect(pieces.map((piece) => [piece.id, piece.root])).toEqual([
+      ['ghost-fade-variants:compile:0', a],
+      ['ghost-fade-variants:compile:1', b],
+    ]);
+    await pieces[1].run();
+    expect(h.compiled).toEqual([b]);
+  });
+
   it('names the staged group as the link unit root, read when the unit runs', async () => {
     // The resume lane warms a unit's roots through the worker before its
     // link; the group exists only after the stage unit, so the root is a

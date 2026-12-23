@@ -93,6 +93,28 @@ export function worldSettleCapMs(input: {
 }
 
 /**
+ * The longest a LOGIN keeps its loading screen past the cap while shaders are
+ * still being prepared. A driver that has never seen the game's shaders (first
+ * install, driver update, a patch that changed many) needs about a minute; lifted
+ * at 10 s, that login froze for over 10 s in its first 20 s of play, and the next
+ * one for 4 to 10 s. An ordinary login may use a few seconds of it (numbers:
+ * docs/load-screen-settle/progress.md, "Low login freeze, the fix").
+ *
+ * Constrained and phone-class devices keep their cap: not measured there, and a
+ * minute behind a screen is a different cost on a battery.
+ */
+export const WORLD_SETTLE_SHADER_CAP_MS = 60_000;
+
+export function worldSettleShaderCapMs(input: {
+  constrainedMemory: boolean;
+  tightMemory: boolean;
+}): number {
+  return input.constrainedMemory || input.tightMemory
+    ? WORLD_SETTLE_CAP_CONSTRAINED_MS
+    : WORLD_SETTLE_SHADER_CAP_MS;
+}
+
+/**
  * Resolve the UI effects profile from the static preset label, the effectsQuality
  * slider, and the effective reduced-motion flag. Pure: same input always yields the
  * same profile.

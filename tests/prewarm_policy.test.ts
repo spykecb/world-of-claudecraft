@@ -352,11 +352,13 @@ describe('resolvePrewarmPolicy: unconstrained desktop', () => {
     // The foliage species stream in with travel (ambient scene, not an
     // event), so their dropped material units are debt too.
     expect(prewarmResumeIsDebt('foliage.materials')).toBe(true);
+    // About 36 programs in one unit, wanted by the first camera turn in a town:
+    // as a cosmetic entry it reached the driver as the settle curtain lifted.
+    expect(prewarmResumeIsDebt('props.ghost-fade-variants')).toBe(true);
     // Negative arm over REACHABLE inputs: these three entries declare real
     // resumeUnits, so they are the ids a misclassification would actually
     // route to BOOT_DEBT. They stay cosmetic (below the preview lane) by the
     // per-family criterion in the debt set's doc.
-    expect(prewarmResumeIsDebt('props.ghost-fade-variants')).toBe(false);
     expect(prewarmResumeIsDebt('vfx.weapon-skins')).toBe(false);
     expect(prewarmResumeIsDebt('vfx.mount-programs')).toBe(false);
     expect(prewarmResumeIsDebt('vfx.ability-primitives')).toBe(false);
@@ -391,6 +393,7 @@ describe('resolvePrewarmPolicy: unconstrained desktop', () => {
     // inside this one).
     const ordered = orderPrewarmResumeEntries([
       { id: 'props.ghost-fade-variants' },
+      { id: 'foliage.materials' },
       { id: 'textures.scene' },
       { id: 'vfx.weapon-skins' },
       { id: 'vfx.ability-primitives' },
@@ -408,6 +411,7 @@ describe('resolvePrewarmPolicy: unconstrained desktop', () => {
       'programs.compile-submit',
       'programs.vfx.ability-primitives',
       'programs.compile-post-paint',
+      'foliage.materials',
       'textures.scene',
       'props.ghost-fade-variants',
       'vfx.weapon-skins',
@@ -444,7 +448,6 @@ describe('resolvePrewarmPolicy: unconstrained desktop', () => {
     // PURPOSE: debt or the cosmetic allowlist below. A new resumable entry
     // must be added to one of the two, never land unclassified.
     const COSMETIC_RESUME_IDS = [
-      'props.ghost-fade-variants',
       'vfx.atlas',
       'vfx.weapon-skins',
       'vfx.ability-primitives',

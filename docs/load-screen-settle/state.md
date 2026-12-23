@@ -2,7 +2,7 @@
 
 ## Current phase
 Phase 7 and its QA are done (2026-12-23, High online only). Phase 6 is closed without code (2026-12-23, measured and
-rejected, see progress.md "Phase 6"). In hand: the Low login first-turn freeze. Next phase: 8.
+rejected, see progress.md "Phase 6"). The Low login freeze fix is in and reviewed (progress.md "Low login freeze, the fix"). Next phase: 8.
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -35,6 +35,8 @@ rejected, see progress.md "Phase 6"). In hand: the Low login first-turn freeze. 
 2. Curtain cap: about 10 s for desktop tiers, about 15 s for constrained/phone tiers
    (`constrainedMemory` / `tightMemory` / mobile profile). The curtain lifts the moment the
    settle verdict is reached; the cap is only the backstop. The bar shows real progress.
+   Amended 2026-12-23 (the user accepted a longer first load): a desktop LOGIN with shaders left at
+   the cap may go on to 60 s. Decision 7's `curtainUpMs` bound moves with it.
 3. Warm radius is the tier's full draw set from the spawn point at ANY heading. Tier knobs read
    the STATIC graphics preset, never the FPS governor.
    - AMENDED (user, 2026-12-22): the goal is no lag, so the curtain does NOT wait for the far
@@ -166,8 +168,8 @@ rejected, see progress.md "Phase 6"). In hand: the Low login first-turn freeze. 
 - RESOLVED (Phase 5, amended 2026-12-22 `33af037cb4`): the verdict waits on unprepared zones inside the 80 yd probe radius only (waiting on the visible-zone lane's whole queue held every teleport to its cap), grass chunks inside the grass window (`foliage.settlePending()`), placed-asset slots inside the stream radius (dormant in the shipped game: the whole authored map builds at boot), and the horizon per ring left. Decals, water, city clutter and the blade carpet have no input on purpose (`world_settle_core.ts` STREAMING INPUTS).
 - SUPERSEDED (Phase 5, user decision 2026-12-22): zones beyond the 80 yd probe radius no longer hold the curtain; they build at the live idle pace after the reveal. Inside 80 yd a kit-held zone still counts as pending (the Phase 4 behavior, the cap is its backstop).
 - OPEN (from the 2026-12-22 hunt): a boot manifest entry the deadline drops is lost for the session unless it declares `resumeUnits`, `resumeProgramUnits` or `stageOnDrop`. `props.material-variants` and `foliage.great-tree-materials` now stage on a drop (`material_prewarm_slots.ts`). Still lost, on a normal boot too (the `views.landmarks` wait outlasts the deadline): the player, mob, NPC and quest-object archetypes (their views link behind the live gates instead). Phase 6 made them run and the first seconds after the reveal got worse, so they stay dropped. Likely the link debt they leave (not proven): attribute that before any retry.
-- OPEN (2026-12-23): Low login freezes come from a COLD shader cache: freezes of up to 7.5 s on the first login with new shaders, about 0.2 to 0.4 s by the third (progress.md "Low login freeze, attribution"). No fix chosen.
-- OPEN (2026-12-23): the first post-entry portrait costs 65 to 104 ms on nearly every Low login, and the WebGPU adapter probe holds the GPU process about 90 ms at 0.36 s after the reveal. Both could move off the first seconds of play.
+- RESOLVED in part (2026-12-23): Low login freezes came from a COLD shader cache. A login now waits up to 60 s for shaders (progress.md "Low login freeze, the fix"). STILL OPEN: a first login with new shaders uses the whole 60 s and still froze 0.9 to 4.6 s, 2 of 6 ordinary Low logins froze 0.4 to 0.8 s, and the 94 s first load has no message explaining it.
+- RESOLVED (2026-12-23): the 2.7 s hitch was the character preview's first draw, not the portrait. It, the first portrait and the WebGPU adapter probe run behind the curtain (`entry_cover_chores.ts`).
 - RESOLVED (Phase 7): the verdict counts the interiors the player's own dungeon or delve owes, scheduled or not (`owedAt`).
 - RESOLVED (Phase 5, decision recorded): the warm set is `warm_radius_core.ts`, a pure function of the static preset, under two laws. (1) Live parity: no warm ring exceeds what the same tier keeps resident in live play at that spot (the zone queue under the cover is the live request capped at the warm ring, never widened). (2) The memory guard: a constrained, iOS or tight-memory profile warms only the 160 yd arrival radius (`ARRIVAL_NEIGHBOR_STREAM_RADIUS`), and its horizon at most its first ring (0 today: those profiles stand no far vista). Grass warms to its static base on every tier (all bases fit the 96/128 chunk caches and sit under 160 yd); views warm the 80 yd create range on every preset. Per-preset table pinned in `tests/warm_radius_core.test.ts`.
 - OPEN (Phase 5 QA): on a constrained profile `props.material-variants` and the great tree are skipped by POLICY, not dropped, so `stageOnDrop` never runs and their first look can still link live.
@@ -221,7 +223,7 @@ rejected, see progress.md "Phase 6"). In hand: the Low login first-turn freeze. 
   or the measurement is the touch UI and online entry stalls on the mobile preflight modal.
 - Bench traps found in Phase 4 QA (2026-11-30):
   - Build the A/B bundles OUTSIDE every indexed worktree (for example `D:/Users/bihta/src/woc-p4qa-dist-c`) or delete them at once: the CodeGraph MCP server's watcher grew to 5.7 GB while `dist-a/` and `dist-b/` sat untracked in this worktree, and Claude Code reaped the background shells on low memory (suspected cause, not proven).
-  - Run `profile.mjs` with `PROF_BOOT_TIMEOUT_MS=60000`: a settle build's login curtain (up to its 10 s cap on top of a 26 s load) plus a slow first asset load passes the harness's 30 s world-boot wait, and those runs are dropped as `error`.
+  - Run `profile.mjs` with `PROF_BOOT_TIMEOUT_MS=60000` (150000 with cold shaders, whose first curtain is about 95 s): a settle build's login curtain (up to its 10 s cap on top of a 26 s load) plus a slow first asset load passes the harness's 30 s world-boot wait, and those runs are dropped as `error`.
   - The look-around walk is blocked by geometry at the login spawn: every run stops at 24.2 of 60 yd on both arms and is marked `walk-blocked`. Read the look cells from all runs and say so.
   - Page boot speed drifts with the machine: this QA's login curtain rose 10 to 26 s after page start (Phase 4: about 2 s). The teleport cell fires about 19 s after the login reveal, so on a slow box the post-login horizon is still running at the teleport and the teleport wait inherits `horizon:1`.
 - Bench traps found in Phase 5 (2026-12-01):

@@ -11,7 +11,9 @@ import {
   uiEffectsTokens,
   WORLD_SETTLE_CAP_CONSTRAINED_MS,
   WORLD_SETTLE_CAP_MS,
+  WORLD_SETTLE_SHADER_CAP_MS,
   worldSettleCapMs,
+  worldSettleShaderCapMs,
 } from '../src/game/ui_effects_profile';
 
 describe('loading curtain reduced-motion timing', () => {
@@ -33,6 +35,11 @@ describe('the settle curtain cap (online login and teleports wait for settle up 
     expect(worldSettleCapMs({ constrainedMemory: true, tightMemory: false })).toBe(15_000);
     expect(worldSettleCapMs({ constrainedMemory: false, tightMemory: true })).toBe(15_000);
     expect(worldSettleCapMs({ constrainedMemory: true, tightMemory: true })).toBe(15_000);
+    // The login's longer wait for shaders: desktop only, no longer than the cap elsewhere.
+    expect(WORLD_SETTLE_SHADER_CAP_MS).toBe(60_000);
+    expect(worldSettleShaderCapMs({ constrainedMemory: false, tightMemory: false })).toBe(60_000);
+    expect(worldSettleShaderCapMs({ constrainedMemory: true, tightMemory: false })).toBe(15_000);
+    expect(worldSettleShaderCapMs({ constrainedMemory: false, tightMemory: true })).toBe(15_000);
   });
 
   it('reads only the static profile: no online input and no governor reading', () => {
