@@ -99,10 +99,11 @@ STEP 4 - COMMITS:
 - perf(ui): start loading delve kits when the delve board opens
 
 STEP 5 - ACCEPTANCE:
-- [ ] Litany enter raises the curtain and lifts only after all modules are built + linked
-- [ ] online waits for delveRun; the offline path is the same
-- [ ] leave and static dungeon enter/leave are settle-driven
-- [ ] by the state.md comparison rule: visible hitches (command to cover-up, plus 10 s after
+- [x] Litany enter raises the curtain and lifts only after all modules are built + linked
+- [x] online waits for delveRun; the offline path is the same (one code path; offline not benched)
+- [x] leave and static dungeon enter/leave are settle-driven
+- [ ] (hitches and curtain met; the Litany enter's settle time reads 0.3 s longer, and n is too
+      small for the rank test) by the state.md comparison rule: visible hitches (command to cover-up, plus 10 s after
       the reveal, arrival stall unclipped) drop beyond both IQRs or a rank test agrees;
       transferToSettledMs is no worse beyond its IQR (with settled/N); curtainUpMs is within
       the cap; transfer >50 is reported for information only

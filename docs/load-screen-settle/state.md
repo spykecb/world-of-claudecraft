@@ -1,7 +1,7 @@
 # Load-screen settle: state (cross-phase cheat sheet)
 
 ## Current phase
-Phase 7 is done (2026-12-22, High online only), see progress.md "Phase 7". Next: Phase 7 QA, then Phase 6 or 8.
+Phase 7 and its QA are done (2026-12-23, High online only), see progress.md "Phase 7 QA". Next: Phase 6 or 8.
 
 ## Branch and base
 - Work branch: `feature/load-screen-settle`, worktree `D:/Users/bihta/src/woc-load-settle`.
@@ -161,7 +161,7 @@ Phase 7 is done (2026-12-22, High online only), see progress.md "Phase 7". Next:
 - RESOLVED (Phase 4 QA, `843d0b437d`): the `entry-wait` event carries the end reason as `GpuPrepEvent.detail` (`settled` / `cap` / `probe-error`), and the beacon's `entryReveal.waits[].end` reports it; `units` (the summary's `boundMs`) is the cap. Phase 10 still owns the fleet series built on it.
 - RESOLVED (Phase 5, `1fe38364b7`): the debt lanes hold at most `SETTLE_COVER_DEBT_TAIL_LIMIT` (4) of the widened 6 tail slots (`tailShareAdmits`; passed over, never refused), so 2 always stay free for arrival links. A `cap` lift can still leave up to 6 links in the driver for the first live frames (DEFERRED, still open: the live tail cap of 2 then starts no new tail until they settle, an actionable view's gate included).
 - RESOLVED (Phase 5): the over-ceiling first unit is bounded as far as it can be: a debt piece's synchronous part is one root's compileAsync prologue (1 to 3 ms learned), indivisible, and runs only as a frame's first unit; the seconds are its released tail, booked as wall time (documented at the ceiling check in `gpu_prep_budget_core.ts`). Debt progress: the floor admits one debt piece every covered frame. The drain test counts missing views the next create pass would attempt plus demand asset loads (`arrivalOutsideWorkOf`, `4c8579db42`).
-- RESOLVED in part (Phase 7): a dungeon or delve door crossed while a warmup is in flight is latched and replayed (`zone_warm_tracker.ts` `instanceEdge`). STILL OPEN: a ferry landing seen then is dropped unless it also moved a teleport distance.
+- RESOLVED in part (Phase 7): a dungeon or delve door crossed behind a curtain is latched and replayed (`zone_warm_tracker.ts` `instanceEdge`); one crossed during a background warmup gets its curtain at once. STILL OPEN: a ferry landing seen behind a curtain is dropped unless it also moved a teleport distance.
 - RESOLVED (Phase 5, amended 2026-12-22 `33af037cb4`): the verdict waits on unprepared zones inside the 80 yd probe radius only (waiting on the visible-zone lane's whole queue held every teleport to its cap), grass chunks inside the grass window (`foliage.settlePending()`), placed-asset slots inside the stream radius (dormant in the shipped game: the whole authored map builds at boot), and the horizon per ring left. Decals, water, city clutter and the blade carpet have no input on purpose (`world_settle_core.ts` STREAMING INPUTS).
 - SUPERSEDED (Phase 5, user decision 2026-12-22): zones beyond the 80 yd probe radius no longer hold the curtain; they build at the live idle pace after the reveal. Inside 80 yd a kit-held zone still counts as pending (the Phase 4 behavior, the cap is its backstop).
 - OPEN (from the 2026-12-22 hunt): a boot manifest entry the deadline drops is lost for the session unless it declares `resumeUnits`, `resumeProgramUnits` or `stageOnDrop`. `props.material-variants` and `foliage.great-tree-materials` now stage on a drop (`material_prewarm_slots.ts`). Still lost on a slow boot: the player, mob, NPC and quest-object archetypes (their views link behind the live gates instead). Phase 6 owns the archetypes.
@@ -199,8 +199,9 @@ Phase 7 is done (2026-12-22, High online only), see progress.md "Phase 7". Next:
   1 per frame after a 50 ms hitch. Both need a cover-aware arm, or the curtain drains nothing.
 - Frustum culling means objects behind the camera are never compiled or uploaded. The full
   draw set at ANY heading needs an explicit all-heading pass (Phase 6).
-- Delve band: `dungeonAt` and `zoneIdAt` are null, so `isZoneReadyAt` is true. Online,
-  `prebuildDelveInteriors` waits for `delveRun`.
+- Delve band: `dungeonAt` and `zoneIdAt` are null there. Since Phase 7 readiness asks
+  `delve_arrival.ts` (the run's rooms), whose `prepare` waits for `delveRun` and is bounded by
+  `DELVE_PREPARE_MAX_MS`; the settle cap alone never bounded the stages before the wait.
 - `tests/arrival_warmup.test.ts` and `tests/ui_effects_profile.test.ts` USED to pin "online waits
   0"; Phase 4 rewrote them (online login and teleports wait for settle up to the cap). The
   login curtain is main.ts's in-flight `zoneWarmup` until its fade ends: a teleport landing
@@ -231,6 +232,6 @@ Phase 7 is done (2026-12-22, High online only), see progress.md "Phase 7". Next:
   `2e168a51f4`). A later phase compares against it by capturing the SAME cells at its own commit
   into another directory, with the frozen statistic (median >50 ms count, censored settle median
   with settled/N, guards, min / max / IQR; a win must separate beyond BOTH IQRs).
-- Arrival anchors: a delve enter and every leave raise NO curtain today, so the bench anchors on a
-  player position jump (also `delveRun` / `dungeonEntrySeq`); once Phase 7 adds a curtain they
-  anchor on its reveal. Always compare the observed window with the same window.
+- Arrival anchors: before Phase 7 a delve enter and every leave raised NO curtain, so the bench
+  anchors those builds on a player position jump (also `delveRun` / `dungeonEntrySeq`); a Phase 7
+  build anchors on its reveal. Always compare the observed window with the same window.

@@ -753,7 +753,11 @@ when it lifts. One known split: on a blocking teleport movement returns at the s
 hostile spot can take hits the player cannot answer, for up to the cap, and a constrained
 device's cap is the longer one. The instance transfers are planned to get a server-side
 transfer-pending state (program Phases 8 and 9, not built yet); until then a delve or dungeon
-arrival shares the same exposure. Login and same-map teleports do not get one, by the same
+arrival shares the same exposure. That covers both directions since load-screen settle Phase 7:
+every dungeon and delve door raises the screen going in and coming out, on every preset, so a
+player can be hit at the door they left by before they can answer. A battleground that seats a
+player out of a dungeon raises none, because its countdown is shorter than the cap
+(`src/game/zone_warm_tracker.ts`). Login and same-map teleports do not get one, by the same
 locked decision. Pinned by `tests/load_settle.test.ts`
 (the same policy online and offline, the cap per profile) and `tests/ui_effects_profile.test.ts`
 (the cap reads no online input and no governor reading).

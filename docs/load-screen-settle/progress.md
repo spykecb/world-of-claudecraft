@@ -861,8 +861,9 @@ Bench them against `bbeda9f747` or later, never against the frozen baseline.
   bodies. The wait for the run is a safety net: `delveRun` rides the same self record as the position,
   so no server change was needed.
 - *Every dungeon or delve door is a blocking arrival*, in and out, however ready the destination reads
-  (`zone_warm_tracker.ts` `instanceEdge`, latched while a warmup is in flight). Arenas, battlegrounds
-  and rifts are not in it.
+  (`zone_warm_tracker.ts` `instanceEdge`, latched behind a curtain). Arenas, battlegrounds and rifts
+  are not in it. (Narrowed in the QA below: being seated from inside is not a door, and only a return
+  to seen ground skips the far-ground wait.)
 - *The delve board starts the files when it opens*. The old hook fired on the Enter click and found no
   run, so online it loaded nothing.
 
@@ -892,7 +893,10 @@ Reading it:
   doors, 2 more runs each: 0 to 2 frames over 50 ms, longest 79 ms.
 - Two runs per door per bundle is too few for the rank test. The ranges do not overlap on either leave
   or on the Litany enter, and the G warm-ups agree.
-- Teleport J against its own interleaved G block (0, 1, 1) is a tie.
+- Corrected in the QA: the J door cells were NOT interleaved with G; the leaves' longest frames sit on
+  the 50 ms threshold (46.6 to 49.9 ms), so "0" there is a near miss; J's Litany-leave warm-up had one
+  80 ms frame; and the teleport row was called a tie when it was unresolved, leaning worse.
+- `transferToSettledMs` and settled/N were left out (locked decision 7); the QA table has them.
 - NOT measured: offline, Low, a constrained or phone profile, and the board preload.
 
 **Still open.** A teleport to the crypt door waits its full 10 s on far ground, before and after this
@@ -905,3 +909,67 @@ distance.
 - Browser suite: 766 passed, 3 failed (`context_restore`, `foliage_impostor`,
   `weekly_vault_scale_layout`), the same 3 that fail at `890457de60`.
 - `tsc` and the client bundle: green. The full gate was NOT run.
+- Missed here: `tests/context_restore_registry.test.ts` was red at this commit and was pushed that way.
+  It pins a `main.ts` line as text, which `vitest related` cannot see (fixed in the QA).
+
+### Phase 7 QA (2026-12-23): PASS-WITH-FOLLOWUPS
+Reviewers: render-performance, frontend-seam, test-coverage, qa-checklist. No production blocker; the
+two blockers were in the tests (the red pin above, and renderer arms nothing protected).
+
+**Fixed.**
+- *The door rule was too broad.* Any way out of an instance skipped the far-ground wait, a hearthstone
+  included. It now needs a landing beside the last outdoor point seen (`seenGround`,
+  `SEEN_GROUND_YD`). A battleground, arena, rift or maze that seats a player from inside raises no
+  curtain (a battleground's countdown is shorter than the cap).
+- *A curtain could rise late*, over a room already playable, because it queued behind a background
+  warmup. The two now have their own slots and a curtain starts over a background warmup.
+- *The delve wait had no upper bound* after the run arrived (`DELVE_PREPARE_MAX_MS` now), and went on
+  building when the player had been moved out.
+- *A failed room or walked crossing retried at once, forever.* Both back off now (`BuildRetryGate`,
+  `background_zone_warmup.ts`).
+- *A neighbour zone that failed to load behind a door* ended in the fatal overlay; it is a warning now.
+- *Tests:* `instance_arrival_renderer_seam`, `background_zone_warmup`, `delve_assets` are new. 17
+  deliberate breaks of the changed lines were tried and all 17 were caught.
+
+**Same-session A/B** (High, online, look-around, warm profile, interleaved blocks; G = Phase 5 bundle,
+K = `f5a58768e6`; medians; every run valid and settled, so settled/N is N/N):
+
+| Path | n (G + K) | Frames over 50 ms, G | K | Longest ms, G | K | Curtain s, G | K | Transfer to settled s, G | K |
+|---|---|---|---|---|---|---|---|---|---|
+| Litany enter | 2 + 3 | 3 | 0 (0 to 1) | 419 | 49 (25 to 63) | none | 2.8 | 2.7 | 3.0 (2.9 to 11.7) |
+| Litany leave | 2 + 3 | 5 (4 to 6) | 0 (0 to 2) | 211 | 49 (49 to 59) | none | 1.0 | 12.5 | 1.2 (1.1 to 7.2) |
+| Dungeon enter | 2 + 3 | 0 | 0 | 24 | 25 | 15.7 | 5.4 | 15.8 | 5.5 |
+| Dungeon leave | 2 + 3 | 4.5 (4 to 5) | 0 (0 to 1) | 230 | 50 (45 to 55) | none | 1.0 | 10.7 | 1.3 |
+| Teleport | 12 + 12 | 1 (0 to 5) | 1 (0 to 2) | 56 | 58 | 15.2 | 15.4 | 15.5 | 15.9 |
+
+Reading it:
+- Doors: the freezes of 200 to 450 ms are gone. A door can still show 1 or 2 frames just over 50 ms.
+- Teleport: no regression found. Earlier blocks leaned worse (pooled one-sided p about 0.03, after two
+  looks), and the only code differences on that path cannot run outdoors, so a fresh 12 + 12 was run
+  with the test fixed beforehand (new data only, one-sided rank test on frames over 50 ms): p = 0.79.
+  The slow frames both bundles share fall 4 to 8 s after the reveal, while the character walks.
+- NOT measured: offline, Low, a constrained or phone profile, the raid's inner doors, the board preload.
+
+**Not fixed.**
+- Delve readiness ignores mob bodies whose load failed.
+- `prewarmZoneAt` has no bound if a shader link never settles (older than this phase for dungeons).
+- Leaving and coming back within one hidden-tab span reports no door; re-entering the same instance
+  behind a curtain replays one.
+- Every raid room door raises a curtain.
+- The board preload also runs for a player who cannot enter (7 to 8 MB of bodies).
+- The loading screen has no `aria-busy` or live region (older than this program).
+- `horizonLive` and the zone recheck reset also apply underwater; `hud.ts` reaches into
+  `renderer.delveArrival`; a delve allocates a little per frame;
+  `StaticInteriorTracker.inFlightCount` has only test callers.
+- Dropped on purpose: the `interiors.materials` boot entry still returns early unless the login is
+  inside an instance. The attach gate covers those links and the curtain covers the time.
+
+**Checks (at `f5a58768e6`):**
+- Full vitest suite, 6 workers, 107 min: 60 failed of 90147. One was ours (`duplicate_test_blocks`,
+  fixed). The failed files were rerun at `18c275b17c`: 57 fail there too (Windows paths, symlinks,
+  permissions), and so does the `static_sfx_serving` case when run alone. `owned_class_raid_sustain_bands`
+  timed out under load and passes alone. `eastbrook_polish_capture_contract` waits for the re-mint.
+- `tsc`: green. Browser suite: 766 passed, 3 failed, the same 3 as at `890457de60`.
+- The full gate was NOT run.
+- Bench trap: the server ignores `HOST` and listens on every interface. With dev commands on, pin it to
+  loopback.
