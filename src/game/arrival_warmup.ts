@@ -21,7 +21,9 @@ import {
   setArrivalEstablishingShot,
   setArrivalCover as setCoverDefault,
 } from '../render/arrival_cover';
-import type { LoadSettleArrival } from './load_settle';
+import type { LoadSettleArrival, LoadSettleOutcome } from './load_settle';
+import type { RevealPath } from './post_reveal_hitch_core';
+import { noteReveal, noteRevealWindowOver } from './post_reveal_hitches';
 
 /** Waits for the world around the player to settle, or the cap
  *  (load_settle.ts createWorldSettleWait). The same policy online and offline,
@@ -30,7 +32,7 @@ import type { LoadSettleArrival } from './load_settle';
 export type WorldSettleWait = (
   arrival: LoadSettleArrival,
   nearGroundOnly?: boolean,
-) => Promise<unknown>;
+) => Promise<LoadSettleOutcome | undefined>;
 
 /** The loading-screen strings this chain renders. */
 export type ArrivalWarmupTextKey =
@@ -80,6 +82,8 @@ export interface BlockingArrivalWarmupDeps {
    *  rift exit passes a wider radius: the instance band sits outside the
    *  overworld, so the whole ring around the exit may have been evicted. */
   neighborRadiusYd: number;
+  /** How the player got here, for the post-reveal telemetry (zone_warm_tracker.ts). */
+  path?: RevealPath;
   /** Back on ground already drawn: the settle wait skips ground past the open ring. */
   nearGroundOnly?: boolean;
   /** A neighbour that fails to load is reported, not fatal (an instance edge): the settle
@@ -115,6 +119,8 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
   // Undo exactly what went up, then let the caller see the failure.
   let raised = false;
   let held = false;
+  let settled: LoadSettleOutcome | undefined;
+  noteRevealWindowOver();
   try {
     ui.showLoadingScreen(t('loading.world'));
     setCover(true);
@@ -164,13 +170,14 @@ export function runBlockingArrivalWarmup(deps: BlockingArrivalWarmupDeps): Promi
         } catch (err) {
           console.warn('Zone shader prewarm failed', err);
         }
-        await deps.waitForSettle('teleport', deps.nearGroundOnly);
+        settled = await deps.waitForSettle('teleport', deps.nearGroundOnly);
         renderer.markGpuHitchReveal();
         deps.holdWorldDraw(false);
       })
       .then(() => ui.setLoadingPercent(100, t('loading.enteringWorld')))
       .then(() => ui.nextPaint())
       .then(() => {
+        noteReveal(deps.path ?? 'teleport', settled);
         ui.hideLoadingScreen();
         deps.onRevealed();
       })
@@ -238,7 +245,8 @@ export function settleWorldEntryCover(deps: {
   const establishingShot = deps.establishingShot === true;
   setCover(true);
   if (establishingShot) setArrivalEstablishingShot(true);
-  const reveal = (): void => {
+  const reveal = (outcome?: LoadSettleOutcome): void => {
+    noteReveal('login', outcome);
     try {
       deps.revealWorld();
     } finally {
@@ -253,7 +261,7 @@ export function settleWorldEntryCover(deps: {
   }
   // The wait never rejects on its own; a throw out of revealWorld is a real
   // bug the console must show, but the cover has already been dropped above.
-  let waited: Promise<unknown>;
+  let waited: Promise<LoadSettleOutcome | undefined>;
   try {
     waited = deps.waitForSettle('login');
   } catch (err) {
@@ -274,7 +282,7 @@ export function settleWorldEntryCover(deps: {
     return typeof ms === 'number' && ms > 0 ? ms : 0;
   };
   return waited
-    .then(reveal, reveal)
+    .then(reveal, () => reveal())
     .catch((err) => console.error('World reveal failed', err))
     .then(() => new Promise<void>((done) => schedule(done, afterRevealMs())));
 }

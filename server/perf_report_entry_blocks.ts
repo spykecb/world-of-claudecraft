@@ -85,6 +85,82 @@ export function sanitizePostRevealLinks(value: unknown): PostRevealLinksBlock | 
   };
 }
 
+// The client's vocabularies (src/game/post_reveal_hitch_core.ts), copied because
+// server/ cannot import src/game; tests/post_reveal_hitch_core.test.ts pins the pairs
+// equal. They are metric labels too, so a value outside them never gets through.
+export const REVEAL_PATHS = [
+  'login',
+  'teleport',
+  'delve-enter',
+  'delve-leave',
+  'dungeon-enter',
+  'dungeon-leave',
+] as const;
+export type RevealPath = (typeof REVEAL_PATHS)[number];
+export const REVEAL_ENDS = ['settled', 'cap', 'stalled', 'probe-error', 'unknown'] as const;
+export type RevealEnd = (typeof REVEAL_ENDS)[number];
+/** Records one report may carry (the client's POST_REVEAL_KEEP). */
+export const POST_REVEAL_RECORDS_MAX = 4;
+/** The client watches 10 s after each lift, in three spans. */
+export const POST_REVEAL_WINDOW_MS = 10_000;
+export const POST_REVEAL_SPANS = 3;
+// A freeze that starts inside the window can end long past it.
+const REVEAL_FRAME_MS_MAX = 60_000;
+const REVEAL_FRAMES_MAX = 10_000;
+const REVEAL_BLOCKER_RE = /^[a-z-]{1,32}$/;
+
+export interface PostRevealHitchBlock {
+  reveal: number;
+  path: RevealPath;
+  end: RevealEnd;
+  waitedMs: number;
+  blocker: string;
+  observedMs: number;
+  hidden: boolean;
+  frames: number;
+  over50: number[];
+  over100: number[];
+  maxMs: number[];
+  frozenMs: number;
+  longTasks: number;
+  longTaskMs: number;
+}
+
+function boundedSpans(value: unknown, max: number): number[] {
+  const list = Array.isArray(value) ? value : [];
+  return Array.from({ length: POST_REVEAL_SPANS }, (_, i) => boundedInt(list[i], max));
+}
+
+/** The loading screens a report carries. A record of no known path is dropped, not
+ *  guessed; undefined when none is left. */
+export function sanitizePostRevealHitches(value: unknown): PostRevealHitchBlock[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const records: PostRevealHitchBlock[] = [];
+  for (const raw of value.slice(0, POST_REVEAL_RECORDS_MAX)) {
+    if (!isRecord(raw)) continue;
+    const path = REVEAL_PATHS.find((known) => known === raw.path);
+    if (!path) continue;
+    records.push({
+      reveal: boundedInt(raw.reveal, REVEALS_MAX),
+      path,
+      end: REVEAL_ENDS.find((known) => known === raw.end) ?? 'unknown',
+      waitedMs: boundedInt(raw.waitedMs, WINDOW_MS_MAX),
+      blocker:
+        typeof raw.blocker === 'string' && REVEAL_BLOCKER_RE.test(raw.blocker) ? raw.blocker : '',
+      observedMs: boundedInt(raw.observedMs, POST_REVEAL_WINDOW_MS),
+      hidden: raw.hidden === true,
+      frames: boundedInt(raw.frames, REVEAL_FRAMES_MAX),
+      over50: boundedSpans(raw.over50, REVEAL_FRAMES_MAX),
+      over100: boundedSpans(raw.over100, REVEAL_FRAMES_MAX),
+      maxMs: boundedSpans(raw.maxMs, REVEAL_FRAME_MS_MAX),
+      frozenMs: boundedInt(raw.frozenMs, REVEAL_FRAME_MS_MAX),
+      longTasks: boundedInt(raw.longTasks, REVEAL_FRAMES_MAX),
+      longTaskMs: boundedInt(raw.longTaskMs, REVEAL_FRAME_MS_MAX),
+    });
+  }
+  return records.length > 0 ? records : undefined;
+}
+
 export interface BootPhasesBlock {
   entryMs: number;
   rendererCtorMs: number | null;

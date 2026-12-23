@@ -7,6 +7,11 @@ import type { PerfMonitor, PerfSnapshot } from '../src/game/perf';
 import { jitteredPerfReportDelay } from '../src/game/perf_report_schedule';
 import { perfReporterInternalsForTest, startPerfReporter } from '../src/game/perf_reporter';
 import { SHADER_WARM_BEACON_TEXT_MAX } from '../src/game/perf_shader_warm_core';
+import {
+  noteReveal,
+  postRevealSnapshot,
+  resetPostRevealsForTest,
+} from '../src/game/post_reveal_hitches';
 import { Settings } from '../src/game/settings';
 import { GPU_TIMER_UNAVAILABLE } from '../src/render/gpu_timer_probe_core';
 import { POST_REVEAL_LINK_WINDOW_MS } from '../src/render/post_reveal_links_core';
@@ -352,6 +357,7 @@ function snapshot(): PerfSnapshot {
     cadence: null,
     hitchForensics: [],
     postRevealLinks: null,
+    postRevealHitches: { last: null, pending: [] },
     shaderWarmAudit: shaderWarmAuditSnapshot(),
     shaderWarm: shaderWarmSnapshot(),
     frameMs: { avg: 16.6, p50: 16, p95: 19, p99: 28, max: 52, long50: 1 },
@@ -1696,6 +1702,45 @@ describe('perf reporter worst-window drain', () => {
       vi.fn(async () => ({ ok: true, status: 204, text: async () => '' })),
     );
     expect(drain).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends each loading screen once: gone when stored, back in the queue when not', async () => {
+    const settled = { end: 'settled', waitedMs: 900, capMs: 10_000, blockersAtLift: '' };
+    const carried: unknown[] = [];
+    const run = async (respond: () => Promise<unknown>) => {
+      vi.setSystemTime(0);
+      const fetchImpl = vi.fn((_url: string, init: { body: string }) => {
+        carried.push(JSON.parse(init.body).rawSummary.postRevealHitches);
+        // Not sendable twice while this report is out (the final flush can race it).
+        expect(postRevealSnapshot().pending).toEqual([]);
+        return respond();
+      });
+      installReporterFlowGlobals(fetchImpl);
+      const perf = {
+        report: () => ({ ...snapshot(), postRevealHitches: postRevealSnapshot() }),
+        drainWorstWindow: vi.fn(),
+      } as unknown as PerfMonitor;
+      const stop = startPerfReporter({
+        perf,
+        settings: new Settings(),
+        tokenProvider: () => null,
+        characterIdProvider: () => null,
+      });
+      await vi.advanceTimersByTimeAsync(
+        jitteredPerfReportDelay(75_000, 'reporter-test-session', 0),
+      );
+      stop();
+      return postRevealSnapshot().pending.length;
+    };
+    resetPostRevealsForTest();
+    noteReveal('login', settled);
+    expect(await run(async () => ({ ok: false, status: 503, text: async () => '' }))).toBe(1);
+    expect(await run(async () => Promise.reject(new Error('offline')))).toBe(1);
+    expect(await run(async () => ({ ok: true, status: 200 }))).toBe(0);
+    expect(await run(async () => ({ ok: true, status: 200 }))).toBe(0);
+    expect(carried.slice(0, 3)).toEqual(Array(3).fill([expect.objectContaining({ reveal: 1 })]));
+    expect(carried[3]).toBeNull();
+    resetPostRevealsForTest();
   });
 
   it('keeps the worst window when the server rejects the report', async () => {

@@ -42,6 +42,7 @@
 // lands on ground nobody drew, and must be treated as the teleport it is.
 
 import { DUNGEON_X_THRESHOLD, delveAt, dungeonAt, isRiftPos } from '../sim/data';
+import type { RevealPath } from './post_reveal_hitch_core';
 import { TELEPORT_DISPLACEMENT_YD } from './zone_transition';
 
 /** How close to the last outdoor point a way out counts as seen ground (yards). A door drops
@@ -57,6 +58,8 @@ export interface ZoneWarmCheck {
   instanceEdge: boolean;
   /** With `instanceEdge`: the player is back outdoors where they went in. */
   seenGround: boolean;
+  /** Which arrival this is if it is one, for telemetry only: nothing decides on it. */
+  path: RevealPath;
 }
 
 /** The answer of a frame the tracker did not judge (the desktop shell is hidden). */
@@ -65,6 +68,7 @@ export const NO_ARRIVAL: Readonly<ZoneWarmCheck> = Object.freeze({
   riftExit: false,
   instanceEdge: false,
   seenGround: false,
+  path: 'teleport',
 });
 
 /** The overworld as an instance identity. */
@@ -75,6 +79,13 @@ export const OVERWORLD: Readonly<Record<string, never>> = Object.freeze({});
 export function instanceIdentityAt(x: number): object | null {
   if (x <= DUNGEON_X_THRESHOLD) return OVERWORLD;
   return dungeonAt(x) ?? delveAt(x);
+}
+
+/** The door an instance edge went through: into what stands at `x`, or out of what stood
+ *  at `fromX`. */
+function doorPath(x: number, fromX: number, outdoors: boolean): RevealPath {
+  if (outdoors) return dungeonAt(fromX) ? 'dungeon-leave' : 'delve-leave';
+  return dungeonAt(x) ? 'dungeon-enter' : 'delve-enter';
 }
 
 /**
@@ -99,16 +110,19 @@ export function createZoneWarmTracker(
   let latchedRiftExit = false;
   let latchedInstanceEdge = false;
   let latchedSeenGround = false;
+  let latchedPath: RevealPath = 'teleport';
   const check: ZoneWarmCheck = {
     displacement: 0,
     riftExit: false,
     instanceEdge: false,
     seenGround: false,
+    path: 'teleport',
   };
   return (x, z, hidden) => {
     if (hidden) return null;
     const first = !Number.isFinite(lastX);
     check.displacement = first ? 0 : Math.hypot(x - lastX, z - lastZ);
+    const fromX = lastX;
     lastX = x;
     lastZ = z;
     const wasInRiftBand = inRiftBand;
@@ -130,8 +144,10 @@ export function createZoneWarmTracker(
       outdoorZ = z;
     }
     const jumped = check.displacement > TELEPORT_DISPLACEMENT_YD;
+    check.path = check.instanceEdge ? doorPath(x, fromX, outdoors) : 'teleport';
     if (check.instanceEdge) latchedSeenGround = check.seenGround;
     else if (jumped) latchedSeenGround = false;
+    if (check.instanceEdge || jumped || check.riftExit) latchedPath = check.path;
     if (busy()) {
       if (jumped) latchedDisplacement = Math.max(latchedDisplacement, check.displacement);
       if (check.riftExit) latchedRiftExit = true;
@@ -141,6 +157,7 @@ export function createZoneWarmTracker(
       check.riftExit = check.riftExit || latchedRiftExit;
       check.instanceEdge = check.instanceEdge || latchedInstanceEdge;
       check.seenGround = check.instanceEdge && latchedSeenGround;
+      check.path = latchedPath;
       latchedDisplacement = 0;
       latchedRiftExit = false;
       latchedInstanceEdge = false;

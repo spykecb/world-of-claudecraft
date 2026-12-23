@@ -31,6 +31,15 @@ import {
 import type { PerfDiagnosticsPanel } from './perf_diagnostics_panel';
 import type { FrameHealthCadence } from './perf_frame_health_core';
 import { bindPerfPageVisibility } from './perf_page_visibility';
+import { postRevealOverlayLine } from './post_reveal_hitch_core';
+import {
+  noteRevealFrame,
+  noteRevealFrameBreak,
+  noteRevealLongTask,
+  noteRevealWindowOver,
+  type PostRevealSnapshot,
+  postRevealSnapshot,
+} from './post_reveal_hitches';
 import { NumberSampleRing, TimedNumberSampleRing } from './sample_ring';
 import { worldSettleOverlayLine } from './world_settle_overlay_line';
 import { createWorstWindow, type WorstWindowSummary } from './worst_window';
@@ -80,6 +89,9 @@ export interface PerfSnapshot {
   // how much three's program list grew in the first seconds after the reveal,
   // the live-frame half of the prewarm's programsDelta. Null before the reveal.
   postRevealLinks: PostRevealLinksSnapshot | null;
+  // Always-on: how each loading screen ended and the slow frames of the 10 s
+  // after it (post_reveal_hitch_core.ts). `pending` is what the beacon owes.
+  postRevealHitches: PostRevealSnapshot;
   // The shader warm audit (src/render/shader_warm_audit.ts, `?perf` only): do
   // the sources a gate dry-assembles at creation match what three links later.
   // Local-only, never in the beacon payload (perf_reporter.ts builds it field
@@ -518,6 +530,7 @@ export class PerfMonitor {
 
   setRenderer(renderer: Renderer | null): void {
     this.renderer = renderer;
+    if (!renderer) noteRevealWindowOver();
     renderer?.setHitchLogEnabled(this.enabled);
     this.diagnosticsPanel?.setReady(Boolean(renderer));
   }
@@ -540,6 +553,7 @@ export class PerfMonitor {
   frame(dt: number, now = performance.now()): void {
     if (this.skipNextFrameSample) {
       this.skipNextFrameSample = false;
+      noteRevealFrameBreak(false);
       return;
     }
     // A frame that arrives while the ledger has the page hidden (a captured
@@ -552,6 +566,7 @@ export class PerfMonitor {
       return;
     }
     this.frames++;
+    noteRevealFrame(now);
     const ms = Math.min(250, Math.max(0, dt * 1000));
     this.lastFrameMs = ms;
     this.frameMs.push(ms);
@@ -653,6 +668,8 @@ export class PerfMonitor {
   private applySampling(on: boolean, now: number): void {
     if (on === this.frameSampling) return;
     this.frameSampling = on;
+    // Both edges: a curtain can lift while the page is hidden.
+    noteRevealFrameBreak(true);
     if (!on) {
       this.hiddenSince = now;
       return;
@@ -787,6 +804,7 @@ export class PerfMonitor {
           this.longTaskMs.push(duration);
           this.longTaskTotalMs += duration;
           this.lastLongTaskAt = entry.startTime + duration;
+          noteRevealLongTask(entry.startTime, duration);
           if (this.traceEnabled) this.recordDevLongTask(entry);
         }
       });
@@ -1113,6 +1131,7 @@ export class PerfMonitor {
       heapSawtooth: this.heapSawtooth.summary(),
       hitchForensics: this.hitchForensics.records(),
       postRevealLinks: postRevealLinksSnapshot(),
+      postRevealHitches: postRevealSnapshot(now),
       shaderWarmAudit: shaderWarmAuditSnapshot(),
       shaderWarm: shaderWarmSnapshot(),
       input: {
@@ -1310,6 +1329,7 @@ export class PerfMonitor {
     // exclude skipped desktop-hidden frames, so a session that spent time
     // minimized shows its denominator here instead of leaving a diluted fps
     // unexplained. Zero on web builds and never-hidden sessions.
+    const revealLine = postRevealOverlayLine(s.postRevealHitches.last);
     const hiddenLine = s.hiddenPresentSkips > 0 ? `hidden skips ${s.hiddenPresentSkips}` : null;
     this.overlayText.textContent = [
       `fps ${s.fps}  p95 ${s.frameMs.p95}ms  >50 ${s.frameMs.long50}`,
@@ -1322,6 +1342,7 @@ export class PerfMonitor {
       `calls ${r?.calls ?? 0}  tris ${r?.triangles ?? 0}  tex ${r?.textures ?? 0}`,
       `scale ${r?.effectiveRenderScale ?? 0}/${r?.renderScale ?? 0}  tier ${r?.tier ?? '-'}  post ${r?.postShedRung ?? '-'}`,
       worldSettleOverlayLine(r?.worldSettle),
+      ...(revealLine ? [revealLine] : []),
       `assets wait ${s.assets.preload.waitMs}ms  gltf ${gltf?.count ?? 0}/${gltf?.p95Ms ?? 0}ms  hdr ${hdr?.count ?? 0}/${hdr?.p95Ms ?? 0}ms  tex ${tex?.count ?? 0}/${tex?.p95Ms ?? 0}ms`,
       `input f ${s.input.intentToFrame.p95}ms  send ${s.input.intentToSend.p95}ms  echo ${s.input.sendToEcho.p95}ms  vis ${s.input.intentToVisible.p95}ms`,
       `gl ${r?.glRenderer ? r.glRenderer.slice(0, 34) : '-'}  lost ${r?.contextLost ?? 0}`,

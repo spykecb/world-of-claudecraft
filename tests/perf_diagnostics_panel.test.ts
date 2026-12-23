@@ -48,6 +48,7 @@ function snapshot(): PerfSnapshot {
     heapSawtooth: null,
     hitchForensics: [],
     postRevealLinks: null,
+    postRevealHitches: { last: null, pending: [] },
     shaderWarmAudit: shaderWarmAuditSnapshot(),
     shaderWarm: shaderWarmSnapshot(),
     input: {

@@ -37,6 +37,7 @@ describe('zone_warm_tracker', () => {
       riftExit: false,
       instanceEdge: false,
       seenGround: false,
+      path: 'teleport',
     });
   });
 
@@ -135,6 +136,7 @@ describe('zone_warm_tracker', () => {
         riftExit: false,
         instanceEdge: false,
         seenGround: false,
+        path: 'teleport',
       });
       // replayed once, then gone
       expect(track(500, 0, false)?.displacement).toBe(0);
@@ -175,6 +177,7 @@ describe('zone_warm_tracker', () => {
         riftExit: false,
         instanceEdge: false,
         seenGround: false,
+        path: 'teleport',
       });
     });
 
@@ -234,6 +237,33 @@ describe('zone_warm_tracker', () => {
       expect(track(otherDungeonX, 0, false)?.instanceEdge).toBe(true);
       expect(track(litanyX, 0, false)?.instanceEdge).toBe(true);
       expect(track(reliquaryX, 0, false)?.instanceEdge).toBe(true);
+    });
+
+    it('names the door for the telemetry, and any other jump a teleport', () => {
+      const track = createArrivalTracker(() => false);
+      track(0, 0, false);
+      const path = (x: number) => track(x, 0, false)?.path;
+      expect(path(dungeonX)).toBe('dungeon-enter');
+      expect(path(0)).toBe('dungeon-leave');
+      expect(path(litanyX)).toBe('delve-enter');
+      // Straight from one instance into another is an entry of the second.
+      expect(path(dungeonX)).toBe('dungeon-enter');
+      expect(path(litanyX)).toBe('delve-enter');
+      expect(path(0)).toBe('delve-leave');
+      expect(path(700)).toBe('teleport');
+      expect(path(700)).toBe('teleport');
+    });
+
+    it('replays a door taken behind a curtain under its own name', () => {
+      let busy = false;
+      const track = createArrivalTracker(() => busy);
+      track(litanyX, 0, false);
+      busy = true;
+      track(0, 0, false);
+      track(0, 0, false);
+      busy = false;
+      expect(track(0, 0, false)).toMatchObject({ instanceEdge: true, path: 'delve-leave' });
+      expect(track(0, 0, false)?.path).toBe('teleport');
     });
 
     it('is not an edge on the first check: a login inside is the world entry', () => {

@@ -66,6 +66,7 @@ function coreKeys(): Record<string, unknown> {
     heapSawtooth: { samples: 300, minMb: 210, maxMb: 480, cyclesPerMin: 1.4 },
     netPipeline: { parseMs: { count: 240, p50: 0.4, p95: 1.2, max: 6.5 } },
     postRevealLinks: { programsGained: 41, closed: true, baselineLost: false },
+    postRevealHitches: [{ reveal: 1, path: 'login', end: 'settled', waitedMs: 9000 }],
     bootPhases: { entryMs: 9000, rendererCtorMs: 1000, prepareZoneMs: 2000 },
     shaderWarm: { active: true, mode: 'worker', refusal: null, held: 0, warmed: 120 },
     entryReveal: { waitedMs: 1200, boundMs: 4000, waits: [{ key: 'terrain', waitedMs: 800 }] },

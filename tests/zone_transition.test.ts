@@ -34,7 +34,8 @@ describe('zone transition warmup policy', () => {
   it('streams widest for a rift exit, and only the settle ring back on seen ground', () => {
     expect(RIFT_EXIT_STREAM_RADIUS).toBe(240);
     const reach = (riftExit: boolean, instanceEdge: boolean, seenGround: boolean) => {
-      const r = arrivalReach({ riftExit, instanceEdge, seenGround });
+      const r = arrivalReach({ riftExit, instanceEdge, seenGround, path: 'delve-leave' });
+      expect(r.path).toBe('delve-leave');
       return [r.neighborRadiusYd, r.nearGroundOnly, r.neighborsOptional];
     };
     expect(reach(true, false, false)).toEqual([RIFT_EXIT_STREAM_RADIUS, false, false]);

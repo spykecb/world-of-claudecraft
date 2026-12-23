@@ -4,12 +4,17 @@
 // failure), the settle wait (load_settle.ts, the same online and offline per
 // the WoW model), and the frame-loop state main.ts gets back.
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type BlockingArrivalWarmupDeps,
   runBlockingArrivalWarmup,
   settleWorldEntryCover,
 } from '../src/game/arrival_warmup';
+import {
+  noteReveal,
+  postRevealSnapshot,
+  resetPostRevealsForTest,
+} from '../src/game/post_reveal_hitches';
 import {
   arrivalCoverActive,
   arrivalEstablishingShotActive,
@@ -217,6 +222,7 @@ describe('runBlockingArrivalWarmup', () => {
     const asked: unknown[] = [];
     const waitForSettle = async (arrival: string, nearGroundOnly?: boolean) => {
       asked.push([arrival, nearGroundOnly]);
+      return undefined;
     };
     await runBlockingArrivalWarmup(rig({ waitForSettle, nearGroundOnly: true }).deps);
     await runBlockingArrivalWarmup(rig({ waitForSettle }).deps);
@@ -290,16 +296,16 @@ describe('runBlockingArrivalWarmup', () => {
     settleWorldEntryCover({
       startUnderCover: () => undefined,
       waitForSettle: () =>
-        new Promise<void>((resolve) => {
-          releaseEntry = resolve;
+        new Promise<undefined>((resolve) => {
+          releaseEntry = () => resolve(undefined);
         }),
       revealWorld: () => entryCalls.push('revealWorld'),
     });
     expect(arrivalCoverActive()).toBe(true);
 
     let releaseArrival = (): void => {};
-    const arrivalWait = new Promise<void>((resolve) => {
-      releaseArrival = resolve;
+    const arrivalWait = new Promise<undefined>((resolve) => {
+      releaseArrival = () => resolve(undefined);
     });
     const r = rig({ setCover: undefined, waitForSettle: () => arrivalWait });
     const chain = runBlockingArrivalWarmup(r.deps);
@@ -341,8 +347,8 @@ describe('runBlockingArrivalWarmup', () => {
     let releaseSettle = (): void => {};
     const r = rig({
       waitForSettle: () =>
-        new Promise<void>((resolve) => {
-          releaseSettle = resolve;
+        new Promise<undefined>((resolve) => {
+          releaseSettle = () => resolve(undefined);
         }),
     });
     const chain = runBlockingArrivalWarmup(r.deps);
@@ -392,8 +398,8 @@ describe('settleWorldEntryCover', () => {
       waitForSettle: (arrival) => {
         waited.push(arrival);
         calls.push(`waitForSettle:shot=${arrivalEstablishingShotActive()}`);
-        return new Promise<void>((resolve) => {
-          release = resolve;
+        return new Promise<undefined>((resolve) => {
+          release = () => resolve(undefined);
         });
       },
     });
@@ -484,8 +490,8 @@ describe('settleWorldEntryCover', () => {
     const curtain = settleWorldEntryCover({
       startUnderCover: () => undefined,
       waitForSettle: () =>
-        new Promise<void>((resolve) => {
-          releaseWait = resolve;
+        new Promise<undefined>((resolve) => {
+          releaseWait = () => resolve(undefined);
         }),
       revealWorld: () => calls.push('revealWorld'),
       setCover: (active) => calls.push(active ? 'cover:on' : 'cover:off'),
@@ -578,8 +584,8 @@ describe('settleWorldEntryCover', () => {
     const curtain = settleWorldEntryCover({
       startUnderCover: () => undefined,
       waitForSettle: () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
+        new Promise<undefined>((resolve) => {
+          release = () => resolve(undefined);
         }),
       revealWorld: () => calls.push('revealWorld'),
       setCover: () => undefined,
@@ -645,8 +651,8 @@ describe('the entry cover on the establishing shot', () => {
       revealWorld: () => calls.push(`revealWorld:shot=${arrivalEstablishingShotActive()}`),
       waitForSettle: () => {
         calls.push(`waitForSettle:shot=${arrivalEstablishingShotActive()}`);
-        return new Promise<void>((resolve) => {
-          release = resolve;
+        return new Promise<undefined>((resolve) => {
+          release = () => resolve(undefined);
         });
       },
     });
@@ -764,5 +770,49 @@ describe('the entry cover on the establishing shot', () => {
     const revealAt = src.indexOf('const revealWorld = (): void => {');
     const coverAt = src.indexOf('settleWorldEntryCover({', revealAt);
     expect(src.slice(revealAt, coverAt)).not.toContain('runPostEntryWarmups');
+  });
+});
+
+describe('the post-reveal record of each curtain', () => {
+  beforeEach(() => resetPostRevealsForTest());
+  afterEach(() => resetPostRevealsForTest());
+  const outcome = {
+    arrival: 'login',
+    end: 'cap',
+    waitedMs: 25_000,
+    capMs: 60_000,
+    polls: 9,
+    blockersAtLift: 'compile-debt:3',
+  } as const;
+
+  it('opens at the login lift with how its wait ended', async () => {
+    let atReveal: unknown = null;
+    await settleWorldEntryCover({
+      startUnderCover: () => {
+        expect(postRevealSnapshot().last).toBeNull();
+      },
+      waitForSettle: async () => outcome,
+      revealWorld: () => {
+        atReveal = postRevealSnapshot().last?.path;
+      },
+      setCover: () => undefined,
+    });
+    // Already open when the reveal work runs: its cost is a frame the player sees.
+    expect(atReveal).toBe('login');
+    expect(postRevealSnapshot().last).toMatchObject({
+      end: 'stalled',
+      waitedMs: 25_000,
+      blocker: 'compile-debt',
+    });
+  });
+
+  it('a door cuts the open window short, then opens its own under its own name', async () => {
+    noteReveal('login', outcome);
+    const r = rig({ path: 'delve-enter', waitForSettle: async () => outcome });
+    await runBlockingArrivalWarmup(r.deps);
+    const { last, pending } = postRevealSnapshot();
+    expect(pending.map((record) => record.path)).toEqual(['login']);
+    expect(pending[0].observedMs).toBeLessThan(10_000);
+    expect(last).toMatchObject({ reveal: 2, path: 'delve-enter' });
   });
 });

@@ -8,6 +8,7 @@
 
 import { ARRIVAL_NEIGHBOR_STREAM_RADIUS } from '../render/zone_streaming';
 import { LOAD_SETTLE_RADIUS_YD } from './load_settle_core';
+import type { RevealPath } from './post_reveal_hitch_core';
 
 /** Largest per-frame displacement (yards) still attributable to movement.
  *  Sim locomotion tops out around 14 yd/s (~0.7 yd per 20 Hz tick, a handful
@@ -28,12 +29,23 @@ export function arrivalReach(edge: {
   riftExit: boolean;
   instanceEdge: boolean;
   seenGround: boolean;
-}): { neighborRadiusYd: number; nearGroundOnly: boolean; neighborsOptional: boolean } {
+  path: RevealPath;
+}): {
+  neighborRadiusYd: number;
+  nearGroundOnly: boolean;
+  neighborsOptional: boolean;
+  path: RevealPath;
+} {
   const nearGroundOnly = edge.seenGround && !edge.riftExit;
   let neighborRadiusYd = ARRIVAL_NEIGHBOR_STREAM_RADIUS;
   if (edge.riftExit) neighborRadiusYd = RIFT_EXIT_STREAM_RADIUS;
   else if (nearGroundOnly) neighborRadiusYd = LOAD_SETTLE_RADIUS_YD;
-  return { neighborRadiusYd, nearGroundOnly, neighborsOptional: edge.instanceEdge };
+  return {
+    neighborRadiusYd,
+    nearGroundOnly,
+    neighborsOptional: edge.instanceEdge,
+    path: edge.path,
+  };
 }
 
 export type ZoneWarmupMode = 'background' | 'blocking';

@@ -2462,6 +2462,29 @@ describe('world-entry raw summary blocks', () => {
     });
   });
 
+  it('stores the loading screens a report carries, bounded, and none for the client null', async () => {
+    const post = async (sessionId: string, postRevealHitches: unknown) => {
+      await handlePerfReport(
+        fakeReq(
+          { sessionId, rawSummary: { seconds: 30, postRevealHitches } },
+          { remoteAddress: '203.0.113.77' },
+        ),
+        fakeRes(),
+      );
+      const stored = vi.mocked(insertClientPerfReport).mock.calls.at(-1)![0];
+      return stored.rawSummary as Record<string, unknown>;
+    };
+    const raw = await post('public-reveals', [
+      { path: 'login', end: 'cap', waitedMs: 1e12, planted: 1 },
+      { path: 'elsewhere' },
+    ]);
+    expect(raw.postRevealHitches).toEqual([
+      expect.objectContaining({ path: 'login', end: 'cap', waitedMs: 600_000 }),
+    ]);
+    expect(JSON.stringify(raw)).not.toContain('planted');
+    expect('postRevealHitches' in (await post('public-reveals-none', null))).toBe(false);
+  });
+
   it('drops a malformed or empty block instead of storing it, and tolerates the client null', async () => {
     const res = fakeRes();
 

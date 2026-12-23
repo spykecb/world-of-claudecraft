@@ -23,6 +23,7 @@ import {
 } from './perf_prewarm_lists_core';
 import { jitteredPerfReportDelay } from './perf_report_schedule';
 import { shaderWarmBeaconSummary } from './perf_shader_warm_core';
+import { returnReveals, takeReveals } from './post_reveal_hitches';
 import type { Settings } from './settings';
 import type { WorldTelemetry } from './world_telemetry';
 
@@ -738,6 +739,9 @@ function payloadFromSnapshot(
       // program list grew in the 20 s after the curtain
       // (src/render/post_reveal_links_core.ts).
       postRevealLinks: snapshot.postRevealLinks,
+      // The loading screens finished since the last stored report, each sent once.
+      postRevealHitches:
+        snapshot.postRevealHitches.pending.length > 0 ? snapshot.postRevealHitches.pending : null,
       // The boot phases behind the curtain, from the load profile that only
       // window.__loadProfile and a console line carried until now.
       bootPhases,
@@ -856,6 +860,10 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
     const token = options.tokenProvider();
     const carriedPrewarmLists = pendingPrewarmListFingerprint;
     const bodyText = JSON.stringify(body);
+    // Out of the queue until this report is answered: the final flush can run
+    // beside a report still in flight, and the server counts every record it stores.
+    const carriedReveals = snapshot.postRevealHitches.pending;
+    takeReveals(carriedReveals);
     status.lastAttemptAt = Date.now();
     status.lastSkipReason = null;
     status.lastError = null;
@@ -884,6 +892,7 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
       .then(async (res) => {
         status.lastHttpStatus = res.status;
         if (!res.ok) {
+          returnReveals(carriedReveals);
           const responseText = (await res.text().catch(() => '')).slice(0, 160);
           status.failCount++;
           status.lastError = responseText
@@ -906,6 +915,7 @@ export function startPerfReporter(options: PerfReporterOptions): () => void {
         devTraceLog(status, 'debug', `posted ${status.lastBodyBytes} bytes`);
       })
       .catch((err: unknown) => {
+        if (status.lastHttpStatus === null) returnReveals(carriedReveals);
         status.failCount++;
         status.lastError = errorText(err);
         devTraceLog(status, 'warn', `post failed: ${status.lastError}`);

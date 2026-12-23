@@ -931,7 +931,8 @@ GPU work signs. Each rule names its seam and its guard.
   count), sampled from the same present-host calls, closed 20 s later on the last
   in-window count; `PerfMonitor` snapshots it as `postRevealLinks` and the beacon
   ships it beside `entryReveal` (`tests/post_reveal_links_core.test.ts`, the host
-  block in `tests/live_program_watch.test.ts`).
+  block in `tests/live_program_watch.test.ts`). What the player FELT after every
+  loading screen, not only the first, is `src/game/post_reveal_hitches.ts`.
 - **Every program-key change on a VISIBLE material rides a gated swap with a
   stand-in.** The key inputs: texture-slot presence, `transparent` / `blending` /
   `alphaToCoverage` / `alphaHash`, `defines`, `onBeforeCompile` /

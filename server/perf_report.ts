@@ -13,6 +13,7 @@ import { json, readBody } from './http_util';
 import {
   sanitizeBootPhases,
   sanitizeCadence,
+  sanitizePostRevealHitches,
   sanitizePostRevealLinks,
   sanitizeShaderWarm,
   shaderWarmToken,
@@ -784,6 +785,9 @@ function rawSummary(value: unknown, devTraceAllowed = false): Record<string, unk
     const postRevealLinks = sanitizePostRevealLinks(parsed.postRevealLinks);
     if (postRevealLinks) parsed.postRevealLinks = postRevealLinks;
     else delete parsed.postRevealLinks;
+    const postRevealHitches = sanitizePostRevealHitches(parsed.postRevealHitches);
+    if (postRevealHitches) parsed.postRevealHitches = postRevealHitches;
+    else delete parsed.postRevealHitches;
     const bootPhases = sanitizeBootPhases(parsed.bootPhases);
     if (bootPhases) parsed.bootPhases = bootPhases;
     else delete parsed.bootPhases;

@@ -43,6 +43,7 @@ export const RAW_SUMMARY_KNOWN_KEYS = [
   'rendererGpuQueue',
   'entryReveal',
   'postRevealLinks',
+  'postRevealHitches',
   'bootPhases',
   'shaderWarm',
   'cadence',
@@ -261,6 +262,9 @@ const RUNGS: readonly ShedRung[] = [
   dropKey('browser'),
   dropKey('rendererDrawingBuffer'),
   dropKey('postRevealLinks'),
+  // The metrics read this block off the stored row, so a shed one is a loading screen
+  // the fleet series never saw.
+  dropKey('postRevealHitches'),
   dropKey('bootPhases'),
   dropKey('shaderWarm'),
   // A handful of scalars, and the one block saying whether a 33 ms session is a

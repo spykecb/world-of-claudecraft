@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createPerfMonitor, PerfMonitor } from '../src/game/perf';
+import { noteReveal, resetPostRevealsForTest } from '../src/game/post_reveal_hitches';
 import type { NetPipelineSummary } from '../src/net/net_pipeline_stats';
 import {
   armLiveProgramWatch,
@@ -598,13 +599,22 @@ describe('perf monitor scene census wiring', () => {
   it('drops the one self-inflicted frame sample after a census run', () => {
     installBrowserGlobals('?perf');
     const perf = new PerfMonitor(fakeRenderer() as unknown as Renderer);
+    resetPostRevealsForTest();
+    noteReveal('teleport', { end: 'settled', waitedMs: 1, capMs: 10_000, blockersAtLift: '' }, 984);
     perf.frame(0.016, 1000);
     perf.runSceneCensus();
     // The burst inflates the next rAF gap; that sample must not be recorded.
     perf.frame(0.2, 1300);
     perf.frame(0.016, 1316);
+    perf.frame(0.016, 1332);
+    expect(perf.snapshot(1340).postRevealHitches.last).toMatchObject({
+      frames: 2,
+      maxMs: [16, 0, 0],
+      hidden: false,
+    });
+    resetPostRevealsForTest();
     const snap = perf.snapshot(2000);
-    expect(snap.frames).toBe(2);
+    expect(snap.frames).toBe(3);
     expect(snap.frameMs.max).toBeLessThan(50);
   });
 
@@ -646,6 +656,69 @@ describe('post-reveal links in the snapshot', () => {
     // must not disarm what the beacon is about to read.
     perf.reset();
     expect(perf.snapshot(3000).postRevealLinks).toMatchObject({ programsAtReveal: 2 });
+  });
+});
+
+describe('post-reveal hitches in the snapshot', () => {
+  beforeEach(() => resetPostRevealsForTest());
+  afterEach(() => resetPostRevealsForTest());
+  const renderer = {
+    setHitchLogEnabled: () => {},
+    perfStats: () => null,
+  } as unknown as Renderer;
+  const settled = { end: 'settled', waitedMs: 900, capMs: 10_000, blockersAtLift: '' };
+
+  it('times real gaps past the 250 ms clamp, across the reset at the end of the fade', () => {
+    const perf = new PerfMonitor(null);
+    noteReveal('login', settled, 1000);
+    perf.frame(0.016, 1016);
+    perf.reset();
+    // main.ts clamps this frame to 0.25; the clock says 3 s.
+    perf.frame(0.25, 4016);
+    const snap = perf.snapshot(4020).postRevealHitches;
+    expect(snap.last).toMatchObject({ path: 'login', frames: 2, maxMs: [3000, 0, 0] });
+    expect(snap.last?.frozenMs).toBe(3000);
+    expect(snap.pending).toEqual([]);
+    expect(perf.snapshot(11_000).postRevealHitches.pending).toHaveLength(1);
+  });
+
+  it('never counts a hidden span as a frame', () => {
+    const perf = new PerfMonitor(null);
+    noteReveal('teleport', settled, 1000);
+    perf.frame(0.016, 1016);
+    perf.setPageHidden(true, 2000);
+    perf.setPageHidden(false, 6000);
+    perf.frame(0.25, 6001);
+    perf.frame(0.016, 6017);
+    expect(perf.snapshot(6020).postRevealHitches.last).toMatchObject({
+      hidden: true,
+      maxMs: [16, 0, 16],
+      frozenMs: 0,
+    });
+  });
+
+  it('marks a lift behind a hidden page, and never takes the wait for the player as a freeze', () => {
+    const perf = new PerfMonitor(null);
+    perf.setPageHidden(true, 500);
+    noteReveal('login', settled, 1000);
+    perf.setPageHidden(false, 5000);
+    perf.frame(0.25, 5001);
+    perf.frame(0.016, 5017);
+    expect(perf.snapshot(5020).postRevealHitches.last).toMatchObject({
+      hidden: true,
+      frames: 1,
+      maxMs: [0, 16, 0],
+      frozenMs: 0,
+    });
+  });
+
+  it('ends the window when the renderer goes away: a rebuild pauses the frames', () => {
+    const perf = new PerfMonitor(renderer);
+    noteReveal('login', settled, performance.now());
+    perf.setRenderer(null);
+    const { pending } = perf.snapshot().postRevealHitches;
+    expect(pending).toHaveLength(1);
+    expect(pending[0].observedMs).toBeLessThan(10_000);
   });
 });
 
