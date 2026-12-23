@@ -29,7 +29,7 @@
 //   - a boot unit finished (`debtSettled`): the debt runs mostly one unit at a time, so
 //     its count reads 1 from the first of some hundred units to the last;
 //   - fewer ARRIVAL shaders than at the last poll (`arrivalWork`, every kind but the
-//     entity views): a ring of six is progress six times;
+//     entity views, though a view's link tail counts here): a ring of six is progress six times;
 //   - a new low of all shader work, or a jump of LOAD_SETTLE_NEW_BATCH above it. The views
 //     count only here, because they come and go as players walk past in a busy hub. The
 //     landing poll sets no low: it has not looked at the world yet.
@@ -38,7 +38,8 @@
 // The stall is measured in POLLED time: a hidden tab polls nothing and prepares
 // little, so its gap counts as one short poll, never as a stall.
 // Whether shader work is left is asked at the cap, of the last LOAD_SETTLE_SHADER_GAP_MS
-// and not of one instant: between two units nothing is queued. The last rings open only
+// of POLLED time and not of one instant: between two units nothing is queued, and one driver
+// stall can swallow seconds. The last rings open only
 // after the debt is paid and bring shaders of their own, so a moment without any
 // is not the end of them. A login held only by far ground still lifts at the cap.
 //
@@ -84,6 +85,9 @@ export const LOAD_SETTLE_SHADER_KINDS: readonly string[] = [
   'tail-piece',
   'compile-debt',
 ];
+
+/** What an outcome calls the boot's own links, which are in no queue and so no blocker. */
+export const BOOT_LINKS_KIND = 'boot-links';
 
 /** Of those, the ones that belong to entities, which walk in and out of range. */
 const VIEW_KINDS: readonly string[] = ['actionable-view', 'live-view-gate'];
@@ -136,8 +140,8 @@ export interface LoadSettleRun {
   arrivalWork: number;
   debtSettled: number;
   stalledMs: number;
-  /** The last poll with shader work, or NaN. */
-  shaderSeenAtMs: number;
+  /** Polled time since a poll last saw shader work. */
+  shaderlessMs: number;
   polledAtMs: number;
   polls: number;
   peakWeighted: number;
@@ -162,7 +166,7 @@ export function createLoadSettleRun(
     arrivalWork: 0,
     debtSettled: 0,
     stalledMs: 0,
-    shaderSeenAtMs: Number.NaN,
+    shaderlessMs: Number.POSITIVE_INFINITY,
     polledAtMs: startedAtMs,
     polls: 0,
     peakWeighted: 0,
@@ -213,14 +217,15 @@ export function stepLoadSettle(
   if (lowMoved) run.shaderLow = shaderWork;
   const workMoved = lowMoved || arrivalWork < run.arrivalWork;
   run.arrivalWork = arrivalWork;
-  if (shaderWork > 0) run.shaderSeenAtMs = nowMs;
+  const credit = Math.min(gap, LOAD_SETTLE_POLL_CREDIT_MS);
+  run.shaderlessMs = shaderWork > 0 ? 0 : run.shaderlessMs + credit;
   if (workMoved || debtSettled !== run.debtSettled) run.stalledMs = 0;
-  else run.stalledMs += Math.min(gap, LOAD_SETTLE_POLL_CREDIT_MS);
+  else run.stalledMs += credit;
   run.debtSettled = debtSettled;
   const elapsed = nowMs - run.startedAtMs;
   const moving = run.stalledMs < LOAD_SETTLE_STALL_MS;
   if (elapsed < run.capMs) return run.extended && !moving ? finish(run, 'cap', nowMs) : null;
-  const shadersLeft = nowMs - run.shaderSeenAtMs <= LOAD_SETTLE_SHADER_GAP_MS;
+  const shadersLeft = run.shaderlessMs <= LOAD_SETTLE_SHADER_GAP_MS;
   if (!run.extended && moving && shadersLeft && elapsed < run.shaderCapMs) {
     run.extended = true;
     run.capMs = run.shaderCapMs;

@@ -250,6 +250,15 @@ describe('stepLoadSettle: the longer wait for shaders', () => {
     expect(run.extended).toBe(true);
   });
 
+  it('waits on when one long driver stall runs across the cap', () => {
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 9_000, left(1));
+    stepLoadSettle(run, 9_400, left(1));
+    // The thread was blocked for 3 s, and the first poll after it falls between two jobs.
+    expect(stepLoadSettle(run, 12_400, left(0, 3))).toBeNull();
+    expect(run.extended).toBe(true);
+  });
+
   it('does not take a hidden tab for a stall', () => {
     expect(LOAD_SETTLE_POLL_CREDIT_MS).toBe(1_000);
     const run = createLoadSettleRun(0, 10_000, 60_000);

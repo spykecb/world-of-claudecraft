@@ -34,6 +34,7 @@ import {
 } from '../render/arrival_cover';
 import { gpuPrepNow, recordGpuPrepEvent } from '../render/gpu_prep_events';
 import {
+  BOOT_LINKS_KIND,
   createLoadSettleRun,
   LOAD_SETTLE_RADIUS_YD,
   LOGIN_SETTLE_BAND,
@@ -136,8 +137,12 @@ export function resetLoadSettleOutcomesForTest(): void {
   outcomes.length = 0;
 }
 
-function describeBlockers(blockers: readonly { kind: string; remaining: number }[]): string {
-  let out = '';
+function describeBlockers(
+  blockers: readonly { kind: string; remaining: number }[],
+  bootLinks: number,
+): string {
+  // In no queue, so in no blocker: see readShaderWork.
+  let out = bootLinks > 0 ? `${BOOT_LINKS_KIND}:${bootLinks}` : '';
   for (const blocker of blockers) {
     out += `${out.length > 0 ? ',' : ''}${blocker.kind}:${blocker.remaining}`;
   }
@@ -187,6 +192,7 @@ export function waitForWorldSettle(
   // The last poll's blockers, described only at the lift (the verdict is reused
   // scratch, so the description is built before any later poll could reuse it).
   let blocked: readonly { kind: string; remaining: number }[] = [];
+  let links = 0;
   let warned = false;
   // The bar repaints only when its rounded percent or its status moves: the loading screen
   // writes the DOM on every call, and the wait polls once per frame.
@@ -227,7 +233,8 @@ export function waitForWorldSettle(
         console.warn('Load settle arm release failed', err);
       }
       try {
-        if (end !== 'settled') outcome = { ...outcome, blockersAtLift: describeBlockers(blocked) };
+        if (end !== 'settled')
+          outcome = { ...outcome, blockersAtLift: describeBlockers(blocked, links) };
         rememberOutcome(outcome);
       } catch (err) {
         console.warn('Load settle outcome record failed', err);
@@ -275,6 +282,7 @@ export function waitForWorldSettle(
         reading.weightedRemaining = verdict.weightedRemaining;
         reading.debtSettled = verdict.debtSettled;
         blocked = verdict.blockers;
+        links = verdict.bootLinks;
         if (shaderCapMs > 0) readShaderWork(reading, blocked, verdict.bootLinks);
       } catch (err) {
         ok = false;
