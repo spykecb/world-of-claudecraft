@@ -24,6 +24,7 @@ import { assetLoadCounts, createAssetLoadCounts } from './assets/loader';
 import { createGpuLanePending, type GpuLanePending } from './background_gpu_queue';
 import { characterStreamPending } from './characters/assets';
 import { islandIsolationActive, islandScopeStreamsZone } from './island_isolation_core';
+import { bootCompileLinks } from './prewarm_compile_submission_core';
 import {
   createWorldSettleVerdict,
   judgeWorldSettle,
@@ -264,7 +265,9 @@ export function createWorldSettleProbe<Z extends SettleZone>(
     inputs.farVistaReady = sources.farVistaReady();
     inputs.delveInteriorsPending = sources.delveInteriors.owedAt(origin.x, origin.z);
     inputs.staticInteriorsInFlight = sources.staticInteriors.owedAt(origin.x, origin.z);
-    into.debtSettled = sources.gpuQueue.settledDebtUnits();
+    const boot = bootCompileLinks();
+    into.debtSettled = sources.gpuQueue.settledDebtUnits() + boot.finished;
+    into.bootLinks = boot.inFlight;
     return judgeWorldSettle(inputs, into);
   };
   return {

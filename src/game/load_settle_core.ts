@@ -25,13 +25,20 @@
 // given a `shaderCapMs` above its cap, with shader work left at the cap, waits on
 // until the world settles, that second cap passes, or the shader work has made no
 // progress for LOAD_SETTLE_STALL_MS: a stuck link must not hold the screen a minute.
-// Progress is a new LOW of the shader work, or a boot-debt unit finished (`debtSettled`):
-// the debt runs mostly one unit at a time, so its count reads 1 from the first of some
-// hundred units to the last. Far ground ticking down is not progress, nor is a count bouncing as players walk past in a busy hub; a jump of
-// LOAD_SETTLE_NEW_BATCH or more is a new ring's shaders and starts the count again.
+// Progress is any of:
+//   - a boot unit finished (`debtSettled`): the debt runs mostly one unit at a time, so
+//     its count reads 1 from the first of some hundred units to the last;
+//   - fewer ARRIVAL shaders than at the last poll (`arrivalWork`, every kind but the
+//     entity views): a ring of six is progress six times;
+//   - a new low of all shader work, or a jump of LOAD_SETTLE_NEW_BATCH above it. The views
+//     count only here, because they come and go as players walk past in a busy hub. The
+//     landing poll sets no low: it has not looked at the world yet.
+// Far ground ticking down is not progress. A burst of views of that size every few seconds
+// can hold a stuck login to the second cap, which is what that cap is for.
 // The stall is measured in POLLED time: a hidden tab polls nothing and prepares
 // little, so its gap counts as one short poll, never as a stall.
-// Whether shader work is left is asked ONCE, at the cap: the last rings open only
+// Whether shader work is left is asked at the cap, of the last LOAD_SETTLE_SHADER_GAP_MS
+// and not of one instant: between two units nothing is queued. The last rings open only
 // after the debt is paid and bring shaders of their own, so a moment without any
 // is not the end of them. A login held only by far ground still lifts at the cap.
 //
@@ -61,6 +68,9 @@ export const LOAD_SETTLE_STALL_MS = 15_000;
 /** A rise this far above the low is new shader work, not a neighbour's bounce. */
 export const LOAD_SETTLE_NEW_BATCH = 8;
 
+/** Shader work seen this shortly before the cap still counts as left at it. */
+export const LOAD_SETTLE_SHADER_GAP_MS = 1_000;
+
 /** The most one gap between polls may add to the stall. */
 export const LOAD_SETTLE_POLL_CREDIT_MS = 1_000;
 
@@ -75,6 +85,9 @@ export const LOAD_SETTLE_SHADER_KINDS: readonly string[] = [
   'compile-debt',
 ];
 
+/** Of those, the ones that belong to entities, which walk in and out of range. */
+const VIEW_KINDS: readonly string[] = ['actionable-view', 'live-view-gate'];
+
 const finiteNonNegative = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
 
 export function loadSettleShaderWork(
@@ -87,6 +100,13 @@ export function loadSettleShaderWork(
   return work;
 }
 
+/** The shader work that only shrinks by being done (see THE LONGER WAIT). */
+export function loadSettleArrivalWork(
+  blockers: readonly { kind: string; remaining: number }[],
+): number {
+  return loadSettleShaderWork(blockers.filter((b) => !VIEW_KINDS.includes(b.kind)));
+}
+
 export type LoadSettleEnd = 'settled' | 'cap' | 'probe-error';
 
 /** The numbers the core reads off a verdict, copied by the caller (the
@@ -96,7 +116,9 @@ export interface LoadSettleReading {
   weightedRemaining: number;
   /** Shader items still waiting for the driver (`loadSettleShaderWork`). */
   shaderWork?: number;
-  /** Boot-debt units finished so far (WorldSettleVerdict.debtSettled). */
+  /** The part of it that is not entity views (`loadSettleArrivalWork`). */
+  arrivalWork?: number;
+  /** Boot shader units finished so far (WorldSettleVerdict.debtSettled). */
   debtSettled?: number;
 }
 
@@ -108,11 +130,14 @@ export interface LoadSettleRun {
   /** 0 when this run may not wait longer. */
   readonly shaderCapMs: number;
   extended: boolean;
-  /** The lowest shader work seen, the debt units finished, and the polled time since
-   *  either last moved. */
+  /** The lowest shader work seen, the last arrival work, the boot units finished, and
+   *  the polled time since any of them last moved. */
   shaderLow: number;
+  arrivalWork: number;
   debtSettled: number;
   stalledMs: number;
+  /** The last poll with shader work, or NaN. */
+  shaderSeenAtMs: number;
   polledAtMs: number;
   polls: number;
   peakWeighted: number;
@@ -134,8 +159,10 @@ export function createLoadSettleRun(
     shaderCapMs: finiteNonNegative(shaderCapMs),
     extended: false,
     shaderLow: Number.POSITIVE_INFINITY,
+    arrivalWork: 0,
     debtSettled: 0,
     stalledMs: 0,
+    shaderSeenAtMs: Number.NaN,
     polledAtMs: startedAtMs,
     polls: 0,
     peakWeighted: 0,
@@ -179,16 +206,22 @@ export function stepLoadSettle(
   const gap = finiteNonNegative(nowMs - run.polledAtMs);
   run.polledAtMs = nowMs;
   const debtSettled = finiteNonNegative(reading.debtSettled ?? 0);
-  const workMoved =
-    shaderWork < run.shaderLow || shaderWork >= run.shaderLow + LOAD_SETTLE_NEW_BATCH;
-  if (workMoved) run.shaderLow = shaderWork;
+  const arrivalWork = finiteNonNegative(reading.arrivalWork ?? 0);
+  const lowMoved =
+    run.polls >= LOAD_SETTLE_FIRST_TRUSTED_POLL &&
+    (shaderWork < run.shaderLow || shaderWork >= run.shaderLow + LOAD_SETTLE_NEW_BATCH);
+  if (lowMoved) run.shaderLow = shaderWork;
+  const workMoved = lowMoved || arrivalWork < run.arrivalWork;
+  run.arrivalWork = arrivalWork;
+  if (shaderWork > 0) run.shaderSeenAtMs = nowMs;
   if (workMoved || debtSettled !== run.debtSettled) run.stalledMs = 0;
   else run.stalledMs += Math.min(gap, LOAD_SETTLE_POLL_CREDIT_MS);
   run.debtSettled = debtSettled;
   const elapsed = nowMs - run.startedAtMs;
   const moving = run.stalledMs < LOAD_SETTLE_STALL_MS;
   if (elapsed < run.capMs) return run.extended && !moving ? finish(run, 'cap', nowMs) : null;
-  if (!run.extended && moving && shaderWork > 0 && elapsed < run.shaderCapMs) {
+  const shadersLeft = nowMs - run.shaderSeenAtMs <= LOAD_SETTLE_SHADER_GAP_MS;
+  if (!run.extended && moving && shadersLeft && elapsed < run.shaderCapMs) {
     run.extended = true;
     run.capMs = run.shaderCapMs;
     return null;

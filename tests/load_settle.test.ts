@@ -21,6 +21,7 @@ import {
   LOAD_SETTLE_RADIUS_YD,
   LOAD_SETTLE_STALL_MS,
   LOGIN_SETTLE_BAND,
+  loadSettleArrivalWork,
   loadSettleBandPercent,
   loadSettleShaderWork,
   stepLoadSettle,
@@ -199,6 +200,7 @@ describe('stepLoadSettle: the longer wait for shaders', () => {
   it('does not take a bouncing count for progress', () => {
     // A neighbour walking in and out of range in a busy hub.
     const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 16, left(5));
     let n = 0;
     expect(endOf(run, 9_000, () => 5 + (n++ % 2))).toBe(9_000 + LOAD_SETTLE_STALL_MS);
   });
@@ -213,6 +215,39 @@ describe('stepLoadSettle: the longer wait for shaders', () => {
     }
     // The shaders are done at `t`; only far ground is left, still ticking down.
     expect(endOf(run, t, () => 0)).toBe(t + LOAD_SETTLE_STALL_MS);
+  });
+
+  it('takes every finished arrival shader for progress, however small its batch', () => {
+    // Rings of 6 back to back after a moment without any: too small for a new batch
+    // and never below the low, so a healthy login lifted 15 s after its last debt unit.
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 8_000, { ...left(1), arrivalWork: 1 });
+    stepLoadSettle(run, 9_000, { ...left(0), arrivalWork: 0 });
+    let work = 6;
+    for (let t = 9_500; t < 50_000; t += 1_000) {
+      expect(stepLoadSettle(run, t, { ...left(work), arrivalWork: work }), `at ${t}`).toBeNull();
+      work = work > 1 ? work - 1 : 6;
+    }
+  });
+
+  it('never measures the shader work against the landing poll', () => {
+    // The landing frame has not looked at the world yet: its 1 is not a low.
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 16, left(1));
+    // Seven view gates, one finished every 2.5 s, polled twice a second.
+    for (let t = 500; t <= 17_000; t += 500) {
+      const work = Math.max(1, 7 - Math.floor(t / 2_500));
+      expect(stepLoadSettle(run, t, left(work)), `at ${t}`).toBeNull();
+    }
+    expect(run.extended).toBe(true);
+  });
+
+  it('waits on when the poll at the cap falls between two shader jobs', () => {
+    const run = createLoadSettleRun(0, 10_000, 60_000);
+    stepLoadSettle(run, 9_000, left(1));
+    stepLoadSettle(run, 9_600, left(1));
+    expect(stepLoadSettle(run, 10_000, left(0, 3))).toBeNull();
+    expect(run.extended).toBe(true);
   });
 
   it('does not take a hidden tab for a stall', () => {
@@ -240,6 +275,12 @@ describe('stepLoadSettle: the longer wait for shaders', () => {
     expect(stepLoadSettle(run, 10_000, left(4))).toBeNull();
     expect(stepLoadSettle(run, 11_000, left(0, 1))).toBeNull();
     expect(stepLoadSettle(run, 12_000, left(9))).toBeNull();
+  });
+
+  it('counts as arrival work every shader kind but the views, which walk past', () => {
+    expect(
+      WORLD_SETTLE_KINDS.filter((kind) => loadSettleArrivalWork([{ kind, remaining: 1 }]) > 0),
+    ).toEqual(['reveal-keys', 'visible-prewarm', 'tail-piece', 'compile-debt']);
   });
 
   it('counts every shader blocker and no other kind', () => {
@@ -280,6 +321,7 @@ interface WaitRig {
     settled: boolean;
     weightedRemaining: number;
     debtSettled: number;
+    bootLinks: number;
     blockers: { kind: string; remaining: number }[];
   };
   deps: WorldSettleWaitDeps;
@@ -297,6 +339,7 @@ function waitRig(over: Partial<WorldSettleWaitDeps> = {}): WaitRig {
     settled: false,
     weightedRemaining: 10,
     debtSettled: 0,
+    bootLinks: 0,
     blockers: [{ kind: 'compile-debt', remaining: 10 }],
   };
   const renderer: LoadSettleRenderer = {
@@ -350,7 +393,13 @@ describe('waitForWorldSettle (the wiring)', () => {
         renderer: () => ({
           worldSettleSnapshot: (_radius, _reset, near) => {
             asked.push(near);
-            return { settled: false, weightedRemaining: 1, debtSettled: 0, blockers: [] };
+            return {
+              settled: false,
+              weightedRemaining: 1,
+              debtSettled: 0,
+              bootLinks: 0,
+              blockers: [],
+            };
           },
         }),
       });
@@ -562,6 +611,7 @@ describe('waitForWorldSettle (the wiring)', () => {
           settled: calls >= 2,
           weightedRemaining: calls >= 2 ? 0 : 5,
           debtSettled: 0,
+          bootLinks: 0,
           blockers: [],
         };
       },
@@ -571,6 +621,7 @@ describe('waitForWorldSettle (the wiring)', () => {
         settled: false,
         weightedRemaining: 9,
         debtSettled: 0,
+        bootLinks: 0,
         blockers: [],
       }),
     };
@@ -651,6 +702,22 @@ describe('waitForWorldSettle (the wiring)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(lifted).toBe(true);
+  });
+});
+
+describe('waitForWorldSettle: boot shaders still linking', () => {
+  it('hold a login that has no other shader work, and end the wait once they stand still', async () => {
+    const r = waitRig();
+    // Handed to the driver before the curtain wait and not queued: no blocker names them.
+    r.verdict.blockers = [{ kind: 'horizon', remaining: 3 }];
+    r.verdict.bootLinks = 4;
+    const wait = waitForWorldSettle({ ...r.deps, arrival: 'login' });
+    r.frame(120, 100);
+    expect(r.statuses.at(-1)).toBe('loading.preparingGraphics');
+    r.verdict.bootLinks = 3;
+    r.frame(400, 100);
+    // The link that landed at the 12.1 s poll was the last sign of life.
+    expect(await wait).toMatchObject({ end: 'cap', waitedMs: 12_100 + LOAD_SETTLE_STALL_MS });
   });
 });
 

@@ -982,6 +982,27 @@ forced High in the final round, a real first install, another GPU, teleports and
   do not go through the GPU queue. A stall lift and a real cap both read `cap` in the telemetry (`waitedMs` against
   `capMs` tells them apart).
 
+### Independent review of the login fix (2026-12-23)
+A fresh render-performance review of `017c3cacdd..ebd9a72d39`: no blocker, two real gaps, both of which could lift
+a healthy first login too early. Found by reading and simulation; how often they happen in real logins was not measured.
+
+**Fixed, test first.**
+- *The stall rule missed steady small work.* Progress was a new low of all shader work, so rings of six shaders
+  finishing one after another, each opening before the last closed, never set one and read as 15 s of nothing.
+  Fewer arrival shaders than at the last poll is progress now; the entity views are left out of that (they bounce as
+  players walk past). The landing poll, which has not looked at the world yet, no longer sets the low.
+- *The boot's own links were invisible.* The compile units the boot submits straight to the driver are in no queue,
+  so a login with only those left read as "no shader work" at 10 s. They are counted now (`bootCompileLinks`,
+  `prewarm_compile_submission_core.ts`; `bootLinks` on the verdict, never judged by it), and one finishing is progress.
+- *The question at the cap was asked of one instant.* It covers the last second now, because nothing is queued
+  between two units.
+
+**Accepted or open.**
+- In a busy hub, players coming and going can hold a stuck login to the 60 s cap. That is what the cap is for.
+- A hidden tab does not count as a stall, but the 60 s cap is wall time: a player who switches away during the long
+  wait can come back to a lift with little prepared. The status line invites exactly that. A user decision.
+- The character sheet can stay on its stand-in while the entry prewarm links (`preview.ts`); older than this program.
+
 ### Phase 7 (instance arrival curtain, 2026-12-22)
 **What changed.**
 - *A delve is an arrival* (`src/render/delve_arrival.ts`, `delve_stack_core.ts`). The delve band is in

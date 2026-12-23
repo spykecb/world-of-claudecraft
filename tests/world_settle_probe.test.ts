@@ -11,6 +11,11 @@ import {
   resetArrivalCoverForTest,
 } from '../src/render/arrival_cover';
 import { createGpuLanePending, type GpuLanePending } from '../src/render/background_gpu_queue';
+import { createPrewarmCompileLifecycle } from '../src/render/prewarm_compile_lifecycle';
+import {
+  resetBootCompileLinksForTest,
+  submitPrewarmCompileUnit,
+} from '../src/render/prewarm_compile_submission_core';
 import {
   countCandidatesWithin,
   countCompilePending,
@@ -138,12 +143,34 @@ function kindsOf(v: ReturnType<ReturnType<typeof createWorldSettleProbe>['snapsh
 }
 
 describe('createWorldSettleProbe', () => {
+  it('reports the links the boot submitted itself without judging them', async () => {
+    const noop = (): void => {};
+    let settle!: () => void;
+    const unit = submitPrewarmCompileUnit(
+      { id: 'scene:0', run: () => new Promise<void>((resolve) => (settle = resolve)) },
+      'programs.compile-submit',
+      {
+        lifecycle: createPrewarmCompileLifecycle(() => 0),
+        pacing: { markSubmitted: noop, markSyncEnd: noop, markSettled: noop } as never,
+        programCount: () => 0,
+        onError: noop,
+      },
+    );
+    const probe = createWorldSettleProbe(fake().sources);
+    expect(probe.snapshot(80)).toMatchObject({ settled: true, bootLinks: 1, debtSettled: 41 });
+    settle();
+    await unit.done;
+    expect(probe.snapshot(80)).toMatchObject({ bootLinks: 0, debtSettled: 42 });
+    resetBootCompileLinksForTest();
+  });
+
   it('reads an idle world as settled at progress 1', () => {
     const verdict = createWorldSettleProbe(fake().sources).snapshot(80);
     expect(verdict.settled).toBe(true);
     expect(verdict.progress).toBe(1);
     expect(verdict.blockers).toEqual([]);
     expect(verdict.debtSettled).toBe(41);
+    expect(verdict.bootLinks).toBe(0);
   });
 
   it.each([

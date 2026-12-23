@@ -39,6 +39,7 @@ import {
   LOGIN_SETTLE_BAND,
   type LoadSettleEnd,
   type LoadSettleReading,
+  loadSettleArrivalWork,
   loadSettleBandPercent,
   loadSettleShaderWork,
   stepLoadSettle,
@@ -65,6 +66,7 @@ export interface LoadSettleRenderer {
     settled: boolean;
     weightedRemaining: number;
     debtSettled: number;
+    bootLinks: number;
     blockers: readonly { kind: string; remaining: number }[];
   };
 }
@@ -142,12 +144,20 @@ function describeBlockers(blockers: readonly { kind: string; remaining: number }
   return out;
 }
 
-/** A list that cannot be read is no reason to wait longer, nor a broken probe. */
-function readShaderWork(blockers: readonly { kind: string; remaining: number }[]): number {
+/** The shader part of a verdict. The boot's own links still with the driver are in no
+ *  queue, so no blocker names them; they are arrival work all the same. A list that
+ *  cannot be read is no reason to wait longer, nor a broken probe. */
+function readShaderWork(
+  into: LoadSettleReading,
+  blockers: readonly { kind: string; remaining: number }[],
+  bootLinks: number,
+): void {
+  into.shaderWork = into.arrivalWork = 0;
   try {
-    return loadSettleShaderWork(blockers);
+    into.shaderWork = loadSettleShaderWork(blockers) + bootLinks;
+    into.arrivalWork = loadSettleArrivalWork(blockers) + bootLinks;
   } catch {
-    return 0;
+    // Both stay 0.
   }
 }
 
@@ -265,7 +275,7 @@ export function waitForWorldSettle(
         reading.weightedRemaining = verdict.weightedRemaining;
         reading.debtSettled = verdict.debtSettled;
         blocked = verdict.blockers;
-        reading.shaderWork = shaderCapMs > 0 ? readShaderWork(blocked) : 0;
+        if (shaderCapMs > 0) readShaderWork(reading, blocked, verdict.bootLinks);
       } catch (err) {
         ok = false;
         if (!warned) {

@@ -18,6 +18,20 @@ export interface SubmittedPrewarmCompileUnit {
   done: Promise<void>;
 }
 
+/** The links the boot handed straight to the driver, outside the GPU queue. On a cold
+ *  driver they outlive the prewarm that awaited them, and the resume lane queues nothing
+ *  until they are done, so this count is the only sign of them. It follows the newest
+ *  lifecycle: a rebuilt renderer starts over, and a link of the old one is forgotten. */
+const boot = { inFlight: 0, finished: 0 };
+let bootLifecycle: PrewarmCompileLifecycle | null = null;
+export function bootCompileLinks(): Readonly<{ inFlight: number; finished: number }> {
+  return boot;
+}
+export function resetBootCompileLinksForTest(): void {
+  bootLifecycle = null;
+  boot.inFlight = boot.finished = 0;
+}
+
 /** What the submit LOOP needs from the renderer, and nothing else. */
 export interface PrewarmCompileSubmissionLoopHost {
   /** True once the loop must stop launching work (deadline or pacing stop). */
@@ -89,6 +103,16 @@ export function submitPrewarmCompileUnit(
   dependencies: PrewarmCompileSubmissionDependencies,
 ): SubmittedPrewarmCompileUnit {
   const { lifecycle, pacing, programCount, onError } = dependencies;
+  if (lifecycle !== bootLifecycle) {
+    bootLifecycle = lifecycle;
+    boot.inFlight = boot.finished = 0;
+  }
+  boot.inFlight++;
+  const landed = (): void => {
+    if (lifecycle !== bootLifecycle) return;
+    boot.inFlight--;
+    boot.finished++;
+  };
   const record = lifecycle.recordFor(unit, lane);
   lifecycle.markSubmitted(record);
   pacing.markSubmitted(unit.id);
@@ -108,10 +132,12 @@ export function submitPrewarmCompileUnit(
     id: unit.id,
     done: Promise.resolve(runResult).then(
       () => {
+        landed();
         lifecycle.markSettled(record);
         pacing.markSettled(unit.id);
       },
       (error: unknown) => {
+        landed();
         lifecycle.markFailed(record);
         pacing.markFailed(unit.id);
         onError(error);

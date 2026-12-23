@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrewarmPacing } from '../src/render/link_rate_budget';
 import type { PrewarmCompileLifecycle } from '../src/render/prewarm_compile_lifecycle';
 import {
+  bootCompileLinks,
   type PrewarmCompileUnitLike,
   runPrewarmCompileSubmission,
   submitPrewarmCompileUnit,
@@ -67,6 +68,33 @@ describe('prewarm compile submission core', () => {
     settle();
     await submitted.done;
     expect(events.slice(-2)).toEqual(['lifecycle:settled', 'pacing:settled']);
+  });
+
+  it('counts the links the driver holds, failed ones as finished, and forgets a rebuilt renderer', async () => {
+    const submit = (h: ReturnType<typeof harness>, run: () => Promise<void>) =>
+      submitPrewarmCompileUnit({ id: 'scene:0', run }, 'programs.compile-submit', {
+        lifecycle: h.lifecycle,
+        pacing: h.pacing,
+        programCount: () => 0,
+        onError: vi.fn(),
+      });
+    const first = harness();
+    let settleOld!: () => void;
+    const old = submit(first, () => new Promise<void>((resolve) => (settleOld = resolve)));
+    const failed = submit(first, () => Promise.reject(new Error('link')));
+    expect(bootCompileLinks()).toEqual({ inFlight: 2, finished: 0 });
+    await failed.done;
+    expect(bootCompileLinks()).toEqual({ inFlight: 1, finished: 1 });
+
+    let settleNew!: () => void;
+    const next = submit(harness(), () => new Promise<void>((resolve) => (settleNew = resolve)));
+    expect(bootCompileLinks()).toEqual({ inFlight: 1, finished: 0 });
+    settleOld();
+    await old.done;
+    expect(bootCompileLinks()).toEqual({ inFlight: 1, finished: 0 });
+    settleNew();
+    await next.done;
+    expect(bootCompileLinks()).toEqual({ inFlight: 0, finished: 1 });
   });
 
   it('passes before and after counts plus the charged delta to lifecycle telemetry', () => {
