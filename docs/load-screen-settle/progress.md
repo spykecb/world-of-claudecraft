@@ -900,6 +900,37 @@ nothing for the pass to remove. Only the login spot and one teleport spot were m
 - The archetype entries are still dropped at boot. Their views link behind the live gates.
 - NOT measured: a fresh browser profile, offline, a constrained or phone profile.
 
+### Low login freeze, attribution (2026-12-23, after Phase 6, no code)
+**Cause: a cold shader cache.** At `961018f3c5`, Low, online, look-around, every shader was given a
+result-neutral edit that makes it new to the browser and the driver. The same edited set was then used
+for three logins in a row. Freezes over 200 ms after the reveal, whole capture (about 20 s):
+
+| Login with the same shaders | Set 1: count, total, worst | Set 2: count, total, worst |
+|---|---|---|
+| 1st | 9, 13.9 s, 4.3 s (run invalid: walk blocked) | 9, 17.8 s, 7.5 s |
+| 2nd | 4, 4.2 s, 1.6 s | 7, 4.6 s, 1.0 s |
+| 3rd | 1, 0.35 s, 0.35 s | 1, 0.2 s, 0.2 s |
+
+- The first login also reached the 10 s cap with 150 to 270 `visible-prewarm` blockers left and a 41 s
+  curtain (26 s on the repeats).
+- This explains the "random" freezes. Of the saved Low logins, 7 of 8 froze right after a change of
+  bundle or preset, about 4 of 27 did otherwise (found after the fact; the test above was run to check it).
+- Running the whole boot manifest makes it likelier: 4 of 5 such logins froze, against 2 of 16 where the
+  deadline cut it. Probably why the Phase 6 change made things worse.
+- GPU process trace of one freeze: no shader work starts for over 500 ms, then it resumes as the stall
+  ends. A lock inside the graphics driver fits; it was not observed directly.
+- The shader warm worker is off on D3D11 by design, so it helped none of these runs. The runs ended before
+  the character-select corpus is recorded (25 s of play), so a real second login may do better.
+- NOT measured: High, teleports and doors with cold shaders, a real first install, another GPU.
+
+**Ruled out as the cause.** The WebGPU adapter probe (`gpu_adapter_probe.ts`, started by the perf reporter
+about 0.36 s after the reveal): with WebGPU hidden 1 of 6 logins still froze, against 2 of 6. It does hold the
+GPU process for about 90 ms per login, 890 ms in one frozen one, for a report not due until 75 s.
+
+**Separate hitch, nearly every Low login (65 to 104 ms, about 2.7 s after the reveal).** The first portrait of
+the post-entry preview prewarm draws on its own WebGL context, and ANGLE recompiles two skinned vertex
+shaders at that draw (about 30 to 40 ms each) on the GPU main thread that all contexts share.
+
 ### Phase 7 (instance arrival curtain, 2026-12-22)
 **What changed.**
 - *A delve is an arrival* (`src/render/delve_arrival.ts`, `delve_stack_core.ts`). The delve band is in
